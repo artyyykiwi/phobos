@@ -1,32 +1,31 @@
 <p align="center">
-  <img src="assets/banner.png" alt="Phobos: an async Discord framework for Python. One package, every part works alone." width="100%">
+  <img src="https://raw.githubusercontent.com/artyyykiwi/phobos/main/assets/banner.png" alt="Phobos: an async Discord framework for Python. One package, every part works alone." width="100%">
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14-55dd99?labelColor=0a0404" alt="Python 3.12, 3.13 and 3.14">
   <img src="https://img.shields.io/badge/typed-mypy%20%2B%20pyright%20strict-55dd99?labelColor=0a0404" alt="Typed, and checked by mypy and pyright in strict mode">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-55dd99?labelColor=0a0404" alt="MIT license"></a>
+  <a href="https://github.com/artyyykiwi/phobos/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-55dd99?labelColor=0a0404" alt="MIT license"></a>
   <img src="https://img.shields.io/badge/status-being%20written-dd88cc?labelColor=0a0404" alt="Being written">
 </p>
 
 Phobos is an async Discord framework for Python. Build a whole bot with it, or take only the part you need: the gateway, REST, voice, or a single webhook.
 
-> [!WARNING]
-> **Phobos is still being written, so names can change.** It is tested against a small Discord that runs on the same computer, and not yet against the real one.
+> **Phobos is still being written, so names can change.** Its tests use a fake Discord server. Nobody has tried it with the real Discord yet.
 
 ## Install
 
-Phobos needs Python 3.12 or newer. It is not on PyPI yet, and the `phobos` package there is a different project. So install it from here:
+Phobos needs Python 3.12 or newer. In a new folder, run `uv init` first:
 
 ```bash
-uv add git+https://github.com/artyyykiwi/phobos
+uv add phobos-discord
 ```
 
-With pip, use `pip install git+https://github.com/artyyykiwi/phobos`.
+With pip, use `pip install phobos-discord`. In your code, the name is only `phobos`. The package called `phobos` on PyPI is a different project, so do not install both.
 
 ## A whole bot
 
-Put your bot's token into `DISCORD_TOKEN`, run this, and write `/ping` in a server where the bot is.
+You need a bot that is in one of your servers. [Discord's guide](https://docs.discord.com/developers/quick-start/getting-started) shows how to create one, copy its token and add it to a server. Put the token into the environment variable `DISCORD_TOKEN`, save this as `bot.py`, and start it with `uv run bot.py`. Then write `/ping` in that server.
 
 ```python
 import asyncio
@@ -71,13 +70,20 @@ if __name__ == "__main__":
         asyncio.run(main())
 ```
 
-Each part is an ordinary object that you put together yourself. A `Bot` that does this for you comes later.
+Each part is an ordinary object that you put together yourself. This loop answers one person after the other. If a command can take longer, let a `Dispatcher` run them side by side, as [`buttons.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/buttons.py) does. A `Bot` that does all this for you comes later.
 
 ## Write it your way
 
-A command can be a function or a class. Discord gets the same command from both:
+A command can be a function or a class. Discord gets the same command from both, so choose one. Add it with `registry.add(roll)` or `registry.add(Roll())`.
 
 ```python
+import random
+from typing import Annotated
+
+from phobos import commands
+from phobos import interactions
+
+
 @commands.command()
 async def roll(
     context: interactions.Context,
@@ -96,11 +102,11 @@ class Roll(commands.Command):
         await context.respond(f"You rolled {random.randint(1, self.sides)}.")
 ```
 
-With `chat`, the same command also answers `!roll 20` in a message.
+With `chat`, the same command also answers `!roll 20` in a message. For that, the bot needs the Message Content Intent, and [`chat_alone.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/chat_alone.py) shows how.
 
 ## Take only what you need
 
-A webhook needs no bot and no token, only its URL:
+A webhook needs no bot, only its URL. Keep that URL as secret as a password, because anyone who has it can post in the channel. Inside any async function:
 
 ```python
 async with restful.WebhookClient(url) as hook:
@@ -109,42 +115,42 @@ async with restful.WebhookClient(url) as hook:
 
 ## What you can count on
 
-- **No accidental pings.** When your bot repeats what someone wrote, it never pings `@everyone` or a role, unless you allow it.
+- **No accidental `@everyone`.** When your bot repeats what someone wrote, it never pings `@everyone` or a role, unless you allow it. Only `rest.request(...)`, for calls that Phobos does not know, sends your data exactly as you wrote it.
 - **Your token stays secret.** Phobos never writes it into a log or an error.
 - **Buttons survive a restart.** Buttons, menus and forms carry their data in the message, so an old one still works.
-- **Mistakes show up early.** A command that could not work raises an error when you add it, not when someone uses it. The error says how to fix it.
-- **A lost connection comes back.** The gateway connects again and continues where it stopped, so you also get the events from the time in between.
-- **Discord's limits are kept.** Phobos waits when it has to, for each route and for the whole bot.
-- **Voice is always end-to-end encrypted.**
+- **Mistakes show up early.** A wrong name, an unknown type or a missing description raises an error when you add the command, not when someone uses it. The error says how to fix it.
+- **A lost connection comes back.** The gateway connects again and asks Discord for the events from the time in between. If Discord has ended the session by then, a new one starts with another `Ready`.
+- **Discord's limits are kept.** Phobos waits when it has to, for each route and for all calls of one `RESTClient`. So use one client for the whole bot.
+- **Voice is always end-to-end encrypted.** In a call without encryption, Phobos plays and hears nothing, and says so in the log.
 
 ## The parts
 
 | Part | What it does |
 | --- | --- |
-| `gateway` | Connects, stays connected, and yields typed events |
+| `gateway` | Connects, stays connected, and yields events. The most common ones have a class, and all others arrive with their JSON |
 | `restful` | Sends messages and makes any other call, within Discord's limits |
 | `models` | Every object that Discord sends, as a typed class with helpers such as `user.avatar_url` |
 | `layouts` | Builds embeds, polls and layouts, and checks them before they leave |
 | `listeners` | Sends events to your functions and classes, in any of six styles |
-| `commands` | Slash commands and right clicks, as classes or functions, with checks, cooldowns and answers in time |
+| `commands` | Slash commands and right clicks, as classes or functions, with checks and cooldowns. A slow command shows "thinking" by itself |
 | `components` | Buttons, menus, forms and pages that still work after a restart |
 | `chat` | The same commands as `!name` in a chat message, with a prefix or a mention of the bot |
-| `endpoint` | Takes commands and clicks from your web server, and lets in only what Discord has signed |
+| `endpoint` | Answers commands and clicks over HTTP, without a gateway connection, and checks that they really come from Discord |
 | `tasks` | Runs a function every few minutes, or each day at nine |
 | `cache` | Remembers servers, channels, roles, threads, members or messages, as you choose |
 | `sharding` | Splits a big bot between several connections, which look like one |
 | `voice` | Plays and hears sound in a voice channel |
 | `audio` | Turns a sound file into what `voice` plays |
 
-Three parts need more packages than the others. Name them when you install Phobos:
+Three parts need more packages than the others. Add their extras when you install Phobos:
 
 ```bash
-uv add git+https://github.com/artyyykiwi/phobos --extra voice --extra audio
+uv add "phobos-discord[voice,audio]"
 ```
 
 | Extra | You need it for |
 | --- | --- |
-| `http` | `endpoint`, which checks the signatures of Discord |
+| `http` | `endpoint` |
 | `voice` | `voice` |
 | `audio` | `audio` |
 
@@ -152,14 +158,16 @@ Coming next: plugins that reload while the bot runs, a typed method for every RE
 
 ## Examples
 
+There are no documentation pages yet. Every public class and function has a docstring that your editor can show, and these files show how the parts work together:
+
 | File | What it shows |
 | --- | --- |
-| [`ping.py`](examples/ping.py) | The bot from above |
-| [`buttons.py`](examples/buttons.py) | A button, a menu, a form and pages |
-| [`chat_alone.py`](examples/chat_alone.py) | Chat commands |
-| [`parts_alone.py`](examples/parts_alone.py) | Only the gateway and REST, without commands |
-| [`endpoint_alone.py`](examples/endpoint_alone.py) | A slash command over HTTP, without a gateway connection |
-| [`voice_alone.py`](examples/voice_alone.py) | A sound file in a voice channel |
+| [`ping.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/ping.py) | The bot from above |
+| [`buttons.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/buttons.py) | A button, a menu, a form and pages |
+| [`chat_alone.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/chat_alone.py) | Chat commands |
+| [`parts_alone.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/parts_alone.py) | Only the gateway and REST, without commands |
+| [`endpoint_alone.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/endpoint_alone.py) | A slash command over HTTP, without a gateway connection |
+| [`voice_alone.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/voice_alone.py) | A sound file in a voice channel |
 
 ## Work on Phobos
 
@@ -195,10 +203,10 @@ git clone --depth 1 https://github.com/discord/discord-api-spec ../discord-api-s
 uv run python tools/compare_models --docs ../discord-api-docs --api ../discord-api-spec
 ```
 
-[`tools/discord_objects.toml`](tools/discord_objects.toml) says which class stands for which object. When Phobos differs on purpose, the reason is there too.
+[`tools/discord_objects.toml`](https://github.com/artyyykiwi/phobos/blob/main/tools/discord_objects.toml) says which class stands for which object. When Phobos differs on purpose, the reason is there too.
 
 </details>
 
 ## License
 
-[MIT](LICENSE). Phobos is not made or supported by Discord.
+[MIT](https://github.com/artyyykiwi/phobos/blob/main/LICENSE). Phobos is not made or supported by Discord.

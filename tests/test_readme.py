@@ -6,6 +6,7 @@ import pathlib
 import random
 import re
 import textwrap
+import tomllib
 from typing import Annotated
 
 import pytest
@@ -19,6 +20,11 @@ from phobos import restful
 
 ROOT = pathlib.Path(__file__).parent.parent
 README = ROOT.joinpath("README.md").read_text(encoding="utf-8")
+# Where GitHub keeps the files of this project.
+FILES = (
+    r"https://(?:github\.com/artyyykiwi/phobos/blob"
+    r"|raw\.githubusercontent\.com/artyyykiwi/phobos)/main/"
+)
 CODE = re.findall(r"^```python\n(.*?)^```$", README, re.DOTALL | re.MULTILINE)
 
 
@@ -75,15 +81,30 @@ async def test_a_webhook_needs_only_its_url() -> None:
     assert discord.calls[0].json["content"] == "Build 42 passed"
 
 
-@pytest.mark.parametrize(
-    "path", re.findall(r'(?:\]\(|(?:src|href)=")(?!https?:)([^)"]+)', README)
-)
+@pytest.mark.parametrize("path", re.findall(rf"{FILES}([^)\"]+)", README))
 def test_every_link_to_a_file_leads_somewhere(path) -> None:
     assert ROOT.joinpath(path).exists()
 
 
+def test_every_link_also_works_on_pypi() -> None:
+    # PyPI shows the same page, but it has none of the files.
+    links = re.findall(r'(?:\]\(|(?:src|href)=")([^)"]+)', README)
+
+    assert [link for link in links if not link.startswith("https://")] == []
+
+
+def test_the_name_to_install_is_the_name_of_the_package() -> None:
+    text = ROOT.joinpath("pyproject.toml").read_text(encoding="utf-8")
+    project = tomllib.loads(text)["project"]
+    installed = re.findall(r"(?:uv add|pip install) \"?([\w-]+)", README)
+    extras = re.findall(r"^\| `(\w+)` \| `", README, re.MULTILINE)
+
+    assert set(installed) == {project["name"]}
+    assert set(extras) == set(project["optional-dependencies"]) - {"test"}
+
+
 def test_every_example_is_in_the_list() -> None:
-    listed = re.findall(r"\]\(examples/(\w+\.py)\)", README)
+    listed = re.findall(r"^\| \[.*/examples/(\w+\.py)\)", README, re.MULTILINE)
 
     files = {path.name for path in ROOT.joinpath("examples").glob("*.py")}
     assert files == set(listed)

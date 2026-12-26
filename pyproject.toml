@@ -3,11 +3,30 @@ requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
-name = "phobos-discord"  # Not decided yet.
+name = "phobos-discord"  # `phobos` on PyPI is a different project.
 version = "0.0.1"
 description = "An async Discord framework whose parts also work alone."
+readme = "README.md"
 requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "artyyykiwi" }]
+keywords = ["async", "bot", "discord", "gateway", "voice"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Framework :: AsyncIO",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Communications :: Chat",
+    "Typing :: Typed",
+]
 dependencies = ["aiohttp>=3.14,<4", "msgspec>=0.23,<0.24"]
+
+[project.urls]
+Repository = "https://github.com/artyyykiwi/phobos"
+Issues = "https://github.com/artyyykiwi/phobos/issues"
 
 [project.optional-dependencies]
 http = ["pynacl>=1.6,<2"]
@@ -20,6 +39,9 @@ dev = ["import-linter>=2.18", "mypy>=2.5", "pyright>=1.1.414", "ruff>=0.17"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/phobos"]
+
+[tool.hatch.build.targets.sdist]
+only-include = ["src"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
