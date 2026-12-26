@@ -231,4 +231,4 @@ def _user_agent() -> str:
         version = importlib.metadata.version("phobos-discord")
     except importlib.metadata.PackageNotFoundError:
         version = "0"  # The files were copied, not installed.
-    return f"DiscordBot (https://github.com/artykiwi/phobos, {version})"
+    return f"DiscordBot (https://github.com/artyyykiwi/phobos, {version})"
