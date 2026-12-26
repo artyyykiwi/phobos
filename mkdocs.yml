@@ -12,8 +12,8 @@ theme:
   name: material
   custom_dir: docs/templates/theme
   font: false  # Fonts of the reader's own system. Nothing comes from Google.
-  logo: assets/moon.svg
-  favicon: assets/moon.svg
+  logo: assets/logo.png
+  favicon: assets/logo.png
   palette:
     - media: "(prefers-color-scheme)"
       primary: custom
