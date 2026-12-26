@@ -1,4 +1,4 @@
-"""One command, with everything that runs around it."""
+"""What someone asked for, with everything that runs around it."""
 
 from collections.abc import Callable, Coroutine
 import contextlib
@@ -13,33 +13,17 @@ from phobos.commands import base
 from phobos.commands import shelves
 
 
-class FoundCommand[C: base.RunnableCommand](
-    msgspec.Struct, frozen=True, kw_only=True
-):
-    """A command that someone asked for.
+class Found(msgspec.Struct, frozen=True, kw_only=True):
+    """What someone asked for by its name."""
 
-    It joins the checks and the hooks of the bot, the plugin, the groups
-    and the command itself, in this order.
-    """
-
-    command: C
     path: tuple[str, ...]
     """The names of its groups, and its own. Never an alias."""
 
-    checks: tuple[hooks_lib.Check, ...] = ()
-    hooks: tuple[hooks_lib.Hook, ...] = ()
     is_enabled: Callable[[int], bool] | None = None
     """Whether it works in a server. Without it, it works everywhere."""
 
-    @property
-    def name(self) -> str:
-        """The whole name for the log, such as `/music play`."""
-        return shelves.write_name(
-            self.command.command_type, " ".join(self.path)
-        )
-
     def check_server(self, context: interactions.Context) -> None:
-        """Looks whether the command works in this server.
+        """Looks whether it works in this server.
 
         Raises:
             errors.CheckFailedError: It is turned off here.
@@ -47,6 +31,32 @@ class FoundCommand[C: base.RunnableCommand](
         server = context.guild_id
         if self.is_enabled and server and not self.is_enabled(server):
             raise errors.CheckFailedError("This is turned off in this server.")
+
+
+class FoundGroup(Found, frozen=True, kw_only=True):
+    """A group that someone wrote without one of its commands."""
+
+    names: tuple[str, ...]
+    """The names that can follow in a chat message, without aliases."""
+
+
+class FoundCommand[C: base.RunnableCommand](Found, frozen=True, kw_only=True):
+    """A command that someone asked for.
+
+    It joins the checks and the hooks of the bot, the plugin, the groups
+    and the command itself, in this order.
+    """
+
+    command: C
+    checks: tuple[hooks_lib.Check, ...] = ()
+    hooks: tuple[hooks_lib.Hook, ...] = ()
+
+    @property
+    def name(self) -> str:
+        """The whole name for the log, such as `/music play`."""
+        return shelves.write_name(
+            self.command.command_type, " ".join(self.path)
+        )
 
     async def check(
         self, context: interactions.Context, *, is_use: bool = True

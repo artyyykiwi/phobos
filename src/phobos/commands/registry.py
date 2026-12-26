@@ -179,6 +179,39 @@ class CommandRegistry(groups.CommandHolder):
         found = self._find(None, words)
         return found if found is not None and _has_options(found) else None
 
+    def find_group(self, words: Sequence[str]) -> finding.FoundGroup | None:
+        """Finds a group that someone wrote without a command of it.
+
+        Ask for this when `find` finds nothing.
+
+        Args:
+            words: The words after the prefix.
+
+        Returns:
+            The innermost group, or `None` if no group has this name or
+            nothing in it is for chat.
+        """
+        shelf = self._shelf
+        path: list[str] = []
+        names: tuple[str, ...] = ()
+        is_enabled = None
+        for word in words:
+            placed = shelf.find((None, word))
+            if placed is None or not isinstance(placed.command, groups.Group):
+                break
+            shelf = placed.command.shelf
+            inside = _list_words(shelf)
+            if not inside:
+                break  # All of it is only for slash.
+            path.append(word)
+            names = inside
+            is_enabled = is_enabled or placed.is_enabled
+        if not path:
+            return None
+        return finding.FoundGroup(
+            path=tuple(path), names=names, is_enabled=is_enabled
+        )
+
     async def run(
         self,
         found: finding.FoundCommand[classes.Command],
@@ -359,6 +392,19 @@ class CommandRegistry(groups.CommandHolder):
 def _kind_of(data: models.InteractionData) -> models.CommandType:
     """Says how someone used a command. It was no chat message."""
     return data.type or models.CommandType.CHAT_INPUT
+
+
+def _list_words(shelf: shelves.Shelf) -> tuple[str, ...]:
+    """Returns the names that work in chat, without aliases."""
+    return tuple(
+        name
+        for placed in shelf.content
+        if shelf.find((None, name := placed.command.name)) is placed
+        and (
+            not isinstance(placed.command, groups.Group)
+            or _list_words(placed.command.shelf)
+        )
+    )
 
 
 def _has_options(

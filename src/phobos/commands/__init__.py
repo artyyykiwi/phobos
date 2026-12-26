@@ -15,6 +15,7 @@ from phobos.commands.clicks import UserCommand
 from phobos.commands.clicks import message_command
 from phobos.commands.clicks import user_command
 from phobos.commands.finding import FoundCommand
+from phobos.commands.finding import FoundGroup
 from phobos.commands.functions import BaseSettings
 from phobos.commands.functions import CommandFunction
 from phobos.commands.functions import CommandSettings
@@ -52,6 +53,7 @@ __all__ = [
     "Cooldown",
     "ErrorFunction",
     "FoundCommand",
+    "FoundGroup",
     "FunctionCommand",
     "FunctionMessageCommand",
     "FunctionUserCommand",

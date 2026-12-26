@@ -11,6 +11,7 @@ import msgspec
 from phobos import errors
 from phobos import layouts
 from phobos import models
+from phobos import permissions as permissions_lib
 from phobos.restful import answers
 from phobos.restful import calls
 from phobos.restful import routes
@@ -27,6 +28,12 @@ _ANSWERED: Final = 40_060
 
 _UNKNOWN_MESSAGE: Final = 10_008
 """Discord's code for a message that is not there, or not any more."""
+
+
+class _MemberPermissions(models.Model, frozen=True, kw_only=True):
+    """What Discord calls the permissions response."""
+
+    permissions: permissions_lib.Permissions
 
 
 class RESTClient:
@@ -104,9 +111,21 @@ class RESTClient:
         return await self.send(channel_id, text)
 
     async def send(
-        self, channel_id: int, message: str | layouts.Message
+        self,
+        channel_id: int,
+        message: str | layouts.Message,
+        *,
+        reply_to: int | None = None,
     ) -> models.Message:
         """Sends text, embeds, files, a poll or a layout.
+
+        Args:
+            channel_id: The channel.
+            message: What to send.
+            reply_to: The ID of a message in the same channel. Then this
+                is a reply, but its author gets no ping. If that message
+                is gone, this one arrives without it. The bot needs the
+                permission READ_MESSAGE_HISTORY for a reply.
 
         Raises:
             errors.InvalidMessageError: Discord would refuse it, so
@@ -114,7 +133,7 @@ class RESTClient:
         """
         message = uploads.prepare(message)
         payload = msgspec.structs.replace(
-            layouts.MessagePayload.new(message),
+            layouts.MessagePayload.new(message, reply_to=reply_to),
             # Discord knows this number for some minutes. If a message
             # comes again after a lost answer, it is not posted twice.
             nonce=secrets.token_urlsafe(16),
@@ -154,6 +173,41 @@ class RESTClient:
             "DELETE", f"/channels/{channel_id}/messages/{message_id}"
         )
         await self._call(calls.Call(route=route, done_code=_UNKNOWN_MESSAGE))
+
+    async def show_typing(self, channel_id: int) -> None:
+        """Shows for ten seconds that the bot is typing."""
+        await self.request("POST", f"/channels/{channel_id}/typing")
+
+    async def open_direct_message(self, user_id: int) -> models.Channel:
+        """Returns the channel for direct messages with a person.
+
+        It works for everybody, but `send` raises
+        `errors.ForbiddenError` if the person accepts no messages.
+        Discord may stop a bot that opens too many.
+        """
+        raw = await self._call(
+            calls.Call(
+                route=routes.Route("POST", "/users/@me/channels"),
+                body=uploads.Body(
+                    json={"recipient_id": models.Snowflake(user_id)}
+                ),
+                is_idempotent=True,
+            )
+        )
+        return models.decode(raw, models.Channel)
+
+    async def fetch_permissions(
+        self, channel_id: int, user_id: int
+    ) -> permissions_lib.Permissions:
+        """Returns what a member of a server may do in a channel.
+
+        A thread has the permissions of its channel. In direct messages
+        nobody has any, so do not ask for them there.
+        """
+        raw = await self.request(
+            "GET", f"/channels/{channel_id}/permissions/member/{user_id}"
+        )
+        return models.decode(raw, _MemberPermissions).permissions
 
     async def react(
         self, channel_id: int, message_id: int, emoji: str

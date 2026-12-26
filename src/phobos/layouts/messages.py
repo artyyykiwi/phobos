@@ -37,8 +37,8 @@ class Mentions(models.Model, frozen=True, kw_only=True):
     cannot ping a whole server.
     """
 
-    users: bool = True
-    """Everybody whose name is in the text."""
+    users: bool | Sequence[int] = True
+    """Everybody whose name is in the text, or only these IDs."""
 
     roles: Sequence[int] = ()
     """The IDs of the roles that it may ping."""

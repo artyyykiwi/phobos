@@ -700,6 +700,21 @@ async def test_a_new_kind_of_context_needs_only_three_methods() -> None:
     assert context.sent == [("Two", False), ("Not you.", True)]
 
 
+async def test_a_context_can_explain_a_problem_in_its_own_way() -> None:
+    class Loud(ListContext):
+        @override
+        async def explain(self, text: str) -> None:
+            await self.respond(text.upper())
+
+    async def work() -> None:
+        raise errors.CheckFailedError("Not you.")
+
+    context = Loud()
+    await interactions.Supervisor().run(work, context, name="work")
+
+    assert context.sent == [("NOT YOU.", False)]
+
+
 # Who hears about an error.
 
 

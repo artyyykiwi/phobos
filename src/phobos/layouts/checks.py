@@ -46,9 +46,17 @@ def _find_problems(message: messages.Message) -> Iterator[str]:
     if message.poll is not None:
         yield from _check_poll(message.poll)
     yield from _check_files(message.files)
+    yield from _check_mentions(message.mentions)
+
+
+def _check_mentions(mentions: messages.Mentions) -> Iterator[str]:
     yield from _count(
-        "roles to mention", message.mentions.roles, limits.MENTIONED_ROLES
+        "roles to mention", set(mentions.roles), limits.MENTIONED_ROLES
     )
+    if not isinstance(mentions.users, bool):
+        yield from _count(
+            "people to mention", set(mentions.users), limits.MENTIONED_PEOPLE
+        )
 
 
 def _measure(what: str, text: str | None, limit: int) -> Iterator[str]:

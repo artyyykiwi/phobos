@@ -1,6 +1,6 @@
-"""People who use commands and buttons, and Discord's rules for both."""
+"""People who use commands, buttons and chat, and Discord's rules."""
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 import dataclasses
 import itertools
 import re
@@ -66,7 +66,7 @@ class FakeInteraction:
 
 
 class FakePerson:
-    """Someone who can use only what the bot has uploaded."""
+    """Someone who can use only what the bot has uploaded, and write."""
 
     _numbers = itertools.count(1000)
 
@@ -125,6 +125,20 @@ class FakePerson:
         """Clicks a button on a message."""
         data = {"custom_id": custom_id, "component_type": 2}
         return self._send(COMPONENT, data, message=message)
+
+    def write(self, text: str, *, files: Sequence[str] = ()) -> Json:
+        """Writes a message into the channel.
+
+        Returns:
+            The data of the event that the bot receives.
+        """
+        event = self._discord.post(self.channel_id, self.user, text, files)
+        if self.guild_id is None:
+            return event
+        return event | {
+            "guild_id": str(self.guild_id),
+            "member": {"roles": []},
+        }
 
     @property
     def answer(self) -> Json:

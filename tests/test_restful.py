@@ -15,6 +15,7 @@ from fake_discord import rest as fake_rest
 from phobos import errors
 from phobos import layouts
 from phobos import models
+from phobos import permissions
 from phobos import restful
 from phobos.restful import transport
 
@@ -203,6 +204,84 @@ async def test_commands_are_replaced_as_a_whole(discord, rest) -> None:
 
     assert discord.commands == [play]
     assert discord.calls[0].path == "/applications/9/commands"
+
+
+async def test_a_reply_names_its_message_and_pings_nobody(
+    discord, rest
+) -> None:
+    question = await rest.send_message(5, "Who is there?")
+
+    reply = await rest.send(5, "Me", reply_to=question.id)
+    lost = await rest.send(5, "Too late", reply_to=404)
+    await rest.send(6, "Not in this channel", reply_to=question.id)
+
+    first, second, third, fourth = [*discord.channels[5], *discord.channels[6]]
+    assert "message_reference" not in first
+    assert second["id"] == str(reply.id)
+    assert second["message_reference"] == {"message_id": str(question.id)}
+    assert third["id"] == str(lost.id)
+    assert "message_reference" not in third
+    assert "message_reference" not in fourth
+    assert discord.pings == []
+
+
+async def test_only_named_people_get_a_ping(discord, rest) -> None:
+    mentions = layouts.Mentions(users=[6, 6])
+
+    await rest.send(
+        5, layouts.Message(content="<@6> <@7> @here", mentions=mentions)
+    )
+
+    assert discord.pings == ["users:6"]
+
+
+async def test_typing_is_shown(discord, rest) -> None:
+    await rest.show_typing(5)
+
+    assert discord.typing == [5]
+    assert discord.calls[0].path == "/channels/5/typing"
+
+
+async def test_a_direct_message_reaches_one_person(
+    discord, rest, quick
+) -> None:
+    discord.drop_next(after=True)  # So the client asks again.
+
+    channel = await rest.open_direct_message(7)
+    await rest.send_message(channel.id, "Only for you")
+
+    assert channel.type is models.ChannelType.DM
+    assert discord.direct == {7: channel.id}
+    assert discord.calls[0].json == {"recipient_id": "7"}
+    assert discord.channels[channel.id][0]["content"] == "Only for you"
+
+
+async def test_a_closed_direct_message_raises(discord, rest) -> None:
+    discord.closed.add(7)
+    channel = await rest.open_direct_message(7)
+
+    with pytest.raises(errors.ForbiddenError) as raised:
+        await rest.send_message(channel.id, "Only for you")
+
+    assert raised.value.code == 50007
+
+
+async def test_the_permissions_of_a_member_come_as_flags(
+    discord, rest
+) -> None:
+    wanted = (
+        permissions.Permissions.BAN_MEMBERS
+        | permissions.Permissions.BYPASS_SLOWMODE
+    )
+    discord.permissions[5, 7] = int(wanted) | 1 << 60  # One is unknown.
+
+    found = await rest.fetch_permissions(5, 7)
+
+    assert found.allows(wanted)
+    assert not found.allows(permissions.Permissions.KICK_MEMBERS)
+    assert discord.calls[0].path == "/channels/5/permissions/member/7"
+    with pytest.raises(errors.NotFoundError):
+        await rest.fetch_permissions(5, 8)
 
 
 # Calls that Phobos does not know.

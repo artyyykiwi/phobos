@@ -8,6 +8,7 @@ from collections.abc import AsyncGenerator
 import contextlib
 from typing import Annotated, assert_type, override
 
+from phobos import chat
 from phobos import commands
 from phobos import errors
 from phobos import events
@@ -221,6 +222,24 @@ class WaveAtText(commands.UserCommand):
         """People click on people here."""
 
 
+class OnePrefix(chat.ChatReader):
+    """A prefix for each server."""
+
+    @override
+    async def prefix_for(self, event: events.MessageCreate) -> str:
+        """Waits for a database."""
+        return "!" if event.guild_id is None else "?"
+
+
+class NotAsync(chat.ChatReader):
+    """This has no `async`."""
+
+    @override
+    def prefix_for(self, event: events.MessageCreate) -> str:  # wrong
+        """Phobos could not wait for it."""
+        return "?"
+
+
 async def everybody(context: interactions.Context) -> None:
     """A check that refuses nobody."""
 
@@ -238,6 +257,18 @@ async def timed(context: interactions.Context) -> AsyncGenerator[None]:
 @hooks.hook  # wrong
 async def no_yield(context: interactions.Context) -> None:
     """This has no `yield`."""
+
+
+def use_chat(
+    registry: commands.CommandRegistry, rest: restful.RESTClient
+) -> None:
+    """Reads commands from chat messages."""
+    chat.ChatReader(registry, rest)
+    chat.ChatReader(registry, rest, prefix="!")
+    dispatcher.add_listener(OnePrefix(registry, rest, prefix=["!", "?"]))
+    chat.ChatReader(registry, rest, "!")  # wrong
+    chat.ChatReader(registry, rest, prefix=None)  # wrong
+    chat.ChatReader(rest, registry)  # wrong
 
 
 async def use_commands(rest: restful.RESTClient) -> None:

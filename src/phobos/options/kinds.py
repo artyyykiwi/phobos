@@ -18,6 +18,7 @@ _LONGEST_TEXT = 6000
 _LONGEST_LIST = 1500  # The answer must fit into one message of 2000.
 _YES: Final = frozenset({"yes", "y", "true", "on", "1"})
 _NO: Final = frozenset({"no", "n", "false", "off", "0"})
+_LARGEST_ID = 2**64 - 1
 
 
 class ChoiceOption[T: str | int | float](
@@ -299,9 +300,9 @@ class AttachmentOption(
         raise ValueError("Text is not a file")
 
 
-def _find_id(mention: str, text: str) -> str:
+def _find_id(mention: str, text: str) -> int:
     """Finds the ID in a mention. A bare ID is fine too."""
     match = re.fullmatch(mention, text) or re.fullmatch(r"([0-9]+)", text)
-    if match is None:
+    if match is None or not 0 < (found := int(match[1])) <= _LARGEST_ID:
         raise ValueError("Expected a mention or an ID")
-    return match[1]
+    return found

@@ -103,6 +103,17 @@ class Context(abc.ABC):
         await self.change(_build(message, components))
         self.is_answered = True
 
+    async def explain(self, text: str) -> None:
+        """Says why something did not work. Phobos calls this.
+
+        Only the person who asked sees it. A kind of context that has to
+        do it in another way can override this.
+
+        Args:
+            text: One short sentence for that person.
+        """
+        await self.respond(text, private=True)
+
     @abc.abstractmethod
     async def send(self, message: layouts.Message, *, private: bool) -> None:
         """Sends a message. People call `respond` instead.

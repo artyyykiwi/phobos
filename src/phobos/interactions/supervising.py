@@ -64,13 +64,13 @@ class Supervisor:
                     await context.finish(name)
 
     async def tell(self, context: contexts.Context, text: str) -> None:
-        """Tells the person something that nobody else should see.
+        """Tells the person why something did not work.
 
         If the text cannot be sent, they read one short sentence.
         """
         for sentence in dict.fromkeys((text, _FAILED)):
             try:
-                await context.respond(sentence, private=True)
+                await context.explain(sentence)
             except Exception as error:  # Any kind of context can fail.
                 _log.warning("Phobos could not tell the person. %s", error)
             else:

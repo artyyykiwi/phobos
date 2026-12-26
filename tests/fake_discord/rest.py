@@ -6,7 +6,7 @@ pings, keeps its own rate limits, and can fail in every way a test needs.
 
 import asyncio
 import collections
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 import dataclasses
 import itertools
 import re
@@ -156,6 +156,18 @@ class FakeREST:
         self.public: list[str] = []
         """Every answer that the whole channel could read, even shortly."""
 
+        self.typing: list[int] = []
+        """The channels that showed "typing", one entry for each call."""
+
+        self.permissions: dict[tuple[int, int], int] = {}
+        """What someone may do, by the channel and the person."""
+
+        self.direct: dict[int, int] = {}
+        """The channel for direct messages with each person."""
+
+        self.closed: set[int] = set()
+        """The people who accept no direct messages."""
+
         self._limits: dict[tuple[str, str], RouteLimit] = {}
         self._recent: collections.deque[float] = collections.deque()
         self._ids = itertools.count(10_000)
@@ -249,6 +261,21 @@ class FakeREST:
             message = self._message(channel_id, {"content": str(number)})
             self.channels[channel_id].append(message)
 
+    def post(
+        self, channel_id: int, author: Json, text: str, files: Sequence[str]
+    ) -> Json:
+        """Puts a message of a person into a channel."""
+        message = self._message(channel_id, {"content": text})
+        message |= {
+            "author": author,
+            "attachments": [
+                {"id": str(next(self._ids)), "filename": name, "size": 1}
+                for name in files
+            ],
+        }
+        self.channels[channel_id].append(message)
+        return message
+
     async def _receive(self, request: web.Request) -> web.StreamResponse:
         call = await read(request)
         self.calls.append(call)
@@ -340,10 +367,34 @@ class FakeREST:
         nonce = call.json.get("nonce")
         if call.json.get("enforce_nonce") and nonce in self._nonces:
             return web.json_response(self._nonces[nonce])
+        for person, direct in self.direct.items():
+            if direct == int(channel) and person in self.closed:
+                raise RefusedError(
+                    403, 50007, "Cannot send messages to this user"
+                )
+        asked = self._find_question(call.json, int(channel))
         message = self._store(call, int(channel), call.json)
+        if asked is not None:
+            message["type"] = 19
+            message["message_reference"] = {"message_id": asked["id"]}
+            allowed = call.json.get("allowed_mentions")
+            if allowed is None or allowed.get("replied_user"):
+                self.pings.append(f"replied:{asked['author']['id']}")
         if nonce:
             self._nonces[nonce] = message
         return web.json_response(message)
+
+    def _find_question(self, data: Json, channel_id: int) -> Json | None:
+        """Finds the message that this one replies to."""
+        reference = data.get("message_reference")
+        if reference is None:
+            return None
+        for message in self.channels[channel_id]:
+            if message["id"] == reference["message_id"]:
+                return message
+        if reference.get("fail_if_not_exists", True):
+            raise bad_form("message_reference", "Unknown message")
+        return None
 
     def _store(self, call: Call, channel_id: int, data: Json) -> Json:
         check_message(call, data)
@@ -405,6 +456,26 @@ class FakeREST:
                 "name": call.json["name"],
                 "parent_id": channel,
             }
+        )
+
+    def _type(self, call: Call, channel: str) -> web.Response:
+        self.typing.append(int(channel))
+        return web.Response(status=204)
+
+    def _show_permissions(
+        self, call: Call, channel: str, person: str
+    ) -> web.Response:
+        found = self.permissions.get((int(channel), int(person)))
+        if found is None:
+            raise RefusedError(404, 10007, "Unknown Member")
+        return web.json_response({"permissions": str(found)})
+
+    def _open_direct(self, call: Call) -> web.Response:
+        person = int(call.json["recipient_id"])
+        channel = self.direct.setdefault(person, next(self._ids))
+        recipients = [{"id": str(person), "username": "ada"}]
+        return web.json_response(
+            {"id": str(channel), "type": 1, "recipients": recipients}
         )
 
     def _set_commands(self, call: Call, application: str) -> web.Response:
@@ -553,6 +624,11 @@ class FakeREST:
         if allowed is None:
             allowed = {"parse": ["users", "roles", "everyone"]}
         parse = allowed.get("parse", [])
+        # The API description says "uniqueItems" for all three lists.
+        for kind in ("parse", "users", "roles"):
+            names = allowed.get(kind, [])
+            if len(set(names)) < len(names):
+                raise bad_form(f"allowed_mentions.{kind}", "Not unique.")
         for kind, pattern in {
             "users": r"<@(\d+)>",
             "roles": r"<@&(\d+)>",
@@ -583,6 +659,13 @@ ROUTES: list[tuple[str, str, Any]] = [
         r"/channels/(\d+)/messages/(\d+)/threads",
         FakeREST._start_thread,
     ),
+    ("POST", r"/channels/(\d+)/typing", FakeREST._type),
+    (
+        "GET",
+        r"/channels/(\d+)/permissions/member/(\d+)",
+        FakeREST._show_permissions,
+    ),
+    ("POST", r"/users/@me/channels", FakeREST._open_direct),
     ("PUT", r"/applications/(\d+)/commands", FakeREST._set_commands),
     ("PUT", r"/guilds/\d+/bans/\d+", FakeREST._ban),
     ("POST", r"/guilds/\d+/stickers", FakeREST._ban),

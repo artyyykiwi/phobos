@@ -196,6 +196,42 @@ def test_more_pings_take_an_explicit_setting() -> None:
     assert new(nobody)["allowed_mentions"] == {"parse": []}
 
 
+def test_a_message_can_name_the_people_to_ping() -> None:
+    # Discord refuses "users" in `parse` together with a list of them.
+    named = layouts.Mentions(users=[6, 7], roles=[5])
+    empty = layouts.Mentions(users=[])
+
+    assert new(layouts.Message(content="x", mentions=named))[
+        "allowed_mentions"
+    ] == {"parse": [], "users": ["6", "7"], "roles": ["5"]}
+    assert new(layouts.Message(content="x", mentions=empty))[
+        "allowed_mentions"
+    ] == {"parse": []}
+
+
+def test_someone_named_twice_is_sent_once() -> None:
+    # Discord's API description wants unique IDs in both lists.
+    twice = layouts.Mentions(users=[7, 6, 7], roles=[5, 5])
+    many = layouts.Mentions(users=[7] * 101, roles=[5] * 101)
+
+    assert new(layouts.Message(content="x", mentions=twice))[
+        "allowed_mentions"
+    ] == {"parse": [], "users": ["7", "6"], "roles": ["5"]}
+    layouts.check(layouts.Message(content="x", mentions=many))
+
+
+def test_a_reply_names_the_message_and_does_not_need_it() -> None:
+    message = layouts.Message(content="x")
+    payload = payloads.MessagePayload.new(message, reply_to=5)
+
+    raw = msgspec.json.decode(models.encode(payload))
+    assert raw["message_reference"] == {
+        "message_id": "5",
+        "fail_if_not_exists": False,
+    }
+    assert "message_reference" not in new(message)
+
+
 def test_an_edit_names_everything_so_the_old_parts_go_away() -> None:
     message = layouts.Message(content="New")
     raw = models.encode(payloads.MessagePayload.edit(message))
@@ -391,9 +427,10 @@ def test_the_limits_of_files_and_mentions() -> None:
             for number in range(1, 12)
         ),
     )
-    many = layouts.Mentions(roles=range(1, 102))
+    many = layouts.Mentions(roles=range(1, 102), users=range(1, 102))
     assert problems(layouts.Message(content="x", mentions=many)) == (
         "roles to mention: 101, the limit is 100",
+        "people to mention: 101, the limit is 100",
     )
 
 

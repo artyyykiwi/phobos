@@ -4,6 +4,7 @@ People build a `Message`. These classes turn it into Discord's own
 fields and shapes.
 """
 
+from collections.abc import Iterable
 import datetime
 from typing import Final, Self
 
@@ -29,16 +30,18 @@ class MentionsPayload(msgspec.Struct, frozen=True, kw_only=True):
     parse: tuple[str, ...]
     """What Discord looks for in the text."""
 
+    users: Maybe[tuple[models.Snowflake, ...]] = msgspec.UNSET
     roles: Maybe[tuple[models.Snowflake, ...]] = msgspec.UNSET
 
     @classmethod
     def build(cls, mentions: messages.Mentions) -> Self:
         """Names what is allowed. Discord stops all other pings."""
-        wanted = {"users": mentions.users, "everyone": mentions.everyone}
-        roles = tuple(models.Snowflake(role) for role in mentions.roles)
+        users = mentions.users
+        wanted = {"users": users is True, "everyone": mentions.everyone}
         return cls(
             parse=tuple(kind for kind, allowed in wanted.items() if allowed),
-            roles=roles or msgspec.UNSET,
+            users=_list_ids(() if isinstance(users, bool) else users),
+            roles=_list_ids(mentions.roles),
         )
 
 
@@ -123,6 +126,14 @@ class AttachmentPayload(
     description: str | None = None
 
 
+class ReferencePayload(msgspec.Struct, frozen=True, kw_only=True):
+    """The message that a new one replies to."""
+
+    message_id: models.Snowflake
+    fail_if_not_exists: bool = False
+    """Whether Discord refuses a reply to a message that is gone."""
+
+
 class MessagePayload(msgspec.Struct, frozen=True, kw_only=True):
     """A message for any call that sends or changes one."""
 
@@ -135,6 +146,9 @@ class MessagePayload(msgspec.Struct, frozen=True, kw_only=True):
     attachments: Maybe[tuple[AttachmentPayload, ...]] = msgspec.UNSET
     poll: Maybe[PollPayload] = msgspec.UNSET
     flags: Maybe[int] = msgspec.UNSET
+
+    message_reference: Maybe[ReferencePayload] = msgspec.UNSET
+    """Makes it a reply. Only for messages in a channel."""
 
     username: Maybe[str] = msgspec.UNSET
     """The name to show. Only for webhooks."""
@@ -174,13 +188,20 @@ class MessagePayload(msgspec.Struct, frozen=True, kw_only=True):
         )
 
     @classmethod
-    def new(cls, message: messages.Message, *, private: bool = False) -> Self:
+    def new(
+        cls,
+        message: messages.Message,
+        *,
+        private: bool = False,
+        reply_to: int | None = None,
+    ) -> Self:
         """Describes a new message, without what is empty.
 
         Args:
             message: The message.
             private: Whether only one person sees it. Only answers to
                 interactions can be private.
+            reply_to: The ID of the message that it answers.
         """
         whole = cls.edit(message)
         flags = (LAYOUT_FLAG if message.layout else 0) | (
@@ -193,4 +214,14 @@ class MessagePayload(msgspec.Struct, frozen=True, kw_only=True):
             components=whole.components or msgspec.UNSET,
             attachments=whole.attachments or msgspec.UNSET,
             flags=flags or msgspec.UNSET,
+            message_reference=(
+                msgspec.UNSET
+                if reply_to is None
+                else ReferencePayload(message_id=models.Snowflake(reply_to))
+            ),
         )
+
+
+def _list_ids(ids: Iterable[int]) -> Maybe[tuple[models.Snowflake, ...]]:
+    """Names each ID only once, as Discord wants it."""
+    return tuple(map(models.Snowflake, dict.fromkeys(ids))) or msgspec.UNSET

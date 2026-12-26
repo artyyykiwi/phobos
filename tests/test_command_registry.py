@@ -1,6 +1,7 @@
 """The registry finds commands, runs them, and lets go of them."""
 
 import asyncio
+import contextlib
 import json
 from typing import Annotated, Any, override
 
@@ -130,6 +131,39 @@ def test_words_find_a_command_through_aliases_and_groups(
     found = registry.find(words)
 
     assert (found and found.path) == path
+
+
+@pytest.mark.parametrize(
+    ("words", "path", "names"),
+    [
+        (["music"], ("music",), ("play", "more")),
+        (["music", "thriller"], ("music",), ("play", "more")),
+        (["music", "more"], ("music", "more"), ("hum",)),
+        (["music", "more", "x", "y"], ("music", "more"), ("hum",)),
+        (["music", "slash"], ("music",), ("play", "more")),
+        (["slash"], None, None),
+        (["play"], None, None),
+        (["thriller"], None, None),
+        ([], None, None),
+    ],
+)
+def test_a_group_knows_what_can_follow_in_chat(
+    registry, words, path, names
+) -> None:
+    async def hum(context: interactions.Context) -> None:
+        """Hum."""
+
+    only_slash = commands.Group(
+        "slash", "Not for chat", [commands.command(chat=False)(hum)]
+    )
+    more = commands.Group("more", "More", [commands.command()(hum)])
+    registry.add(commands.Group("music", "Music", [Play(), more, only_slash]))
+    registry.add(Play())
+
+    found = registry.find_group(words)
+
+    assert (found and found.path) == path
+    assert (found and found.names) == names
 
 
 async def test_chat_runs_a_command_with_its_own_values_and_context(
@@ -279,15 +313,20 @@ async def test_a_plugin_that_is_off_in_one_server_refuses_there(
     registry.add(group, hooks=[note], is_enabled={20: False, 21: True}.get)
 
     answers = {}
+    open_in = []
     for guild in (20, 21, None):
         context = ChatContext(guild)
         await registry.run(registry.find(["tools", "ping"]), context, {})
         answers[guild] = context.replies
+        with contextlib.suppress(errors.CheckFailedError):
+            registry.find_group(["tools"]).check_server(ChatContext(guild))
+            open_in.append(guild)
     assert answers == {
         20: ["This is turned off in this server."],
         21: ["Pong"],
         None: ["Pong"],
     }
+    assert open_in == [21, None]
     assert log == ["plugin", "plugin"]  # Nothing of it runs in server 20.
 
 
