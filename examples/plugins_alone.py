@@ -23,6 +23,7 @@ from phobos import gateway
 from phobos import intents
 from phobos import interactions
 from phobos import listeners
+from phobos import logs
 from phobos import plugins
 from phobos import restful
 from phobos import tasks
@@ -101,7 +102,7 @@ async def main(application_id: int) -> None:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
+    logs.setup()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("application", type=int)
     with contextlib.suppress(KeyboardInterrupt):  # Ctrl+C ends it.

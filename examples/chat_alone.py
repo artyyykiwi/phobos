@@ -8,7 +8,6 @@ too, even without that intent.
 
 import asyncio
 import contextlib
-import logging
 import os
 import random
 from typing import Annotated
@@ -18,6 +17,7 @@ from phobos import commands
 from phobos import gateway
 from phobos import intents
 from phobos import interactions
+from phobos import logs
 from phobos import restful
 
 
@@ -51,6 +51,6 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
+    logs.setup()
     with contextlib.suppress(KeyboardInterrupt):  # Ctrl+C ends it.
         asyncio.run(main())

@@ -113,7 +113,11 @@ class CommandUploader(listeners.NamedListener):
                 return
             await self._rest.set_commands(application_id, wanted)
             self._uploaded = summary
-        _log.info("Uploaded %d commands", len(wanted))
+        _log.info(
+            "Uploaded %d %s",
+            len(wanted),
+            "command" if len(wanted) == 1 else "commands",
+        )
 
 
 def _summarize(

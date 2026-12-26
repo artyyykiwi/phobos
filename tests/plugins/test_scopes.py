@@ -90,6 +90,22 @@ def note_now(notes: list, name: str):
     yield inner()
 
 
+async def test_the_log_names_what_a_plugin_closes(room, caplog) -> None:
+    caplog.set_level("DEBUG")
+    scope = await load(room)
+    await scope.enter(note(room.notes, "first"))
+    await scope.enter(contextlib.nullcontext())
+
+    await room.plugins.unload("some")
+
+    closing = [text for text in caplog.messages if " closes " in text]
+    assert closing == [
+        "The plugin 'some' closes its running work",
+        "The plugin 'some' closes nullcontext",
+        "The plugin 'some' closes note",
+    ]
+
+
 async def test_one_failing_step_does_not_stop_the_others(room, caplog) -> None:
     async def stubborn() -> None:
         try:
@@ -352,7 +368,7 @@ async def test_no_kind_of_error_stops_the_closing(room, caplog) -> None:
 
     assert room.notes == ["+first", "-first"]
     [line] = caplog.records
-    assert "could not close _AsyncGeneratorContextManager" in line.getMessage()
+    assert "could not close explodes" in line.getMessage()
 
 
 async def test_an_exit_waits_until_everything_is_closed() -> None:

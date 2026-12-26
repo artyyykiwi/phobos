@@ -3,7 +3,10 @@
 from collections.abc import Awaitable, Callable
 import contextlib
 import inspect
+import logging
+import platform
 
+import phobos
 from phobos import errors
 from phobos import gateway as gateway_lib
 from phobos import interactions
@@ -14,6 +17,8 @@ from phobos import sharding
 from phobos.bot import checking
 from phobos.bot import timers as timers_lib
 from phobos.bot import uploading
+
+_log = logging.getLogger(__name__)
 
 type Gateway = gateway_lib.GatewayClient | sharding.ShardedGateway
 """What brings the events of a bot."""
@@ -55,6 +60,7 @@ class Lifetime:
         self._uploader = uploader
         self._check = check
         self._was_used = False
+        self._was_started = False
 
     async def run(self, prepare: PrepareFunction | None) -> None:
         """Runs the bot until its task is cancelled or an error ends it.
@@ -71,9 +77,15 @@ class Lifetime:
                 "A bot works for one start only. Make a new Bot for each one."
             )
         self._was_used = True
+        _log.info(
+            "Phobos %s on Python %s",
+            phobos.__version__,
+            platform.python_version(),
+        )
         # What comes in first, goes out last. Every part goes out, also
         # if another one fails on its way or somebody cancels it.
         async with contextlib.AsyncExitStack() as ending:
+            ending.callback(self._note_the_end)
             await ending.enter_async_context(self._rest)
             # The bot stays online until its running work is done. So
             # the gateway has its place here, although it opens later.
@@ -90,10 +102,16 @@ class Lifetime:
             await ending.enter_async_context(self._timers)
             if self._uploader is not None:
                 await ending.enter_async_context(self._uploader)
+            self._was_started = True
             await line.enter_async_context(self._gateway)
             self._check.watch()
             async for event in self._gateway:
                 self._dispatcher.dispatch(event)
+
+    def _note_the_end(self) -> None:
+        """Logs the end, but not that of a bot that never started."""
+        if self._was_started:
+            _log.info("The bot has ended")
 
 
 async def _prepare(prepare: PrepareFunction) -> None:

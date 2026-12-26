@@ -58,6 +58,10 @@ class StartCheck:
         if problems := self._list_problems(is_prepared=is_prepared):
             raise errors.StartError(problems)
 
+    def passes(self, *, is_prepared: bool) -> bool:
+        """Whether `check` would find nothing now. See there."""
+        return not self._list_problems(is_prepared=is_prepared)
+
     def look(self) -> None:
         """Call this after the bot has got or lost something.
 
@@ -89,7 +93,8 @@ class StartCheck:
             _log.warning(
                 "Without the intent MESSAGE_CONTENT, a command with the "
                 "prefix works only in direct messages. In a server, people "
-                "have to mention the bot instead"
+                "have to mention the bot instead. %s",
+                _advise(wanted.MESSAGE_CONTENT),
             )
         for handler in self._dispatcher.handlers:
             kind = handler.event_type
@@ -107,9 +112,10 @@ class StartCheck:
             if is_about_members and wanted.GUILD_MEMBERS not in self._intents:
                 _log.warning(
                     "Without the intent GUILD_MEMBERS, %s hears %s only for "
-                    "the bot itself",
+                    "the bot itself. %s",
                     handler.name,
                     kind.__name__,
+                    _advise(wanted.GUILD_MEMBERS),
                 )
 
     def _list_problems(self, *, is_prepared: bool = True) -> list[str]:

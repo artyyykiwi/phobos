@@ -72,6 +72,7 @@ class Connection:
         )
         self._sequence = -1
         self._heartbeat = heartbeats.Heartbeat(self._beat)
+        self._beat_at = 0.0
 
         self._packer: packets.Packer | None = None
         self._members = frozenset[models.Snowflake]()
@@ -120,7 +121,11 @@ class Connection:
                 if frame.opcode in _NEEDED:
                     raise _unreadable(error) from error
                 # The text names the field, and never shows its value.
-                _log.error("Skipped a frame. %s", error)
+                _log.error(
+                    "Channel %d: Skipped a frame. %s",
+                    self._session.channel_id,
+                    error,
+                )
 
     async def _keep_alive(self) -> NoReturn:
         """Beats as often as HELLO says."""
@@ -168,7 +173,7 @@ class Connection:
         description = await self._description
         cipher = ciphers.Cipher(mode, description.secret_key.raw)
         self._packer = packets.Packer(ready.ssrc, cipher)
-        _log.info("Joined a call")
+        _log.info("Joined the call in channel %d", self._session.channel_id)
 
     async def _play(self, line: lines.Line, ssrc: int) -> NoReturn:
         """Sends the user's sound."""
@@ -194,7 +199,8 @@ class Connection:
 
     async def _beat(self) -> None:
         """Sends one beat."""
-        nonce = int(asyncio.get_running_loop().time() * 1000)
+        self._beat_at = asyncio.get_running_loop().time()
+        nonce = int(self._beat_at * 1000)
         await self._send(
             frames.Heartbeat(nonce=nonce, sequence=self._sequence)
         )
@@ -213,6 +219,11 @@ class Connection:
             await self._send(*self._group.start(version))
         elif frame.opcode == frames.Opcode.HEARTBEAT_ACK:
             self._heartbeat.answer()
+            _log.debug(
+                "Channel %d: Discord answered a heartbeat after %.0f ms",
+                self._session.channel_id,
+                (asyncio.get_running_loop().time() - self._beat_at) * 1000,
+            )
         elif frame.opcode == frames.Opcode.SPEAKING:
             speaker = models.decode(raw, frames.SpeakerUpdate)
             if speaker.user_id is not None:

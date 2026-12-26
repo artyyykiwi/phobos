@@ -8,13 +8,13 @@ join the channel, because nothing plays while nobody listens.
 import argparse
 import asyncio
 import contextlib
-import logging
 import os
 
 from phobos import audio
 from phobos import events
 from phobos import gateway
 from phobos import intents
+from phobos import logs
 from phobos import voice
 
 
@@ -46,7 +46,7 @@ async def play(session: voice.VoiceSession, file: str) -> None:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
+    logs.setup()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("guild", type=int)
     parser.add_argument("channel", type=int)

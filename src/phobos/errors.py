@@ -87,7 +87,8 @@ class HTTPError(PhobosError):
             text: Discord's explanation.
         """
         number = f"{status}, code {code}" if code else f"{status}"
-        reason = text.rstrip(".")
+        # Discord's text for a 401 is `401: Unauthorized`.
+        reason = text.removeprefix(f"{status}: ").rstrip(".")
         super().__init__(f"{call}: {number}. {reason}. {self.advice}".strip())
         self.status = status
         self.code = code
@@ -116,7 +117,7 @@ class NotFoundError(HTTPError):
 class ServerError(HTTPError):
     """Discord has a problem of its own."""
 
-    advice = "This is Discord's fault. Try again later."
+    advice = "This is Discord's fault, so it may work again later."
 
 
 class NotSharedError(PhobosError):

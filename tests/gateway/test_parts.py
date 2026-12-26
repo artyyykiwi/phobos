@@ -104,6 +104,21 @@ def test_final_losses_raise_and_explain(code):
     assert caught.value.code == code
 
 
+def test_a_refused_intent_is_named():
+    wanted = intents.Intents.GUILDS | intents.PRIVILEGED
+    greedy = frames.Identify(
+        token=IDENTIFY.token,
+        intents=wanted & ~intents.Intents.GUILD_PRESENCES,
+        properties=frames.Properties(),
+    )
+
+    with pytest.raises(errors.GatewayClosedError) as caught:
+        session.Session(greedy, url="wss://first").lose(4014)
+
+    text = str(caught.value)
+    assert "intents: GUILD_MEMBERS, MESSAGE_CONTENT. Turn it on" in text
+
+
 def test_the_address_changes_until_discord_accepts():
     known = running_session()
     seen = []

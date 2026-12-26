@@ -11,7 +11,6 @@ through a tunnel. While this file runs, write the address into the field
 
 import argparse
 from collections.abc import AsyncGenerator
-import logging
 import os
 import random
 from typing import override
@@ -21,6 +20,7 @@ from aiohttp import web
 from phobos import commands
 from phobos import endpoint
 from phobos import interactions
+from phobos import logs
 from phobos import restful
 
 
@@ -71,7 +71,7 @@ def build(application_id: int) -> web.Application:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
+    logs.setup()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("application", type=int)
     web.run_app(build(parser.parse_args().application), port=8080)

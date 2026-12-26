@@ -101,6 +101,7 @@ class Cleanup:
         leaving: BaseException | None = None
         while self._endings:
             _, (name, ending) = self._endings.popitem()
+            _log.debug("The plugin %r closes %s", self._owner, name)
             try:
                 await ending(failure)
             except asyncio.CancelledError:

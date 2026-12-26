@@ -3,13 +3,14 @@
 import asyncio
 from collections.abc import Sequence
 import datetime
-import importlib.metadata
 import logging
+import time
 from typing import Final
 import urllib.parse
 
 import aiohttp
 
+import phobos
 from phobos import errors
 from phobos import models
 from phobos.restful import calls
@@ -143,6 +144,7 @@ class Transport:
         """Waits for the limits, and makes the call once."""
         async with self._gates.turn(call.route):
             session = self._check_open(call.route)
+            started = time.monotonic()
             try:
                 response = await self._send(session, call)
             except _NEVER_SENT:
@@ -155,7 +157,12 @@ class Transport:
                 self._gates.lose(call.route)
                 raise
             self._gates.learn(call.route, response)
-        _log.debug("%s: %d", call.route, response.status)
+        _log.debug(
+            "%s: %d after %.0f ms",
+            call.route,
+            response.status,
+            (time.monotonic() - started) * 1000,
+        )
         return response
 
     async def _send(
@@ -236,8 +243,5 @@ async def _try_only_once(
 
 def _user_agent() -> str:
     """Says who calls. Discord may block programs that do not."""
-    try:
-        version = importlib.metadata.version("phobos-discord")
-    except importlib.metadata.PackageNotFoundError:
-        version = "0"  # The files were copied, not installed.
-    return f"DiscordBot (https://github.com/artyyykiwi/phobos, {version})"
+    address = "https://github.com/artyyykiwi/phobos"
+    return f"DiscordBot ({address}, {phobos.__version__})"

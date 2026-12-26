@@ -99,7 +99,7 @@ class GatewayClient:
         if presence is not None:
             self._session.show(presences_lib.describe(presence))
         self._backoff = limits.Backoff()
-        self._inbox = queues.Inbox(_MOST_EVENTS)
+        self._inbox = queues.Inbox(_MOST_EVENTS, label=self._session.label)
         self._outbox = queues.Outbox()
         self._task: asyncio.Task[None] | None = None
         self._is_open = False
@@ -320,12 +320,18 @@ class GatewayClient:
 
     async def _run(self) -> None:
         """Hands an error that ends everything to the user's code."""
+        label = self._session.label
+        level = self._session.choose_level(logging.INFO)
+        _log.log(level, "%sConnecting to Discord", label)
         try:
             await self._stay_connected()
         except Exception as error:
+            level = self._session.choose_level(logging.ERROR)
             # Only our own errors explain themselves.
-            is_known = isinstance(error, errors.PhobosError)
-            _log.error("The gateway stopped. %s", error, exc_info=not is_known)
+            if isinstance(error, errors.PhobosError):
+                _log.log(level, "%sThe gateway stopped. %s", label, error)
+            else:
+                _log.log(level, "%sThe gateway stopped", label, exc_info=True)
             self._inbox.end(error)
             self._outbox.end(error)
 
@@ -335,14 +341,21 @@ class GatewayClient:
             lost = await self._connect_once()
             if not self._is_open:
                 return
+            what = (
+                "Lost the connection"
+                if self._session.is_accepted
+                else "Could not connect to Discord"
+            )
             self._session.lose(lost.code)
             wait = max(self._backoff.after(lost.lived), lost.pause)
             _log.log(
                 # One loss after a long time is normal on Discord.
                 logging.WARNING if wait else logging.INFO,
-                "Lost the connection. %s Connecting again in %.1f seconds",
+                "%s%s. %s Connecting again %s",
+                self._session.label,
+                what,
                 lost,
-                wait,
+                f"in {wait:.1f} seconds" if wait else "now",
             )
             await asyncio.sleep(wait)
 

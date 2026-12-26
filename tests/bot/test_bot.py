@@ -304,6 +304,7 @@ async def test_with_a_prefix_commands_also_work_in_chat(room, caplog) -> None:
 
     assert sorted(room.said()[2:]) == ["1 of 20", "1 of 6"]
     assert "Without the intent MESSAGE_CONTENT" in caplog.text
+    assert "| intents.Intents.MESSAGE_CONTENT, and turn it on" in caplog.text
 
 
 async def test_without_any_prefix_a_mention_is_enough(room) -> None:

@@ -109,6 +109,11 @@ class ShardedGateway:
         return self._intents
 
     @property
+    def numbers(self) -> tuple[int, ...]:
+        """Which shards run here."""
+        return tuple(self._shards)
+
+    @property
     def rest(self) -> models.ModelCalls | None:
         """What the objects in the events use to act.
 
@@ -140,6 +145,12 @@ class ShardedGateway:
                 "one each time."
             )
         self._is_open = True
+        count = len(self._shards)
+        _log.info(
+            "Connecting to Discord with %d %s",
+            count,
+            "shard" if count == 1 else "shards",
+        )
         self._tasks = [
             asyncio.create_task(self._follow(number))
             for number in self._shards

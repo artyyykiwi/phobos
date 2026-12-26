@@ -12,6 +12,7 @@ import msgspec
 import pytest
 
 from fake_discord import rest as fake_rest
+import phobos
 from phobos import errors
 from phobos import layouts
 from phobos import models
@@ -74,6 +75,17 @@ async def test_the_user_agent_names_the_project_and_its_version(
     agent = discord.calls[0].headers["User-Agent"]
     assert agent.startswith("DiscordBot (https://")
     assert agent.endswith(f", {version})")
+
+
+async def test_a_copy_without_an_installation_names_its_version_too(
+    discord, monkeypatch
+) -> None:
+    monkeypatch.setattr(phobos, "__version__", "7.8.9")
+
+    async with restful.RESTClient(fake_rest.TOKEN, url=discord.url) as rest:
+        await rest.send_message(5, "Hello!")
+
+    assert discord.calls[0].headers["User-Agent"].endswith(", 7.8.9)")
 
 
 async def test_repeated_text_pings_nobody_but_people(discord, rest) -> None:
@@ -734,6 +746,8 @@ async def test_after_a_401_the_client_stops_and_raises(discord) -> None:
     assert caught.value.status == 401
     assert "DISCORD_TOKEN" in str(caught.value)
     assert "wrong-token" not in str(caught.value)
+    assert ": 401. Unauthorized. " in str(caught.value)  # Not twice.
+    assert caught.value.text == "401: Unauthorized"
     assert len(discord.calls) == 1
 
 
@@ -806,7 +820,7 @@ async def test_an_error_names_the_wrong_fields(discord, rest) -> None:
 
 
 async def test_after_a_5xx_the_client_tries_again(
-    discord, rest, quick
+    discord, rest, quick, caplog
 ) -> None:
     discord.fail_next(502)
     discord.fail_next(500, after=True)
@@ -818,6 +832,10 @@ async def test_after_a_5xx_the_client_tries_again(
     assert len(discord.calls) == 3
     assert len(discord.channels[5]) == 1
     assert str(message.id) == discord.channels[5][0]["id"]
+    assert caplog.messages[0] == (
+        "POST /channels/5/messages: 502. Discord gave no reason. This is "
+        "Discord's fault, so it may work again later. Trying again in 0.0 s."
+    )
 
 
 async def test_after_a_lost_connection_the_client_tries_again(

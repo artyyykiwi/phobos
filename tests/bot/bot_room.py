@@ -33,14 +33,13 @@ class Room:
         **settings: Any,
     ) -> bot.Bot:
         """Returns a bot that knows the way to this Discord."""
-        return bot.Bot(
-            token,
-            gateway_client=gateway.GatewayClient(
+        known: dict[str, Any] = {
+            "gateway_client": gateway.GatewayClient(
                 token, intents=intents, url=self.discord.url
             ),
-            rest_client=restful.RESTClient(token, url=self.api.url),
-            **settings,
-        )
+            "rest_client": restful.RESTClient(token, url=self.api.url),
+        }
+        return bot.Bot(token, **known | settings)
 
     @contextlib.asynccontextmanager
     async def running(

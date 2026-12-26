@@ -1,17 +1,28 @@
 """Which account the bot has."""
 
+import logging
+
 from phobos import errors
 from phobos import events
 from phobos import listeners
 from phobos import models
 
+_log = logging.getLogger(__name__)
+
 
 class Account(listeners.NamedListener):
     """Remembers the bot's own user, and follows its changes."""
 
-    def __init__(self) -> None:
-        """Starts before Discord has said who the bot is."""
+    def __init__(self, *, connections: int) -> None:
+        """Starts before Discord has said who the bot is.
+
+        Args:
+            connections: How many the bot has here. Each shard has one.
+        """
+        self._connections = connections
         self._user: models.User | None = None
+        self._servers: dict[tuple[int, int] | None, int] = {}
+        """How many servers came at first with each connection."""
 
     @property
     def user(self) -> models.User:
@@ -31,6 +42,20 @@ class Account(listeners.NamedListener):
     async def on_ready(self, event: events.Ready) -> None:
         """Learns the account. Each new session sends it again."""
         self._user = event.user
+        if event.shard in self._servers:
+            return  # The gateway says itself that it is back.
+        self._servers[event.shard] = len(event.guilds)
+        if len(self._servers) < self._connections:
+            return  # The last shard speaks for all of them.
+        count = sum(self._servers.values())
+        shards = self._connections
+        _log.info(
+            "Online as %s in %d %s%s",
+            event.user.username,
+            count,
+            "server" if count == 1 else "servers",
+            f" on {shards} shards" if shards > 1 else "",
+        )
 
     async def on_user_update(self, event: events.UserUpdate) -> None:
         """Learns a new name or picture."""

@@ -115,6 +115,6 @@ layers = [
     "(signatures) | (layouts)",
     "(events) | (options)",
     "(models) | (shared)",
-    "(errors) | (intents) | (permissions) | (tasks) | (audio)",
+    "(errors) | (logs) | (intents) | (permissions) | (tasks) | (audio)",
     "(callables)",
 ]

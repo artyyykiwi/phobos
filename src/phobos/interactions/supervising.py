@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import Awaitable, Callable, Coroutine
 import logging
+import time
 from typing import Any, Final
 
 from phobos import errors
@@ -54,6 +55,7 @@ class Supervisor:
             name: What the log calls it, such as `/play`.
             on_error: The handler that belongs to this work.
         """
+        started = time.monotonic()
         async with context.watch():
             try:
                 await perform(work())
@@ -62,6 +64,8 @@ class Supervisor:
             else:
                 if not context.is_answered:
                     await context.finish(name)
+        milliseconds = (time.monotonic() - started) * 1000
+        _log.debug("%s took %.0f ms", name, milliseconds)
 
     async def tell(self, context: contexts.Context, text: str) -> None:
         """Tells the person why something did not work.

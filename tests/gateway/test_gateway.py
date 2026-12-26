@@ -571,7 +571,7 @@ async def test_a_loss_after_a_long_life_is_normal(discord, monkeypatch, log):
         await discord.connection.send(Opcode.RECONNECT)
         assert await take(client, 1) == ["Resumed"]
 
-    assert "Connecting again in 0.0 seconds" in log.text
+    assert "Connecting again now" in log.text
     assert "WARNING" not in log.text
 
 

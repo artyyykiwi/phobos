@@ -7,12 +7,12 @@ in a channel that the bot can see.
 
 import asyncio
 import contextlib
-import logging
 import os
 
 from phobos import events
 from phobos import gateway
 from phobos import intents
+from phobos import logs
 from phobos import restful
 
 
@@ -35,6 +35,6 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
+    logs.setup()
     with contextlib.suppress(KeyboardInterrupt):  # Ctrl+C ends it.
         asyncio.run(main())

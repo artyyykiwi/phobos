@@ -1,0 +1,138 @@
+"""Nothing private reaches the log, also not at the level DEBUG."""
+
+import pytest
+
+from bot import bot_room
+from bot import stories
+import fake_discord
+from fake_discord import rest as fake_rest
+from phobos import bot
+from phobos import components
+from phobos import errors
+from phobos import interactions
+from phobos import restful
+
+SECRET = "s3cret"
+"""It is in everything that a person or a bot writes here."""
+
+
+class Diary(components.Form[components.Empty]):
+    """Fails after somebody has entered something private."""
+
+    name = "diary"
+    title = "Dear diary"
+    state_type = components.Empty
+    text = components.TextField("What happened?")
+
+    async def submit(
+        self, context: interactions.Context, state: components.Empty
+    ) -> None:
+        raise LookupError("no such page")
+
+
+def make_bot(room: bot_room.Room) -> bot.Bot:
+    """Returns a bot that repeats, fails and asks for private things."""
+    app = room.make_bot(prefix="!")
+    app.add_component(Diary())
+
+    @app.command()
+    async def repeat(
+        context: interactions.Context, text: str, count: int = 1
+    ) -> None:
+        """Repeat a text."""
+        await context.respond(text * count)
+
+    @app.command()
+    async def fail(context: interactions.Context, text: str) -> None:
+        """Fail."""
+        raise LookupError("no such row")
+
+    async def write(context: interactions.Context) -> None:
+        await context.open_form(Diary.build(components.Empty()))
+
+    app.command("write", "Write into the diary")(write)
+    return app
+
+
+async def use_with_every_accident(room, app) -> None:
+    """Makes calls that are slowed down, refused, lost and repeated."""
+    api = room.api
+    api.accidents.append(
+        fake_rest.Accident(refused=fake_rest.too_fast(0.05, "shared"))
+    )
+    await app.rest.send_message(5, SECRET)
+    api.fail_next(502)
+    await app.rest.send_message(5, SECRET)
+    api.refuse_next(400, 50035, "Invalid Form Body")
+    with pytest.raises(errors.HTTPError):
+        await app.rest.send_message(5, SECRET)
+    api.garble_next()
+    await app.rest.request("GET", f"/webhooks/8/{fake_rest.WEBHOOK_TOKEN}")
+    async with restful.WebhookClient(api.webhook_url) as hook:
+        sent = await hook.send(SECRET)
+        await hook.edit_message(sent.id, SECRET + SECRET)
+        await hook.get_message(sent.id)
+        await hook.modify_webhook(name=SECRET)
+        await hook.delete_message(sent.id)
+        for prepare in (api.drop_next, api.garble_next):
+            prepare()
+            with pytest.raises(errors.UnreachableError):
+                await hook.send(SECRET)
+
+
+async def test_the_log_shows_no_token_and_no_text_of_a_person(
+    room, monkeypatch
+) -> None:
+    monkeypatch.setattr("phobos.restful.transport.PAUSES", (0.01,) * 3)
+    app = make_bot(room)
+    ada = fake_discord.FakePerson(room.api, name=f"{SECRET}-ada")
+    send = room.discord.send
+
+    with stories.telling("DEBUG") as story:
+        async with room.running(app):
+            await fake_discord.until(room.uploads)
+            await room.do(ada.use("repeat", text=SECRET))
+            await room.do(ada.use("fail", text=SECRET))
+            await room.do(ada.use("write"))
+            await room.do(ada.fill(text=SECRET))
+            for text in ("", "!repeat ", "!repeat x ", "!fail "):
+                await send("MESSAGE_CREATE", ada.write(text + SECRET))
+            await send("MESSAGE_CREATE", {"id": SECRET, "content": SECRET})
+            await send("SOMETHING_NEW", {"content": SECRET})
+            for name in ("repeat", "fail"):
+                await fake_discord.until(
+                    lambda name=name: story.text.count(f"/{name} took") == 2
+                )
+            await use_with_every_accident(room, app)
+            await room.discord.connection.close(4000)
+            await fake_discord.until(lambda: "is back" in story.text)
+            await room.do(ada.use("repeat", text=SECRET))
+
+    room.discord.refusal = 4004
+    with (
+        stories.telling("DEBUG") as refused,
+        pytest.raises(errors.GatewayClosedError),
+    ):
+        await make_bot(room).start()
+
+    # All of it has really happened.
+    for trace in (
+        "/fail failed",
+        "The form 'diary' failed",
+        "Skipped the event MESSAGE_CREATE",
+        "The event SOMETHING_NEW came",
+        "too many calls",
+        "GET /webhooks/8/***: the connection to Discord failed",
+        "POST /webhooks/77/***",
+        "PATCH /webhooks/77/***/messages/",
+        "PATCH /webhooks/77/***: 200",
+        "DELETE /webhooks/77/***/messages/",
+    ):
+        assert trace in story.text, trace
+    for private in (
+        SECRET,
+        bot_room.TOKEN,
+        fake_rest.WEBHOOK_TOKEN,
+        *ada.tokens,
+    ):
+        assert private not in story.text + refused.text, private

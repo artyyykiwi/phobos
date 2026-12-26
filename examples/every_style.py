@@ -9,7 +9,6 @@ messages and commands in a server where the bot is.
 """
 
 import asyncio
-import logging
 import os
 import random
 from typing import Annotated, override
@@ -153,5 +152,4 @@ options = {"sides": commands.integer("How many sides", default=6)}
 app.add(commands.command("spin", "Roll a die", options=options)(old_function))
 
 
-logging.basicConfig(level=logging.INFO)
 app.run()

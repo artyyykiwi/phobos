@@ -290,6 +290,7 @@ async def test_a_handler_that_hears_only_the_bot_itself_is_a_warning(
 
         is_warned = "on_change hears" in caplog.text
         assert is_warned == (wanted == intents.UNPRIVILEGED)
+        assert ("| intents.Intents.GUILD_MEM" in caplog.text) == is_warned
 
 
 @pytest.mark.parametrize("wanted", [Wanted(0), Wanted.GUILD_MEMBERS])

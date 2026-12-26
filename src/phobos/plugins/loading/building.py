@@ -2,6 +2,7 @@
 
 from collections.abc import Collection
 import inspect
+import logging
 import types
 
 from phobos import errors
@@ -11,6 +12,8 @@ from phobos.plugins.loading import files
 from phobos.plugins.loading import loading
 from phobos.plugins.loading import mistakes
 from phobos.plugins.running import turns as turns_lib
+
+_log = logging.getLogger(__name__)
 
 
 class Builder:
@@ -74,6 +77,7 @@ class Builder:
         Raises:
             errors.PluginError: Something is wrong with the file.
         """
+        _log.debug("Reading the plugin in %s", file)
         with mistakes.explained(f"{file}: "):
             plugin = _build(imports.read(file), self._app)
         return self.prepare(plugin, file)

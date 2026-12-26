@@ -101,6 +101,7 @@ class LoadedPlugin:
         Raises:
             errors.PluginError: The state does not fit.
         """
+        _log.debug("Waiting until nobody uses the plugin %r", self.name)
         try:
             # In a quiet moment, nobody misses anything. If none comes,
             # the entrance closes before the last ones have finished.

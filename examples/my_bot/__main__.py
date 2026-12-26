@@ -7,7 +7,6 @@ The bot reads chat messages. So first turn on the Message Content Intent
 in Discord's developer portal, on the page of your bot.
 """
 
-import logging
 import pathlib
 from typing import Final
 
@@ -38,5 +37,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
     main()

@@ -15,9 +15,15 @@ _log = logging.getLogger(__name__)
 class Inbox:
     """Events that wait for the user's loop."""
 
-    def __init__(self, most: int) -> None:
-        """Holds at most this many events."""
+    def __init__(self, most: int, *, label: str = "") -> None:
+        """Starts empty.
+
+        Args:
+            most: How many events it holds.
+            label: What its lines in the log start with.
+        """
         self.dropped = 0
+        self._label = label
         self._events = collections.deque[events.Event](maxlen=most)
         self._error: Exception | None = None
         self._changed = asyncio.Event()
@@ -27,8 +33,9 @@ class Inbox:
         if len(self._events) == self._events.maxlen:
             if not self.dropped:
                 _log.warning(
-                    "The loop is too slow. %d events wait, and the oldest "
+                    "%sThe loop is too slow. %d events wait, and the oldest "
                     "ones are dropped now. `dropped` counts them",
+                    self._label,
                     len(self._events),
                 )
             self.dropped += 1

@@ -11,7 +11,6 @@ import argparse
 import asyncio
 from collections.abc import Sequence
 import contextlib
-import logging
 import os
 from typing import Final, override
 
@@ -24,6 +23,7 @@ from phobos import intents
 from phobos import interactions
 from phobos import layouts
 from phobos import listeners
+from phobos import logs
 from phobos import models
 from phobos import restful
 
@@ -139,7 +139,7 @@ async def main(application_id: int) -> None:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
+    logs.setup()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("application", type=int)
     with contextlib.suppress(KeyboardInterrupt):  # Ctrl+C ends it.

@@ -126,7 +126,7 @@ class PluginManager:
             errors.PluginError: It cannot load. Nothing of it is left.
         """
         async with self._turn():
-            await self._start_all([self._builder.prepare(plugin)])
+            await self._load_all([self._builder.prepare(plugin)])
 
     async def load_file(self, name: str) -> base.Plugin:
         """Loads the plugin in a file.
@@ -153,7 +153,7 @@ class PluginManager:
                 )
             with files.Imports() as imports:
                 found = self._builder.read(name, imports)
-                await self._start_all([found])
+                await self._load_all([found])
         return found.plugin
 
     async def load_folder(self, name: str) -> list[base.Plugin]:
@@ -179,7 +179,7 @@ class PluginManager:
             known = {each.file for each in self._loaded.values() if each.file}
             with files.Imports() as imports:
                 found = self._builder.read_folder(name, imports, known=known)
-                return await self._start_all(found)
+                return await self._load_all(found)
 
     async def reload(self, name: str) -> base.Plugin:
         """Reads the file of a plugin again, and runs the new code.
@@ -239,6 +239,7 @@ class PluginManager:
             finally:
                 if not self._has_file(file):
                     files.forget(file)
+            _log.info("Reloaded %s", _join([new.name]))
         return new.plugin
 
     async def unload(self, name: str) -> None:
@@ -258,7 +259,7 @@ class PluginManager:
         async with self._turn():
             found = self._find(name)
             self._check_unused(found, "unloaded")
-            await self._stop_all([found])
+            await self._unload_all([found])
 
     async def unload_all(self) -> None:
         """Unloads every plugin, the newest first.
@@ -275,7 +276,7 @@ class PluginManager:
         is_loading = self._moving is not None and self._moving.is_loading
         seconds = 0 if is_loading else self._patience
         async with self._turns.take_last(seconds=seconds):
-            await self._stop_all(reversed([*self._loaded.values()]))
+            await self._unload_all([*self._loaded.values()][::-1])
 
     @contextlib.asynccontextmanager
     async def _turn(self) -> AsyncGenerator[None]:
@@ -297,6 +298,23 @@ class PluginManager:
                 "it would wait for itself. Write the plugins that it uses "
                 "into its needs, and load them before."
             )
+
+    async def _load_all(
+        self, plugins: Sequence[loading.LoadedPlugin]
+    ) -> list[base.Plugin]:
+        """Loads some plugins or none, and says so."""
+        found = await self._start_all(plugins)
+        if found:
+            _log.info("Loaded %s", _join([each.name for each in found]))
+        return found
+
+    async def _unload_all(
+        self, plugins: Sequence[loading.LoadedPlugin]
+    ) -> None:
+        """Unloads some plugins, and says so."""
+        await self._stop_all(plugins)
+        if plugins:
+            _log.info("Unloaded %s", _join([each.name for each in plugins]))
 
     async def _start_all(
         self, plugins: Sequence[loading.LoadedPlugin]
@@ -370,6 +388,7 @@ class PluginManager:
     async def _start(self, plugin: loading.LoadedPlugin) -> None:
         """Loads one plugin, and remembers it."""
         self._moving = plugin
+        _log.debug("The plugin %r loads", plugin.name)
         before = f"The plugin {plugin.name!r} was not loaded. "
         try:
             with mistakes.explained(before):
@@ -381,6 +400,7 @@ class PluginManager:
     async def _stop(self, plugin: loading.LoadedPlugin) -> None:
         """Unloads one plugin, and forgets it."""
         self._moving = plugin
+        _log.debug("The plugin %r unloads", plugin.name)
         del self._loaded[plugin.name]
         try:
             await plugin.stop()
@@ -429,6 +449,12 @@ class PluginManager:
         }
         _check_name(plugin, others)
         needs.sort([plugin.plugin], others)
+
+
+def _join(names: Sequence[str]) -> str:
+    """Names one plugin or several in a sentence."""
+    start = "the plugin" if len(names) == 1 else "the plugins"
+    return f"{start} {', '.join(names)}"
 
 
 def _check_name(

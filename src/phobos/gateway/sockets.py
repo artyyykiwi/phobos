@@ -206,6 +206,4 @@ async def _open(
     except Exception as error:
         # Discord sends addresses too. A broken one can raise nearly
         # anything here, for example an `IndexError`.
-        raise LostError(
-            f"Could not connect. {type(error).__name__}: {error}."
-        ) from error
+        raise LostError(f"{type(error).__name__}: {error}.") from error

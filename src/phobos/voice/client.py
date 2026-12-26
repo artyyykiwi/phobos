@@ -4,7 +4,7 @@ import asyncio
 from collections.abc import AsyncIterable, AsyncIterator
 import logging
 import types
-from typing import Self
+from typing import Final, Self
 
 from phobos import errors
 from phobos import models
@@ -17,6 +17,9 @@ from phobos.voice.sound import packets
 from phobos.voice.sound import tracks
 
 _log = logging.getLogger(__name__)
+
+# The bot was removed, or the channel was. That is no mistake.
+_BY_PEOPLE: Final = frozenset({4014, 4022})
 
 
 class VoiceClient:
@@ -141,6 +144,7 @@ class VoiceClient:
 
     async def _run(self, user: threads.Loop) -> None:
         """Works on the call. Only this runs in the other thread."""
+        channel_id = self._session.channel_id
         reason: Exception = errors.VoiceClosedError(
             "Its thread stopped. The output of your program says why."
         )
@@ -154,10 +158,20 @@ class VoiceClient:
                     user=user,
                 ).run()
         except Exception as error:
+            if (
+                isinstance(error, errors.VoiceClosedError)
+                and error.code in _BY_PEOPLE
+            ):
+                _log.info("Channel %d: %s", channel_id, error)
             # Only our own errors explain themselves.
-            is_known = isinstance(error, errors.PhobosError)
-            _log.error("%s", error, exc_info=not is_known)
+            elif isinstance(error, errors.PhobosError):
+                _log.error("Channel %d: %s", channel_id, error)
+            else:
+                _log.exception("The call in channel %d failed", channel_id)
             reason = error
+        except asyncio.CancelledError:
+            _log.info("Left the call in channel %d", channel_id)
+            raise
         finally:
             user.call(self._end, reason)
 

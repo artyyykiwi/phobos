@@ -54,7 +54,27 @@ async def ping(context: interactions.Context) -> None:
 app.run()
 ```
 
-That is all. `app.run()` is the last line, because it runs until you press Ctrl+C. It uploads your commands, answers everybody at the same time, and says goodbye properly at the end. To watch what it does, add `import logging` and `logging.basicConfig(level=logging.INFO)`.
+That is all. `app.run()` is the last line, because it runs until you press Ctrl+C. It uploads your commands, answers everybody at the same time, and says goodbye properly at the end.
+
+The terminal shows a small moon, and below it a log of what the bot does:
+
+```text
+         :-=++**#
+      ..:==+*##%%%%%@
+    ...:::-=###%%@@@@@@     phobos 0.0.2
+  ...-**=:...=@%%@@@@@@     an async discord framework for python
+  ...@@%#=:...#%%%@@@@@
+  ...-#%#+-:.-####%@@@%     python   3.12.3
+   .....--::=+-+*=.=%%#     system   Linux x86_64
+    ......:-==-*@%=:#*      docs     artyyykiwi.github.io/phobos
+      .....::----===+       code     github.com/artyyykiwi/phobos
+        .......::-
+
+2026-12-27 12:31:05 INFO    phobos.gateway   Connecting to Discord
+2026-12-27 12:31:06 INFO    phobos.bot       Online as kiwi in 3 servers
+```
+
+To see more, write `bot.Bot(token, logs="DEBUG")`. To see neither, write `logs=None, banner=False`. If your program sets up `logging` itself, Phobos leaves it as it is.
 
 Discord sends such a bot every event that needs no permission. For the others, turn them on in Discord's developer portal and add them with `intents=`. If you listen to an event that could never arrive, the bot does not start, and the error says what to change.
 
@@ -171,6 +191,7 @@ async with restful.WebhookClient(url) as hook:
 | `voice` | Plays and hears sound in a voice channel |
 | `audio` | Turns a sound file into what `voice` plays |
 | `settings` | Reads a TOML file into a typed class, without showing the token |
+| `logs` | Shows a readable log in the terminal, in color. `app.run()` does it for you, and without `Bot` you call `logs.setup()` |
 | `testing` | Runs your commands in a test, as if a person had used them |
 
 Three parts need more packages than the others. Add their extras when you install Phobos:

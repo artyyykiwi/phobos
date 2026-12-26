@@ -69,7 +69,12 @@ class Group:
         try:
             return self._dave.decrypt(user_id, davey.MediaType.audio, sound)
         except ValueError as error:
-            _log.debug("Dropped a sound from %d. %s", user_id, error)
+            _log.debug(
+                "Channel %d: Dropped a sound from %d. %s",
+                self._channel_id,
+                user_id,
+                error,
+            )
             return None
 
     def start(self, version: int) -> Sequence[frames.Command]:
@@ -120,7 +125,9 @@ class Group:
             return self._handle(frame, allowed)
         except (ValueError, OverflowError) as error:
             _log.warning(
-                "Discord's step %d for the encryption did not work. %s",
+                "Channel %d: Discord's step %d for the encryption did not "
+                "work. %s",
+                self._channel_id,
                 frame.opcode,
                 error,
             )
@@ -182,7 +189,10 @@ class Group:
             return self._prepare(transition_id, version)
         except ValueError as error:
             _log.warning(
-                "Lost the encryption group, so the bot joins again. %s", error
+                "Channel %d: Lost the encryption group, so the bot joins "
+                "again. %s",
+                self._channel_id,
+                error,
             )
             return [
                 frames.InvalidCommitWelcome(transition_id=transition_id),
@@ -195,8 +205,9 @@ class Group:
         """Gets ready for other keys, and tells Discord."""
         if version == 0:
             _log.warning(
-                "Discord turns the end-to-end encryption off for this call. "
-                "Phobos sends no sound until it is on again."
+                "Channel %d: Discord turns the end-to-end encryption off for "
+                "this call. Phobos sends no sound until it is on again.",
+                self._channel_id,
             )
         self._dave.prepare_transition(transition_id, version)
         if transition_id == _AT_ONCE:

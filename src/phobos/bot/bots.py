@@ -15,12 +15,15 @@ from phobos import hooks as hooks_lib
 from phobos import intents as intents_lib
 from phobos import interactions
 from phobos import listeners
+from phobos import logs as logs_lib
 from phobos import models
 from phobos import plugins
 from phobos import restful
+from phobos import sharding
 from phobos import shared as shared_lib
 from phobos import tasks
 from phobos.bot import accounts
+from phobos.bot import banners
 from phobos.bot import checking
 from phobos.bot import lifetimes
 from phobos.bot import signals
@@ -55,6 +58,8 @@ class Bot(plugins.FeatureHolder):
         gateway_client: lifetimes.Gateway | None = None,
         rest_client: restful.RESTClient | None = None,
         upload_commands: bool = True,
+        logs: int | str | None = "INFO",
+        banner: bool = True,
     ) -> None:
         """Puts the parts together. Nothing connects yet.
 
@@ -76,6 +81,11 @@ class Bot(plugins.FeatureHolder):
                 clients, so do not open them yourself.
             upload_commands: Whether Discord gets the commands after
                 each change. If not, call `upload_commands` yourself.
+            logs: What `run` shows in the log, such as `DEBUG`. With
+                `None`, it sets up no log. If the program has done that
+                itself, this changes nothing.
+            banner: Whether `run` shows the banner. It does that only in
+                a terminal.
 
         Raises:
             errors.CommandError: A check or a hook could not work.
@@ -130,8 +140,14 @@ class Bot(plugins.FeatureHolder):
         )
         """Loads, reloads and unloads plugins."""
 
+        self._logs = logs
+        self._has_banner = banner
         self._timers = timers.Timers()
-        self._account = accounts.Account()
+        self._account = accounts.Account(
+            connections=len(gateway_client.numbers)
+            if isinstance(gateway_client, sharding.ShardedGateway)
+            else 1
+        )
         self._uploader = uploading.CommandUploader(self.commands, self.rest)
         self._check = checking.StartCheck(
             dispatcher=self.dispatcher,
@@ -172,6 +188,9 @@ class Bot(plugins.FeatureHolder):
     def run(self, prepare: lifetimes.PrepareFunction | None = None) -> None:
         """Runs the bot until somebody stops it. It is the last line.
 
+        It also shows the log and a banner in the terminal. See `logs`
+        and `banner` in `Bot`.
+
         Ctrl+C and SIGTERM end it calmly: plugins unload, running work
         gets some seconds, and the bot goes offline. Windows has no
         SIGTERM, so Ctrl+Break does the same there. If the end takes too
@@ -183,6 +202,7 @@ class Bot(plugins.FeatureHolder):
 
         Raises:
             errors.PhobosError: See `start`.
+            ValueError: `logs` is no level.
         """
         if _is_in_loop():
             raise errors.StartError(
@@ -191,12 +211,23 @@ class Bot(plugins.FeatureHolder):
                     "Write `await app.start()` instead."
                 ]
             )
+        if self._logs is not None:
+            logs_lib.setup(self._logs)
+        # The banner comes after the first check. So if the bot cannot
+        # start, its mistakes have the screen for themselves.
+        if self._has_banner and self._check.passes(
+            is_prepared=prepare is None
+        ):
+            banners.show()
         signals.run(functools.partial(self.start, prepare))
 
     async def start(
         self, prepare: lifetimes.PrepareFunction | None = None
     ) -> None:
         """Runs the bot in a loop that runs already.
+
+        It sets up no log, because the program is yours. Call
+        `logs.setup()` before it, or nobody sees what goes wrong later.
 
         To stop it, cancel the task. It then ends as calmly as after
         Ctrl+C in `run`. Only `run` listens to SIGTERM, which Docker and

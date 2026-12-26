@@ -107,6 +107,7 @@ class Scope(holders.FeatureHolder):
             errors.PluginError: The plugin is not loaded any more.
         """
         self._cleanup.check_open()
+        name = _find_name(opened)
         stack = contextlib.AsyncExitStack()
         if _opens_async(opened):
             value = await stack.enter_async_context(opened)
@@ -125,7 +126,7 @@ class Scope(holders.FeatureHolder):
         except errors.PluginError as error:
             await close(error)
             raise
-        self._cleanup.add_ending(type(opened).__name__, close)
+        self._cleanup.add_ending(name, close)
         return value
 
     def spawn[T](
@@ -281,6 +282,14 @@ def _opens_async(
 ) -> TypeGuard[contextlib.AbstractAsyncContextManager[Any]]:
     """Whether this belongs after `async with`."""
     return isinstance(opened, contextlib.AbstractAsyncContextManager)
+
+
+def _find_name(opened: object) -> str:
+    """Returns the function that made this, or the name of its class."""
+    # `contextlib` keeps the function with `yield` until it opens.
+    function = getattr(opened, "func", None)
+    name: str = getattr(function, "__name__", type(opened).__name__)
+    return name
 
 
 def _cancel_again(task: asyncio.Task[Any]) -> None:

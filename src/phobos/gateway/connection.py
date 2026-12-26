@@ -63,6 +63,7 @@ class Connection:
         self._clock = asyncio.get_running_loop()
         self._limiter = limits.SendLimiter()
         self._heartbeat = heartbeats.Heartbeat(self._beat)
+        self._beat_at = 0.0
         self._interval = 0.0
         self._greeted = asyncio.Event()
         self._accepted = asyncio.Event()
@@ -144,6 +145,7 @@ class Connection:
 
     async def _beat(self) -> None:
         """Sends one beat past the limit, which has places for them."""
+        self._beat_at = self._clock.time()
         await self._socket.send(
             frames.encode_heartbeat(self._session.sequence)
         )
@@ -156,6 +158,11 @@ class Connection:
             await self._beat()
         elif frame.opcode == frames.Opcode.HEARTBEAT_ACK:
             self._heartbeat.answer()
+            _log.debug(
+                "%sDiscord answered a heartbeat after %.0f ms",
+                self._session.label,
+                (self._clock.time() - self._beat_at) * 1000,
+            )
         elif frame.opcode == frames.Opcode.HELLO:
             hello = models.decode(frame.payload, frames.Hello)
             self._interval = hello.heartbeat_interval / 1000
@@ -171,26 +178,44 @@ class Connection:
                 pause=random.uniform(1, 5),
             )
         else:
-            _log.debug("Ignored a frame with the new opcode %d", frame.opcode)
+            _log.debug(
+                "%sIgnored a frame with the new opcode %d",
+                self._session.label,
+                frame.opcode,
+            )
 
     def _dispatch(self, frame: frames.Frame) -> None:
         """Turns a frame into an event. An unreadable one is skipped."""
         self._session.advance(frame.sequence)
         name = frame.name or ""
+        _log.debug("%sThe event %s came", self._session.label, name)
         try:
             event = events.decode(name, frame.payload, client=self._rest)
         except errors.DecodeError as error:
             if name in _ANSWERS:
                 raise
             # The text names the field and never shows what was in it.
-            _log.error("Skipped the event %s. %s", name, error)
+            _log.error(
+                "%sSkipped the event %s. %s", self._session.label, name, error
+            )
             return
         if isinstance(event, events.Ready | events.Resumed):
-            self._session.accept(event)
-            self._accepted.set()
-            self._accepted_at = self._clock.time()
-            _log.info("Discord accepted the connection with %s", name)
+            self._accept(event)
         self._inbox.put(event)
+
+    def _accept(self, event: events.Ready | events.Resumed) -> None:
+        """Starts to send, because Discord listens now."""
+        label = self._session.label
+        if not self._session.was_accepted:
+            level = self._session.choose_level(logging.INFO)
+            _log.log(level, "%sConnected to Discord", label)
+        elif isinstance(event, events.Resumed):
+            _log.info("%sThe connection is back. Nothing was missed", label)
+        else:
+            _log.info("%sThe connection is back, in a new session", label)
+        self._session.accept(event)
+        self._accepted.set()
+        self._accepted_at = self._clock.time()
 
 
 def _reason_of(job: asyncio.Task[NoReturn]) -> sockets.LostError:

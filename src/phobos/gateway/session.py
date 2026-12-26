@@ -1,12 +1,14 @@
 """What survives a lost connection. No network and no clock."""
 
 from collections.abc import Mapping
+import logging
 from typing import Final
 
 import msgspec
 
 from phobos import errors
 from phobos import events
+from phobos import intents as intents_lib
 from phobos.gateway import frames
 
 # Connecting again gives the same answer, so a person has to help.
@@ -17,8 +19,8 @@ _FINAL: Final[Mapping[int, str]] = {
     4012: "Discord no longer speaks this version. Update Phobos.",
     4013: "The intents contain a number that Discord does not know.",
     4014: (
-        "The bot may not use a privileged intent. Turn it on in the "
-        "developer portal, or do not ask for it."
+        "The bot may not use one of these intents: {intents}. Turn it on in "
+        "the developer portal, or do not ask for it."
     ),
 }
 _SESSION_IS_OVER: Final = frozenset({4007, 4009})
@@ -33,8 +35,18 @@ class Session:
         self._first_url = url
         self._ready: events.Ready | None = None
         self._sequence: int | None = None
-        self._is_accepted = False
         self._try_first_url = False
+        self.is_accepted = False
+        """Whether Discord accepted the newest connection."""
+
+        self.was_accepted = False
+        """Whether Discord has ever accepted one."""
+
+        self.label = ""
+        """What stands before each line in the log. Shards have one."""
+
+        if identify.shard is not None:
+            self.label = "Shard {} of {}: ".format(*identify.shard)
 
     @property
     def sequence(self) -> int | None:
@@ -69,6 +81,14 @@ class Session:
         """What people should see of the bot, if somebody chose it."""
         return self._identify.presence
 
+    def choose_level(self, level: int) -> int:
+        """Returns the level for what the log says about start and end.
+
+        There can be many shards, and `ShardedGateway` speaks for them.
+        So each one says it only at the level DEBUG.
+        """
+        return level if self._identify.shard is None else logging.DEBUG
+
     def show(self, presence: frames.UpdatePresence) -> None:
         """Puts a presence into the greeting of every new session.
 
@@ -85,7 +105,7 @@ class Session:
 
     def accept(self, event: events.Ready | events.Resumed) -> None:
         """Notes that Discord accepted the greeting."""
-        self._is_accepted = True
+        self.is_accepted = self.was_accepted = True
         if isinstance(event, events.Ready):
             self._ready = event
 
@@ -104,8 +124,12 @@ class Session:
             errors.GatewayClosedError: Connecting again cannot help.
         """
         if code is not None and code in _FINAL:
-            raise errors.GatewayClosedError(code, _FINAL[code])
+            asked = self._identify.intents & intents_lib.PRIVILEGED
+            names = ", ".join(str(intent.name) for intent in asked)
+            raise errors.GatewayClosedError(
+                code, _FINAL[code].format(intents=names)
+            )
         if code in _SESSION_IS_OVER or self._ready is None:
             self.forget()
-        self._try_first_url = not (self._is_accepted or self._try_first_url)
-        self._is_accepted = False
+        self._try_first_url = not (self.is_accepted or self._try_first_url)
+        self.is_accepted = False
