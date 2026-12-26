@@ -27,6 +27,7 @@ dependencies = ["aiohttp>=3.14,<4", "msgspec>=0.23,<0.24"]
 [project.urls]
 Repository = "https://github.com/artyyykiwi/phobos"
 Issues = "https://github.com/artyyykiwi/phobos/issues"
+Discord = "https://discord.gg/cQVMqGJdb"
 
 [project.optional-dependencies]
 http = ["pynacl>=1.6,<2"]

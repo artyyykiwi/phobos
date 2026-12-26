@@ -7,6 +7,7 @@
   <img src="https://img.shields.io/badge/typed-mypy%20%2B%20pyright%20strict-55dd99?labelColor=0a0404" alt="Typed, and checked by mypy and pyright in strict mode">
   <a href="https://github.com/artyyykiwi/phobos/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-55dd99?labelColor=0a0404" alt="MIT license"></a>
   <img src="https://img.shields.io/badge/status-being%20written-dd88cc?labelColor=0a0404" alt="Being written">
+  <a href="https://discord.gg/cQVMqGJdb"><img src="https://img.shields.io/badge/discord-join%20the%20server-dd88cc?logo=discord&logoColor=white&labelColor=0a0404" alt="Join the Discord server"></a>
 </p>
 
 Phobos is an async Discord framework for Python. Build a whole bot with it, or take only the part you need: the gateway, REST, voice, or a single webhook.
@@ -186,6 +187,10 @@ There are no documentation pages yet. Every public class and function has a docs
 | [`endpoint_alone.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/endpoint_alone.py) | A slash command over HTTP, without a gateway connection |
 | [`plugins_alone.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/plugins_alone.py) | Two plugins, one with functions and one as a class, without `Bot` |
 | [`voice_alone.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/voice_alone.py) | A sound file in a voice channel |
+
+## Get help
+
+Do you have a question, or an idea for Phobos? Come to the [Discord server](https://discord.gg/cQVMqGJdb). If something is broken, you can also [open an issue](https://github.com/artyyykiwi/phobos/issues). Never post your token, also not in a picture of your code.
 
 ## Work on Phobos
 
