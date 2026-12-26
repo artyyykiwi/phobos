@@ -192,21 +192,6 @@ uv run ruff format . && uv run ruff check . && uv run mypy && uv run pyright && 
 
 </details>
 
-<details>
-<summary>Compare the models with Discord's documentation</summary>
-
-The classes in `phobos.models` are written by hand. A script compares them with Discord's documentation and its API description. It lists every missing field, wrong type and forgotten object:
-
-```bash
-git clone --depth 1 https://github.com/discord/discord-api-docs ../discord-api-docs
-git clone --depth 1 https://github.com/discord/discord-api-spec ../discord-api-spec
-uv run python tools/compare_models --docs ../discord-api-docs --api ../discord-api-spec
-```
-
-[`tools/discord_objects.toml`](https://github.com/artyyykiwi/phobos/blob/main/tools/discord_objects.toml) says which class stands for which object. When Phobos differs on purpose, the reason is there too.
-
-</details>
-
 ## License
 
 [MIT](https://github.com/artyyykiwi/phobos/blob/main/LICENSE). Phobos is not made or supported by Discord.
