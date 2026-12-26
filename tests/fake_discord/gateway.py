@@ -409,6 +409,7 @@ class FakeGateway:
             "guilds": [],
             "session_id": session.name,
             "resume_gateway_url": f"{self.url}/resume",
+            "application": {"id": "9", "flags": 0},
         }
         if "shard" in identify:
             ready["shard"] = identify["shard"]
