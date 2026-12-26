@@ -63,6 +63,10 @@ async def test_one_message_reaches_all_six_styles(dispatcher) -> None:
     async def with_annotation(event: events.MessageCreate) -> None:
         heard.append(("annotation", event))
 
+    @dispatcher.listen()
+    async def with_brackets(event: events.MessageCreate) -> None:
+        heard.append(("decorator with brackets", event))
+
     class Marked(listeners.Listener):
         @listeners.listen(events.MessageCreate)
         async def any_name(self, event: events.MessageCreate) -> None:
@@ -71,6 +75,10 @@ async def test_one_message_reaches_all_six_styles(dispatcher) -> None:
         @listeners.listen
         async def other_name(self, event: events.MessageCreate) -> None:
             heard.append(("marked by annotation", event))
+
+        @listeners.listen()
+        async def third_name(self, event: events.MessageCreate) -> None:
+            heard.append(("marked with brackets", event))
 
     class Named(listeners.NamedListener):
         async def on_message_create(self, event: events.MessageCreate) -> None:
@@ -97,8 +105,10 @@ async def test_one_message_reaches_all_six_styles(dispatcher) -> None:
     assert sorted(style for style, _ in heard) == [
         "annotation",
         "decorator",
+        "decorator with brackets",
         "marked",
         "marked by annotation",
+        "marked with brackets",
         "named",
         "one class",
         "plain",
@@ -253,6 +263,16 @@ async def test_a_name_like_no_event_says_what_to_do(dispatcher) -> None:
 
     with pytest.raises(errors.ListenerError, match=r"on_fire .*Rename"):
         dispatcher.add_listener(Greeter())
+
+
+def test_a_class_in_the_place_of_an_object_says_what_to_write(
+    dispatcher,
+) -> None:
+    class Greeter(listeners.NamedListener):
+        async def on_ready(self, event) -> None: ...
+
+    with pytest.raises(errors.ListenerError, match=r"such as Greeter\(\)"):
+        dispatcher.add_listener(Greeter)
 
 
 async def test_a_name_for_one_event_and_a_type_for_another(dispatcher) -> None:

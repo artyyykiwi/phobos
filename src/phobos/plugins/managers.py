@@ -1,7 +1,13 @@
 """Loads, unloads and reloads plugins."""
 
 import asyncio
-from collections.abc import AsyncGenerator, Iterable, Mapping, Sequence
+from collections.abc import (
+    AsyncGenerator,
+    Callable,
+    Iterable,
+    Mapping,
+    Sequence,
+)
 import contextlib
 import logging
 from typing import Self
@@ -28,7 +34,7 @@ class PluginManager:
     A plugin loads completely or not at all. This works before the bot
     connects and later. What loads later has missed the earlier events,
     such as `GuildCreate`. New slash commands need `rest.set_commands`
-    after that, as always.
+    after that. A `Bot` does it itself.
 
     One thing happens at a time. Two calls at the same moment wait for
     each other.
@@ -51,6 +57,7 @@ class PluginManager:
         commands: commands_lib.CommandRegistry | None = None,
         components: components_lib.ComponentRegistry | None = None,
         patience: float = 5,
+        on_change: Callable[[], None] | None = None,
     ) -> None:
         """Starts without plugins.
 
@@ -65,9 +72,12 @@ class PluginManager:
             patience: The seconds that a running command or handler gets
                 to finish when its plugin unloads. Then it is stopped,
                 and gets the same time again to clean up.
+            on_change: Runs each time that plugins were loaded, reloaded
+                or unloaded, also after a mistake. It must not wait or
+                raise.
         """
         self._patience = patience
-        self._turns = turns_lib.Turns()
+        self._turns = turns_lib.Turns(on_end=on_change)
         registries = scopes.Registries(
             dispatcher=dispatcher, commands=commands, components=components
         )
@@ -85,7 +95,19 @@ class PluginManager:
         return {name: each.plugin for name, each in self._loaded.items()}
 
     async def __aenter__(self) -> Self:
-        """Returns the manager itself."""
+        """Returns the manager itself.
+
+        Raises:
+            errors.PluginError: A plugin was loaded in an event loop
+                that has ended, so nothing of it is left.
+        """
+        for name, plugin in self._loaded.items():
+            if plugin.has_ended:
+                raise errors.PluginError(
+                    f"The plugin {name!r} has ended together with the event "
+                    "loop in which it was loaded. Load it in the loop in "
+                    "which the bot runs."
+                )
         self._is_open = True
         return self
 

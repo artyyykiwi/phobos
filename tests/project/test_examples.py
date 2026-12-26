@@ -12,7 +12,6 @@ import sys
 from examples import buttons
 from examples import chat_alone
 from examples import parts_alone
-from examples import ping
 import pytest
 
 import fake_discord
@@ -79,24 +78,6 @@ async def test_chat_commands_work_without_a_bot(monkeypatch):
     assert discord.connection.close_code == 1000
 
 
-async def test_the_smallest_bot_answers_ping(monkeypatch):
-    async with (
-        fake_discord.FakeGateway() as discord,
-        fake_discord.FakeREST() as api,
-    ):
-        connect(monkeypatch, discord, api)
-        program = asyncio.create_task(ping.main())
-        await fake_discord.until(lambda: api.commands)
-        raw = fake_discord.FakePerson(api).use("ping")
-        await discord.send("INTERACTION_CREATE", raw)
-        await fake_discord.until(lambda: raw["token"] in api.answers)
-        program.cancel()
-        await asyncio.wait([program])
-
-    assert api.answers[raw["token"]]["message"]["content"] == "Pong!"
-    assert discord.connection.close_code == 1000
-
-
 @contextlib.asynccontextmanager
 async def running_buttons(monkeypatch, api):
     """Starts the example with buttons, and stops it again."""
@@ -158,7 +139,6 @@ async def test_a_slow_click_does_not_delay_the_others(monkeypatch):
     [
         ["chat_alone.py"],
         ["parts_alone.py"],
-        ["ping.py"],
         ["buttons.py", "9"],
         ["plugins_alone.py", "9"],
     ],

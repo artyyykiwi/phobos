@@ -1,46 +1,29 @@
-"""Answers the slash command `/ping`. It is the smallest whole bot.
+"""Answers `/ping`, and people who mention it. It is the smallest bot.
 
 Put the token of a bot into DISCORD_TOKEN, and run this file. Then write
-`/ping` in a server where the bot is.
+`/ping` in a server where the bot is, or mention the bot.
 """
 
-import asyncio
-import contextlib
-import logging
 import os
 
-from phobos import commands
+from phobos import bot
 from phobos import events
-from phobos import gateway
-from phobos import intents
 from phobos import interactions
-from phobos import restful
+
+app = bot.Bot(os.environ["DISCORD_TOKEN"])
 
 
-@commands.command()
+@app.listen()
+async def greet(event: events.MessageCreate) -> None:
+    """Answers a person who mentions the bot."""
+    if not event.author.bot and app.me in event.mentions:
+        await app.rest.send_message(event.channel_id, "Pong!")
+
+
+@app.command()
 async def ping(context: interactions.Context) -> None:
     """Check that the bot is awake."""
     await context.respond("Pong!")
 
 
-async def main() -> None:
-    """Tells Discord about the command, and answers it."""
-    token = os.environ.get("DISCORD_TOKEN", "")
-    async with (
-        restful.RESTClient(token) as rest,
-        gateway.GatewayClient(token, intents=intents.Intents(0)) as client,
-    ):
-        registry = commands.CommandRegistry(rest)
-        registry.add(ping)
-        async for event in client:
-            if isinstance(event, events.Ready) and event.application:
-                application_id = event.application.id
-                await rest.set_commands(application_id, registry.payload())
-            elif isinstance(event, events.InteractionCreate):
-                await registry.handle(event)
-
-
-if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
-    with contextlib.suppress(KeyboardInterrupt):  # Ctrl+C ends it.
-        asyncio.run(main())
+app.run()

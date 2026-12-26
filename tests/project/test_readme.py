@@ -1,5 +1,7 @@
 """The README stays true: its code runs, and its links lead somewhere."""
 
+import asyncio
+import functools
 import importlib
 import json
 import pathlib
@@ -7,6 +9,7 @@ import random
 import re
 import textwrap
 import tomllib
+import types
 from typing import Annotated
 
 import pytest
@@ -15,8 +18,11 @@ import fake_discord
 from fake_discord import rest as fake_rest
 from phobos import commands
 from phobos import events
+from phobos import gateway
+from phobos import intents
 from phobos import interactions
 from phobos import restful
+from phobos import testing
 
 ROOT = pathlib.Path(__file__).parents[2]
 README = ROOT.joinpath("README.md").read_text(encoding="utf-8")
@@ -35,7 +41,7 @@ def find_code(text: str) -> str:
 
 
 def test_the_whole_bot_is_the_example() -> None:
-    # `test_examples.py` runs this file.
+    # `test_example_bots.py` runs this file.
     example = ROOT.joinpath("examples", "ping.py").read_text(encoding="utf-8")
 
     assert example.endswith(f'"""\n\n{CODE[0]}')
@@ -71,6 +77,47 @@ async def test_both_styles_make_the_same_command() -> None:
     assert sent[0] == sent[1]
 
 
+async def test_a_command_can_be_tested_without_discord() -> None:
+    names = {
+        "Annotated": Annotated,
+        "commands": commands,
+        "interactions": interactions,
+        "random": random,
+        "testing": testing,
+    }
+    exec(find_code("class Roll"), names)
+    exec(find_code("testing.run"), names)
+
+    await names["test_roll"]()
+
+
+async def test_the_gateway_alone_yields_events(capsys) -> None:
+    names = {"events": events, "gateway": gateway}
+    body = textwrap.indent(find_code("GatewayClient"), "    ")
+    exec(f"async def listen(token, wanted):\n{body}", names)
+    author = {"id": "7", "username": "ada"}
+    raw = {"id": "3", "channel_id": "5", "content": "hi", "author": author}
+    async with fake_discord.FakeGateway() as discord:
+        names["gateway"] = types.SimpleNamespace(
+            GatewayClient=functools.partial(
+                gateway.GatewayClient, url=discord.url
+            )
+        )
+        listening = asyncio.create_task(
+            names["listen"](discord.token, intents.Intents.GUILD_MESSAGES)
+        )
+        await discord.send("MESSAGE_CREATE", raw)
+        written = ""
+        async with asyncio.timeout(5):
+            while not written:
+                await asyncio.sleep(0.001)
+                written = capsys.readouterr().out
+        listening.cancel()
+        await asyncio.wait([listening])
+
+    assert written == "ada wrote hi\n"
+
+
 async def test_a_webhook_needs_only_its_url() -> None:
     names = {"restful": restful}
     body = textwrap.indent(find_code("WebhookClient"), "    ")
@@ -104,9 +151,13 @@ def test_the_name_to_install_is_the_name_of_the_package() -> None:
 
 
 def test_every_example_is_in_the_list() -> None:
-    listed = re.findall(r"^\| \[.*/examples/(\w+\.py)\)", README, re.MULTILINE)
+    listed = re.findall(
+        r"^\| \[.*/examples/([\w/]+\.py)\)", README, re.MULTILINE
+    )
 
-    files = {path.name for path in ROOT.joinpath("examples").glob("*.py")}
+    folder = ROOT.joinpath("examples")
+    found = [*folder.glob("*.py"), *folder.glob("*/__main__.py")]
+    files = {path.relative_to(folder).as_posix() for path in found}
     assert files == set(listed)
 
 

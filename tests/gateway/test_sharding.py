@@ -182,7 +182,7 @@ def test_a_bot_can_take_either_gateway():
     public |= {"__aenter__", "__aexit__", "__aiter__", "__anext__"}
 
     assert public <= vars(many).keys()
-    for name in public - {"dropped"}:
+    for name in public - {"dropped", "intents"}:
         assert inspect.signature(getattr(one, name)) == inspect.signature(
             getattr(many, name)
         )

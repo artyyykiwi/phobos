@@ -47,6 +47,20 @@ def needs_brackets(registry) -> None:
         """Answer."""
 
 
+def click_needs_brackets(registry) -> None:
+    @registry.user_command
+    async def greet(
+        context: interactions.Context, person: models.User
+    ) -> None: ...
+
+
+def message_click_needs_brackets(registry) -> None:
+    @registry.message_command
+    async def quote(
+        context: interactions.Context, message: models.Message
+    ) -> None: ...
+
+
 def not_async(registry) -> None:
     @registry.command()
     def ping(context: interactions.Context) -> None:
@@ -105,7 +119,9 @@ def error_handler_for_one_error(registry) -> None:
 @pytest.mark.parametrize(
     ("mistake", "text"),
     [
-        (needs_brackets, "Write @...command() above"),
+        (needs_brackets, "Write @...command() above ping."),
+        (click_needs_brackets, '@...user_command("Its name") above greet.'),
+        (message_click_needs_brackets, "message_command needs brackets"),
         (not_async, "async def"),
         (wrong_kind_of_option, "sides"),
         (option_without_parameter, "colour"),

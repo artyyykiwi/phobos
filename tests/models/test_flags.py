@@ -18,6 +18,15 @@ def test_privileged_intents_are_known() -> None:
     assert names == {"GUILD_MEMBERS", "GUILD_PRESENCES", "MESSAGE_CONTENT"}
 
 
+def test_every_other_intent_is_unprivileged() -> None:
+    assert not intents.UNPRIVILEGED & intents.PRIVILEGED
+    assert {*intents.UNPRIVILEGED} | {*intents.PRIVILEGED} == {
+        *intents.Intents
+    }
+    # Discord refuses a number that it does not know.
+    assert intents.UNPRIVILEGED == sum(intents.UNPRIVILEGED)
+
+
 def test_permissions() -> None:
     assert len(permissions.Permissions) == 52
     assert permissions.Permissions.ADMINISTRATOR == 8

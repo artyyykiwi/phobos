@@ -21,6 +21,7 @@ MAY_LOAD = {
     "davey": {"voice"},
     "nacl": {"endpoint", "voice"},
     "numpy": set(),
+    "pytest": set(),
 }
 
 # pytest changes the real one for every test. A process that starts at

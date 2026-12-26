@@ -12,6 +12,26 @@ _LARGEST_COMMAND: Final = 8000
 """The most characters in all texts of one slash command."""
 
 
+def check_brackets(decorator: str, name: object) -> None:
+    """Refuses `@app.command` where `@app.command()` belongs.
+
+    Without the brackets, Python passes the function as the name.
+
+    Args:
+        decorator: What people wrote, such as `command`.
+        name: What came in the place of the name.
+
+    Raises:
+        errors.CommandError: It is a function or a class.
+    """
+    if callable(name):
+        example = "" if decorator == "command" else '"Its name"'
+        raise errors.CommandError(
+            f"{decorator} needs brackets. Write @...{decorator}({example}) "
+            f"above {getattr(name, '__name__', 'the function')}."
+        )
+
+
 def check_texts(owner: str, name: str, description: str) -> None:
     """Checks what people read about a command or a group.
 

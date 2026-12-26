@@ -11,6 +11,7 @@ from phobos import interactions
 from phobos import options as options_lib
 from phobos import signatures
 from phobos.commands import classes
+from phobos.commands import rules
 
 type CommandFunction = Callable[
     Concatenate[interactions.Context, ...], Coroutine[Any, Any, object]
@@ -165,10 +166,7 @@ def command(
         errors.SignatureError: Phobos could not call the function, or
             the listed options do not fit it.
     """
-    if callable(name):
-        raise errors.CommandError(
-            "command needs brackets. Write @...command() above the function."
-        )
+    rules.check_brackets("command", name)
 
     def make(function: CommandFunction) -> FunctionCommand:
         return FunctionCommand(function, name, description, **settings)

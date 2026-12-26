@@ -84,9 +84,9 @@ class GatewayClient:
             properties=frames.Properties(),
             shard=shard,
         )
+        self._intents = intents
         self._compress = compress
         self._before_identify = before_identify
-        self._intents = intents
         self._session = session.Session(identify, url=url)
         if presence is not None:
             self._session.show(presences_lib.describe(presence))
@@ -95,6 +95,11 @@ class GatewayClient:
         self._outbox = queues.Outbox()
         self._task: asyncio.Task[None] | None = None
         self._is_open = False
+
+    @property
+    def intents(self) -> intents_lib.Intents:
+        """Which events Discord sends."""
+        return self._intents
 
     @property
     def dropped(self) -> int:

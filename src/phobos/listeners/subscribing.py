@@ -20,6 +20,16 @@ class Registrar[E: events.Event](Protocol):
         ...
 
 
+class OpenRegistrar(Protocol):
+    """Adds a function, and its annotation names the event."""
+
+    def __call__[E: events.Event, **P, R](
+        self, function: Callable[Concatenate[E, P], Coroutine[Any, Any, R]], /
+    ) -> Callable[Concatenate[E, P], Coroutine[Any, Any, R]]:
+        """Returns the same function."""
+        ...
+
+
 class Subscriber(abc.ABC):
     """Gives all styles to anything that can `subscribe`.
 
@@ -49,6 +59,9 @@ class Subscriber(abc.ABC):
         """
 
     @overload
+    def listen(self, /) -> OpenRegistrar: ...
+
+    @overload
     def listen[E: events.Event](
         self, event_type: type[E], /
     ) -> Registrar[E]: ...
@@ -56,17 +69,20 @@ class Subscriber(abc.ABC):
     def listen[E: events.Event, **P, R](
         self, function: Callable[Concatenate[E, P], Coroutine[Any, Any, R]], /
     ) -> Callable[Concatenate[E, P], Coroutine[Any, Any, R]]: ...
-    def listen(self, target: Any, /) -> Any:
+    def listen(self, target: Any = None, /) -> Any:
         """Adds the function below it, with or without the event.
 
         Args:
-            target: The event class. Without one, `@listen` stands right
-                above the function, and the annotation names the event.
+            target: The event class. Without one, the annotation of the
+                function names the event. Then `@listen()` and `@listen`
+                are the same.
 
         Raises:
             errors.ListenerError: The event is missing or differs.
             errors.SignatureError: Phobos could not call the function.
         """
+        if target is None:
+            return self.listen
         if not isinstance(target, type):
             self.subscribe(handlers.find_event_type(target), target)
             return target
@@ -91,6 +107,11 @@ class Subscriber(abc.ABC):
                 them fits no event.
             errors.SignatureError: Phobos could not call one of them.
         """
+        if isinstance(listener, type):
+            raise errors.ListenerError(
+                f"{listener.__name__} is a class. Add an object, such as "
+                f"{listener.__name__}()."
+            )
         found = listener.provide_handlers()
         if not found:
             raise errors.ListenerError(

@@ -19,13 +19,25 @@ class Marker[E: events.Event](Protocol):
         ...
 
 
+class OpenMarker(Protocol):
+    """Marks a method, and its annotation names the event."""
+
+    def __call__[S, E: events.Event, **P, R](
+        self, method: Callable[Concatenate[S, E, P], Coroutine[Any, Any, R]], /
+    ) -> Callable[Concatenate[S, E, P], Coroutine[Any, Any, R]]:
+        """Returns the same method."""
+        ...
+
+
+@overload
+def listen() -> OpenMarker: ...
 @overload
 def listen[E: events.Event](event_type: type[E], /) -> Marker[E]: ...
 @overload
 def listen[S, E: events.Event, **P, R](
     method: Callable[Concatenate[S, E, P], Coroutine[Any, Any, R]], /
 ) -> Callable[Concatenate[S, E, P], Coroutine[Any, Any, R]]: ...
-def listen(target: Any, /) -> Any:
+def listen(target: Any = None, /) -> Any:
     """Marks a method of a `Listener`, with or without the event.
 
     Nothing happens until the object is added to a bot, a plugin or a
@@ -33,12 +45,15 @@ def listen(target: Any, /) -> Any:
     of those.
 
     Args:
-        target: The event class. Without one, `@listen` stands right
-            above the method, and the annotation names the event.
+        target: The event class. Without one, the annotation of the
+            method names the event. Then `@listen()` and `@listen` are
+            the same.
 
     Raises:
         errors.ListenerError: This is not a method.
     """
+    if target is None:
+        return listen
     if not isinstance(target, type):
         return _add_mark(target, None)
 

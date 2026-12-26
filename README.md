@@ -25,56 +25,47 @@ With pip, use `pip install phobos-discord`. In your code, the name is only `phob
 
 ## A whole bot
 
-You need a bot that is in one of your servers. [Discord's guide](https://docs.discord.com/developers/quick-start/getting-started) shows how to create one, copy its token and add it to a server. Put the token into the environment variable `DISCORD_TOKEN`, save this as `bot.py`, and start it with `uv run bot.py`. Then write `/ping` in that server.
+You need a bot that is in one of your servers. [Discord's guide](https://docs.discord.com/developers/quick-start/getting-started) shows how to create one, copy its token and add it to a server. Put the token into the environment variable `DISCORD_TOKEN`, save this as `bot.py`, and start it with `uv run bot.py`. Then write `/ping` in that server, or mention the bot.
 
 ```python
-import asyncio
-import contextlib
-import logging
 import os
 
-from phobos import commands
+from phobos import bot
 from phobos import events
-from phobos import gateway
-from phobos import intents
 from phobos import interactions
-from phobos import restful
+
+app = bot.Bot(os.environ["DISCORD_TOKEN"])
 
 
-@commands.command()
+@app.listen()
+async def greet(event: events.MessageCreate) -> None:
+    """Answers a person who mentions the bot."""
+    if not event.author.bot and app.me in event.mentions:
+        await app.rest.send_message(event.channel_id, "Pong!")
+
+
+@app.command()
 async def ping(context: interactions.Context) -> None:
     """Check that the bot is awake."""
     await context.respond("Pong!")
 
 
-async def main() -> None:
-    """Tells Discord about the command, and answers it."""
-    token = os.environ.get("DISCORD_TOKEN", "")
-    async with (
-        restful.RESTClient(token) as rest,
-        gateway.GatewayClient(token, intents=intents.Intents(0)) as client,
-    ):
-        registry = commands.CommandRegistry(rest)
-        registry.add(ping)
-        async for event in client:
-            if isinstance(event, events.Ready) and event.application:
-                application_id = event.application.id
-                await rest.set_commands(application_id, registry.payload())
-            elif isinstance(event, events.InteractionCreate):
-                await registry.handle(event)
-
-
-if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
-    with contextlib.suppress(KeyboardInterrupt):  # Ctrl+C ends it.
-        asyncio.run(main())
+app.run()
 ```
 
-Each part is an ordinary object that you put together yourself. This loop answers one person after the other. If a command can take longer, let a `Dispatcher` run them side by side, as [`buttons.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/buttons.py) does. A `Bot` that does all this for you comes later.
+That is all. `app.run()` is the last line, because it runs until you press Ctrl+C. It uploads your commands, answers everybody at the same time, and says goodbye properly at the end. To watch what it does, add `import logging` and `logging.basicConfig(level=logging.INFO)`.
+
+Discord sends such a bot every event that needs no permission. For the others, turn them on in Discord's developer portal and add them with `intents=`. If you listen to an event that could never arrive, the bot does not start, and the error says what to change.
+
+When the bot grows, give each feature its own file. This loads all of them, and `await app.plugins.reload("reports")` reads one again while the bot runs. [`my_bot`](https://github.com/artyyykiwi/phobos/blob/main/examples/my_bot/__main__.py) is a complete example:
+
+```python
+app.run(lambda: app.plugins.load_folder("my_bot.plugins"))
+```
 
 ## Write it your way
 
-A command can be a function or a class. Discord gets the same command from both, so choose one. Add it with `registry.add(roll)` or `registry.add(Roll())`.
+A command can be a function or a class. Discord gets the same command from both, so choose one. Add it with `app.add(roll)` or `app.add(Roll())`. With `@app.command()` above the function, you do not even need that.
 
 ```python
 import random
@@ -102,11 +93,31 @@ class Roll(commands.Command):
         await context.respond(f"You rolled {random.randint(1, self.sides)}.")
 ```
 
-With `chat`, the same command also answers `!roll 20` in a message. For that, the bot needs the Message Content Intent, and [`chat_alone.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/chat_alone.py) shows how.
+Events have even more styles, and [`every_style.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/every_style.py) shows all of them.
+
+With `bot.Bot(token, prefix="!")`, the same command also answers `!roll 20` in a message. In a server, that needs the Message Content Intent. A mention works without it, such as `@YourBot roll 20`.
+
+You can test a command without Discord and without a token:
+
+```python
+async def test_roll() -> None:
+    answers = await testing.run(Roll(), sides=1)
+    assert answers[0].content == "You rolled 1."
+    assert await testing.say("!roll 1", Roll()) == ["You rolled 1."]
+```
 
 ## Take only what you need
 
-A webhook needs no bot, only its URL. Keep that URL as secret as a password, because anyone who has it can post in the channel. Inside any async function:
+`Bot` is made of parts that you can use without it. Each one is an ordinary object. This is the gateway alone, inside any async function:
+
+```python
+async with gateway.GatewayClient(token, intents=wanted) as client:
+    async for event in client:
+        if isinstance(event, events.MessageCreate):
+            print(event.author.username, "wrote", event.content)
+```
+
+A webhook needs no bot, only its URL. Keep that URL as secret as a password, because anyone who has it can post in the channel:
 
 ```python
 async with restful.WebhookClient(url) as hook:
@@ -118,7 +129,7 @@ async with restful.WebhookClient(url) as hook:
 - **No accidental `@everyone`.** When your bot repeats what someone wrote, it never pings `@everyone` or a role, unless you allow it. Only `rest.request(...)`, for calls that Phobos does not know, sends your data exactly as you wrote it.
 - **Your token stays secret.** Phobos never writes it into a log or an error.
 - **Buttons survive a restart.** Buttons, menus and forms carry their data in the message, so an old one still works.
-- **Mistakes show up early.** A wrong name, an unknown type or a missing description raises an error when you add the command, not when someone uses it. The error says how to fix it.
+- **Mistakes show up early.** A wrong name, an unknown type or a missing description raises an error when you add the command, not when someone uses it. What is missing between two parts stops the bot before it connects. The error says how to fix it.
 - **A lost connection comes back.** The gateway connects again and asks Discord for the events from the time in between. If Discord has ended the session by then, a new one starts with another `Ready`.
 - **Discord's limits are kept.** Phobos waits when it has to, for each route and for all calls of one `RESTClient`. So use one client for the whole bot.
 - **Voice is always end-to-end encrypted.** In a call without encryption, Phobos plays and hears nothing, and says so in the log.
@@ -127,8 +138,9 @@ async with restful.WebhookClient(url) as hook:
 
 | Part | What it does |
 | --- | --- |
+| `bot` | Puts all the others together, and starts and ends them in the right order |
 | `gateway` | Connects, stays connected, and yields all 79 events of Discord as typed objects |
-| `restful` | Sends messages and makes any other call, within Discord's limits |
+| `restful` | Sends messages, and has a typed method for every other call that a bot can make, within Discord's limits |
 | `models` | Every object that Discord sends, as a typed class with helpers such as `user.avatar_url` |
 | `layouts` | Builds embeds, polls and layouts, and checks them before they leave |
 | `listeners` | Sends events to your functions and classes, in any of six styles |
@@ -143,6 +155,7 @@ async with restful.WebhookClient(url) as hook:
 | `voice` | Plays and hears sound in a voice channel |
 | `audio` | Turns a sound file into what `voice` plays |
 | `settings` | Reads a TOML file into a typed class, without showing the token |
+| `testing` | Runs your commands in a test, as if a person had used them |
 
 Three parts need more packages than the others. Add their extras when you install Phobos:
 
@@ -156,7 +169,7 @@ uv add "phobos-discord[voice,audio]"
 | `voice` | `voice` |
 | `audio` | `audio` |
 
-Coming next: a `Bot` that puts it all together.
+Coming next: a first run with the real Discord, and documentation pages.
 
 ## Examples
 
@@ -165,11 +178,13 @@ There are no documentation pages yet. Every public class and function has a docs
 | File | What it shows |
 | --- | --- |
 | [`ping.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/ping.py) | The bot from above |
-| [`buttons.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/buttons.py) | A button, a menu, a form and pages |
-| [`chat_alone.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/chat_alone.py) | Chat commands |
+| [`every_style.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/every_style.py) | Every way to hear an event and to write a command, in one bot |
+| [`my_bot`](https://github.com/artyyykiwi/phobos/blob/main/examples/my_bot/__main__.py) | A bot with settings and one file for each feature. Start it with `python -m my_bot` |
+| [`buttons.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/buttons.py) | A button, a menu, a form and pages, without `Bot` |
+| [`chat_alone.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/chat_alone.py) | Chat commands, without `Bot` |
 | [`parts_alone.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/parts_alone.py) | Only the gateway and REST, without commands |
 | [`endpoint_alone.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/endpoint_alone.py) | A slash command over HTTP, without a gateway connection |
-| [`plugins_alone.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/plugins_alone.py) | Two plugins, one with functions and one as a class |
+| [`plugins_alone.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/plugins_alone.py) | Two plugins, one with functions and one as a class, without `Bot` |
 | [`voice_alone.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/voice_alone.py) | A sound file in a voice channel |
 
 ## Work on Phobos

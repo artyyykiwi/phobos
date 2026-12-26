@@ -1,7 +1,7 @@
 """Lets the calls of one manager happen one after the other."""
 
 import asyncio
-from collections.abc import AsyncGenerator, Coroutine
+from collections.abc import AsyncGenerator, Callable, Coroutine
 import contextlib
 import contextvars
 from typing import Any, Final
@@ -54,8 +54,14 @@ class Turns:
     that call the manager themselves, or both would wait for ever.
     """
 
-    def __init__(self) -> None:
-        """Starts with nobody."""
+    def __init__(self, on_end: Callable[[], None] | None = None) -> None:
+        """Starts with nobody.
+
+        Args:
+            on_end: Runs at the end of each turn, before the next one.
+        """
+        self._on_end = on_end
+
         self.changed = asyncio.Event()
         """Somebody came, or something that a plugin does has ended."""
 
@@ -105,6 +111,10 @@ class Turns:
         self.changed.set()
         try:
             async with self._lock:
-                yield
+                try:
+                    yield
+                finally:
+                    if self._on_end is not None:
+                        self._on_end()
         finally:
             self.callers.remove(caller)

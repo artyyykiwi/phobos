@@ -1,0 +1,4 @@
+# The bot reads this file when it starts. The token stays in the
+# environment, so nobody can find it here.
+token = "${DISCORD_TOKEN}"
+prefix = "!"

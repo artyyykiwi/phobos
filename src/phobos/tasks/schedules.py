@@ -49,6 +49,11 @@ class Every(Schedule):
         Raises:
             ValueError: The interval is impossible.
         """
+        if not _is_a(datetime.timedelta, interval):
+            raise ValueError(
+                "The interval must be a datetime.timedelta, such as "
+                f"datetime.timedelta(minutes=5), but it is {interval!r}."
+            )
         if not datetime.timedelta() < interval <= _LONGEST:
             raise ValueError(
                 "The interval must be longer than zero and at most 100 "
@@ -85,6 +90,11 @@ class Daily(Schedule):
         Raises:
             ValueError: The time has no time zone.
         """
+        if not _is_a(datetime.time, time):
+            raise ValueError(
+                "The time must be a datetime.time, such as datetime.time(9, "
+                f"tzinfo=datetime.UTC), but it is {time!r}."
+            )
         if time.tzinfo is None:
             raise ValueError(
                 f"{time} has no time zone, so the timer would move when the "
@@ -111,3 +121,8 @@ class Daily(Schedule):
             for days in range(-1, 3)
         )
         return next(moment for moment in moments if moment > now)
+
+
+def _is_a(kind: type, value: object) -> bool:
+    """Whether the type is right. Type checkers can miss a mistake."""
+    return isinstance(value, kind)

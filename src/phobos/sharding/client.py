@@ -75,6 +75,7 @@ class ShardedGateway:
                 f"numbers must have at least one shard, and all from 0 to "
                 f"{count - 1}, but it is {chosen}."
             )
+        self._intents = intents
         self._turns = turns.Turns(chosen, most=max_concurrency)
         self._count = count
         self._shards = {
@@ -96,6 +97,11 @@ class ShardedGateway:
         self._stream = streams.Stream()
         self._tasks: list[asyncio.Task[None]] = []
         self._is_open = False
+
+    @property
+    def intents(self) -> intents_lib.Intents:
+        """Which events Discord sends."""
+        return self._intents
 
     @property
     def dropped(self) -> int:

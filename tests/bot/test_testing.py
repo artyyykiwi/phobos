@@ -1,0 +1,316 @@
+"""People can test their commands without any network."""
+
+import socket
+from typing import Annotated, override
+
+import pytest
+
+from phobos import commands
+from phobos import components
+from phobos import errors
+from phobos import events
+from phobos import hooks
+from phobos import interactions
+from phobos import layouts
+from phobos import listeners
+from phobos import models
+from phobos import permissions
+from phobos import shared
+from phobos import testing
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch) -> None:
+    """Refuses every socket except those of the event loop itself."""
+
+    def refuse(self, address) -> None:
+        raise AssertionError(f"Something wants to connect to {address}")
+
+    monkeypatch.setattr(socket.socket, "connect", refuse)
+
+
+@commands.command()
+async def add(context: interactions.Context, a: int, b: int) -> None:
+    """Add two numbers."""
+    await context.respond(str(a + b))
+
+
+class Roll(commands.Command):
+    name = "roll"
+    description = "Roll a die"
+    aliases = ("r",)
+    ephemeral = True
+    sides = commands.integer("How many sides", default=6, min_value=2)
+
+    @override
+    async def run(self, context: interactions.Context) -> None:
+        await context.respond(f"1 of {self.sides}")
+
+
+@commands.command(checks=[hooks.Needs(permissions.Permissions.BAN_MEMBERS)])
+async def clean(context: interactions.Context, member: commands.UserId):
+    """Clean up after somebody."""
+    await context.respond(f"Cleaned up after {member}")
+
+
+async def test_the_examples_from_the_docs() -> None:
+    answers = await testing.run(add, a=2, b=3)
+
+    assert answers[0].content == "5"
+    assert await testing.say("!add 2 3", add) == ["5"]
+
+
+async def test_wrong_input_in_chat_is_explained_as_people_read_it() -> None:
+    assert await testing.say("!add 2 x", add) == [
+        "`b` must be a whole number. Usage: `!add <a> <b>`"
+    ]
+    assert await testing.say("!add 2", add) == [
+        "`b` is missing. Usage: `!add <a> <b>`"
+    ]
+
+
+async def test_a_command_class_works_the_same_way() -> None:
+    (answer,) = await testing.run(Roll(), sides=20)
+
+    assert answer.content == "1 of 20"
+    assert answer.is_private
+    assert await testing.say("!r", Roll(), add) == ["1 of 6"]
+
+
+async def test_a_message_that_names_no_command_gets_no_answer() -> None:
+    assert await testing.say("hello", add) == []
+    assert await testing.say("!unknown", add) == []
+
+
+async def test_a_check_asks_what_the_person_may_do() -> None:
+    moderator = testing.FakeContext(
+        allowed=permissions.Permissions.BAN_MEMBERS
+    )
+
+    (allowed,) = await testing.run(clean, moderator, member="123")
+    (refused,) = await testing.run(clean, member="123")
+
+    assert allowed.content == "Cleaned up after 123"
+    assert "Ban Members" in refused.content
+    assert refused.is_private
+
+
+async def test_hooks_run_too() -> None:
+    order = []
+
+    @hooks.hook
+    async def noted(context):
+        order.append("before")
+        yield
+        order.append("after")
+
+    @commands.command(hooks=[noted])
+    async def work(context: interactions.Context) -> None:
+        """Work."""
+        order.append("work")
+
+    assert await testing.run(work) == []
+    assert order == ["before", "work", "after"]
+
+
+@pytest.mark.parametrize(
+    ("options", "words"),
+    [
+        ({"a": 1}, "add needs 'b'"),
+        ({"a": 1, "b": 2, "bb": 3}, "no option 'bb'"),
+        ({"a": 1, "b": "two"}, "whole number"),
+    ],
+)
+async def test_options_that_discord_would_never_send_are_an_error(
+    options, words
+) -> None:
+    with pytest.raises(errors.BadValueError, match=words):
+        await testing.run(add, **options)
+
+
+async def test_an_error_that_nobody_handles_reaches_the_test(caplog) -> None:
+    @commands.command()
+    async def fail(context: interactions.Context) -> None:
+        """Fail."""
+        raise LookupError("no such song")
+
+    with pytest.raises(LookupError, match="no such song"):
+        await testing.run(fail)
+    with pytest.raises(LookupError, match="no such song"):
+        await testing.say("!fail", fail)
+
+    @fail.handles_errors
+    async def sorry(context: interactions.Context, error: Exception) -> None:
+        await context.respond(f"Sorry, {error}")
+
+    assert await testing.say("!fail", fail) == ["Sorry, no such song"]
+
+
+class Database:
+    """A shared value."""
+
+    name = "test.db"
+
+
+@commands.command()
+async def show(
+    context: interactions.Context, db: shared.Shared[Database]
+) -> None:
+    """Show the name."""
+    await context.respond(db.name)
+
+
+async def test_the_context_brings_the_shared_values() -> None:
+    context = testing.FakeContext(shared={Database: Database()})
+    group = commands.Group("db", "The database", [show])
+
+    assert (await testing.run(show, context))[0].content == "test.db"
+    assert await testing.say("!db show", group, context=context) == ["test.db"]
+    with pytest.raises(errors.NotSharedError, match=r"FakeContext\(shared="):
+        await testing.run(show)
+
+
+async def test_one_context_can_be_used_several_times() -> None:
+    context = testing.FakeContext()
+
+    first = await testing.run(add, context, a=1, b=1)
+    second = await testing.run(add, context, a=2, b=2)
+
+    assert [answer.content for answer in first] == ["2"]
+    assert [answer.content for answer in second] == ["4"]
+    assert context.answers is second
+
+
+async def test_each_context_is_a_new_person_for_a_cooldown() -> None:
+    @commands.command(checks=[commands.Cooldown(1, seconds=60)])
+    async def rare(context: interactions.Context) -> None:
+        """Answer once a minute."""
+        await context.respond("yes")
+
+    async def use(context: testing.FakeContext | None = None) -> str:
+        (answer,) = await testing.run(rare, context)
+        return answer.content
+
+    same = testing.FakeContext()
+
+    assert [await use(), await use()] == ["yes", "yes"]
+    assert await testing.say("!rare", rare) == ["yes"]
+    assert await use(same) == "yes"
+    assert "Try again" in await use(same)
+
+
+@pytest.mark.parametrize("wrong", [Roll, commands.Group("some", "Some", [])])
+async def test_run_says_what_it_takes(wrong) -> None:
+    with pytest.raises(errors.CommandError, match=r"such as Roll\(\)"):
+        await testing.run(wrong)
+
+
+async def test_an_update_changes_the_first_answer() -> None:
+    @commands.command()
+    async def count(context: interactions.Context) -> None:
+        """Count."""
+        await context.respond("1", private=True)
+        await context.respond("ready")
+        await context.update("2")
+
+    @commands.command()
+    async def only(context: interactions.Context) -> None:
+        """Update at once."""
+        await context.update("1")
+
+    assert await testing.run(count) == [
+        testing.Answer(message=layouts.Message(content="2"), is_private=True),
+        testing.Answer(message=layouts.Message(content="ready")),
+    ]
+    assert await testing.say("!only", only) == ["1"]
+
+
+async def test_a_message_that_discord_would_refuse_is_an_error() -> None:
+    @commands.command()
+    async def talk(context: interactions.Context) -> None:
+        """Talk."""
+        await context.respond("a" * 2001)
+
+    @commands.command()
+    async def correct(context: interactions.Context) -> None:
+        """Change too much."""
+        await context.respond("short")
+        await context.update("a" * 2001)
+
+    for command in (talk, correct):
+        with pytest.raises(errors.InvalidMessageError):
+            await testing.run(command)
+
+
+@components.form(
+    "note",
+    "Note",
+    components.Empty,
+    fields={"text": components.TextField("?")},
+)
+async def note(
+    context: interactions.Context, state: components.Empty, text: str
+) -> None: ...
+
+
+async def test_a_form_opens_in_a_slash_command_but_not_in_chat() -> None:
+    @commands.command()
+    async def write(context: interactions.Context, late: bool = False) -> None:
+        """Open a form."""
+        if late:
+            await context.respond("first")
+        await context.open_form(note.build(components.Empty()))
+
+    @commands.command()
+    async def twice(context: interactions.Context) -> None:
+        """Open two forms."""
+        for _ in range(2):
+            await context.open_form(note.build(components.Empty()))
+
+    context = testing.FakeContext()
+
+    for _ in range(2):
+        assert await testing.run(write, context) == []
+        assert context.form == note.build(components.Empty())
+    with pytest.raises(errors.ComponentError, match="answer already"):
+        await testing.run(twice)
+    with pytest.raises(errors.ComponentError, match="answer already"):
+        await testing.run(write, context, late=True)
+    (answer,) = await testing.say("!write", write, context=context)
+    assert "use the slash command" in answer
+    assert context.form is None
+
+
+async def test_a_file_is_an_attachment() -> None:
+    @commands.command()
+    async def weigh(
+        context: interactions.Context,
+        file: Annotated[models.Attachment, commands.attachment("Which")],
+    ) -> None:
+        """Weigh a file."""
+        await context.respond(file.filename)
+
+    file = models.Attachment(id=models.Snowflake(1), filename="cat.png")
+
+    assert (await testing.run(weigh, file=file))[0].content == "cat.png"
+
+
+async def test_a_message_reaches_the_handlers_of_a_dispatcher() -> None:
+    dispatcher = listeners.Dispatcher()
+    heard = []
+    places = []
+
+    @dispatcher.listen()
+    async def greet(event: events.MessageCreate) -> None:
+        heard.append((event.content, event.author.username))
+        places.append((event.guild_id, event.channel_id))
+
+    eve = models.User(id=models.Snowflake(7), username="eve")
+    direct = testing.FakeContext(user=eve, guild_id=None, channel_id=8)
+    dispatcher.dispatch(testing.message("hi"))
+    dispatcher.dispatch(testing.message("hello", direct))
+    await dispatcher.finish()
+
+    assert heard == [("hi", "ada"), ("hello", "eve")]
+    assert places == [(2, 3), (None, 8)]
+    assert testing.message("hi") != testing.message("hi")

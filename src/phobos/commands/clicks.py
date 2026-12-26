@@ -128,8 +128,10 @@ def user_command(
         **settings: See `BaseSettings`.
 
     Raises:
+        errors.CommandError: The brackets with the name are missing.
         errors.SignatureError: Phobos could not call the function.
     """
+    rules.check_brackets("user_command", name)
 
     def make(function: ClickFunction[models.User]) -> FunctionUserCommand:
         return FunctionUserCommand(
@@ -153,8 +155,10 @@ def message_command(
         **settings: See `BaseSettings`.
 
     Raises:
+        errors.CommandError: The brackets with the name are missing.
         errors.SignatureError: Phobos could not call the function.
     """
+    rules.check_brackets("message_command", name)
 
     def make(
         function: ClickFunction[models.Message],

@@ -184,6 +184,16 @@ class SettingsError(PhobosError):
         self.problems = tuple(problems)
 
 
+class StartError(PhobosError):
+    """A bot cannot start like this, so it has not connected."""
+
+    def __init__(self, problems: Sequence[str]) -> None:
+        """Keeps every problem, one text for each."""
+        lines = "\n".join(f"- {problem}" for problem in problems)
+        super().__init__(f"The bot did not start.\n{lines}")
+        self.problems = tuple(problems)
+
+
 def did_you_mean(written: str, known: Iterable[str]) -> str:
     """Returns ` Did you mean ...?`, or nothing if no name is close.
 

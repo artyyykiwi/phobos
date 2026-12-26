@@ -64,6 +64,11 @@ class LoadedPlugin:
         self._must_end = asyncio.Event()
         self._home: asyncio.Task[None] | None = None
 
+    @property
+    def has_ended(self) -> bool:
+        """Whether its task is over, for example with its event loop."""
+        return self._home is not None and self._home.done()
+
     async def start(self) -> None:
         """Loads the plugin. After an error, nothing of it is left.
 

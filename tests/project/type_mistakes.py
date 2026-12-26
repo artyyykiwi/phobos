@@ -10,6 +10,7 @@ import datetime
 import tempfile
 from typing import Annotated, Protocol, assert_type, override
 
+from phobos import bot
 from phobos import cache
 from phobos import chat
 from phobos import commands
@@ -19,6 +20,7 @@ from phobos import errors
 from phobos import events
 from phobos import gateway
 from phobos import hooks
+from phobos import intents
 from phobos import interactions
 from phobos import listeners
 from phobos import models
@@ -30,6 +32,7 @@ from phobos import settings
 from phobos import sharding
 from phobos import shared
 from phobos import tasks
+from phobos import testing
 
 type Context = interactions.Context
 
@@ -782,3 +785,85 @@ async def use_plugins(app: object, database: Database) -> None:
         manager.loaded["fun"] = fun  # wrong
     plugins.PluginManager(app, dispatcher)  # wrong
     plugins.PluginManager(dispatcher=use_plugins)  # wrong
+
+
+app = bot.Bot("token", intents=intents.UNPRIVILEGED, prefix="!")
+bot.Bot(models.Secret("token"), hooks=[timed], checks=[hooks.guild_only])
+bot.Bot("token", prefix=("!", "?"), upload_commands=False)
+bot.Bot("token", intents.UNPRIVILEGED)  # wrong
+bot.Bot("token", intents=33280)  # wrong
+bot.Bot("token", hooks=timed)  # wrong
+bot.Bot("token", gateway_client="gateway")  # wrong
+bot.Bot()  # wrong
+
+
+@app.listen()
+async def bot_hears(event: events.MessageCreate) -> None:
+    """The brackets change nothing about the types."""
+    assert_type(app.me, models.User)
+    assert_type(app.me in event.mentions, bool)
+    await app.rest.send_message(event.channel_id, "Pong!")
+    await app.rest.send_mesage(event.channel_id, "Pong!")  # wrong
+
+
+@app.listen()  # wrong
+async def bot_hears_nothing(event: str) -> None:
+    """A text is no event."""
+
+
+@app.command()
+async def bot_command(context: interactions.Context) -> None:
+    """Works like the one of a plugin."""
+
+
+@app.command  # wrong
+async def bot_command_without_brackets(context: interactions.Context) -> None:
+    """The brackets are missing."""
+
+
+@app.user_command  # wrong
+async def click(context: interactions.Context, user: models.User) -> None:
+    """The name is missing."""
+
+
+@app.handles_errors
+async def bot_error(context: interactions.Context, error: Exception) -> None:
+    """Gets every error."""
+
+
+@app.handles_errors  # wrong
+async def bot_error_wrong(context: interactions.Context, error: int) -> None:
+    """An error is no number."""
+
+
+async def use_bot(database: Database) -> None:
+    """Calls everything the way a user does."""
+    app.share(Database, database)
+    app.share("Database", database)  # wrong
+    app.add(Roll())
+    app.add(Roll)  # wrong
+    app.add_listener(cache.Cache())
+    app.me = database  # wrong
+    assert_type(app.gateway, bot.Gateway)
+    await app.upload_commands()
+    await app.start()
+    await app.start(lambda: app.plugins.load_folder("my_bot.plugins"))
+    await app.start(app.plugins.load_folder("my_bot.plugins"))  # wrong
+    app.run()
+    app.run(lambda: 5)  # wrong
+    await bot_hears(events.MessageDelete)  # wrong
+
+
+async def use_testing(database: Database) -> None:
+    """Tests a command the way a user does."""
+    allowed = permissions.Permissions.BAN_MEMBERS
+    context = testing.FakeContext(allowed=allowed, shared={Database: database})
+    answers = await testing.run(Roll(), context, sides=6)
+    assert_type(answers, list[testing.Answer])
+    assert_type(answers[0].content, str)
+    assert_type(await testing.say("!roll", Roll(), throw), list[str])
+    dispatcher.dispatch(testing.message("hi"))
+    await testing.run(Roll)  # wrong
+    await testing.run("roll")  # wrong
+    await testing.say(Roll())  # wrong
+    testing.FakeContext(allowed=8)  # wrong

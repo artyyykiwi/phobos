@@ -156,6 +156,17 @@ def test_an_impossible_interval_raises_at_once(interval):
         tasks.every(interval)
 
 
+async def tick() -> None: ...
+
+
+@pytest.mark.parametrize("wrong", [5, tick], ids=["number", "no brackets"])
+def test_a_wrong_time_says_what_to_write(wrong):
+    with pytest.raises(ValueError, match=r"timedelta\(minutes=5\), but it"):
+        tasks.every(wrong)
+    with pytest.raises(ValueError, match=r"datetime\.time\(9, .*, but it"):
+        tasks.daily(wrong)
+
+
 def test_the_steady_clock_follows_the_real_one_and_never_goes_back():
     clock = tasks.SteadyClock()
     readings = [clock.now() for _ in range(1_000)]

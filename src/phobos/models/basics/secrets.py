@@ -29,13 +29,13 @@ class Secret(base.Custom):
             ValueError: This cannot be a token. Discord would only say
                 that it is wrong.
         """
-        text = token if isinstance(token, str) else token.reveal()
+        text = token.reveal() if isinstance(token, Secret) else token
         if not text or not text.isprintable() or " " in text:
             # Some tools print the variables of a function that failed.
             del token, text
             raise ValueError(
-                "The token is empty or has a space or a line break in it. "
-                "Check DISCORD_TOKEN."
+                "The token is missing, or it has a space or a line break in "
+                "it. Check DISCORD_TOKEN."
             )
         return cls(text)
 

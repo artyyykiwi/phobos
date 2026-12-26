@@ -1,5 +1,6 @@
 """A mistake in a plugin is loud, before the bot connects."""
 
+import asyncio
 import datetime
 from typing import override
 
@@ -380,3 +381,16 @@ async def test_methods_and_lists_with_ordinary_names_are_fine(room) -> None:
         async def load(self) -> None: ...
 
     await room.plugins.load(Fine())
+
+
+def test_a_plugin_whose_loop_has_ended_is_a_loud_mistake() -> None:
+    manager = plugins.PluginManager()
+
+    async def enter() -> None:
+        async with manager:
+            pass
+
+    asyncio.run(manager.load(plugins.Plugin("lost")))
+
+    with pytest.raises(errors.PluginError, match="'lost' has ended together"):
+        asyncio.run(enter())
