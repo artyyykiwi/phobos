@@ -42,8 +42,21 @@ class Dispatcher(subscribing.Subscriber):
     def subscribe[E: events.Event](
         self, event_type: type[E], function: handlers_lib.HandlerFunction[E]
     ) -> Callable[[], None]:
-        handler = handlers_lib.Handler(event_type, function)
-        listening = self._handlers.setdefault(event_type, [])
+        return self.add(handlers_lib.Handler(event_type, function))
+
+    def add(self, handler: handlers_lib.Handler) -> Callable[[], None]:
+        """Adds a handler that is already an object.
+
+        `subscribe` makes an ordinary one. Extend `Handler` for a kind
+        of your own, for example one that skips some events.
+
+        Args:
+            handler: What runs for each event of its class.
+
+        Returns:
+            A function that removes it, as the one from `subscribe`.
+        """
+        listening = self._handlers.setdefault(handler.event_type, [])
         listening.append(handler)
 
         def remove() -> None:

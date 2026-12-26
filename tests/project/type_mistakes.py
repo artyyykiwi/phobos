@@ -7,6 +7,7 @@ about each line that ends with `# wrong`, and about nothing else.
 from collections.abc import AsyncGenerator, AsyncIterator, Sequence
 import contextlib
 import datetime
+import tempfile
 from typing import Annotated, Protocol, assert_type, override
 
 from phobos import cache
@@ -23,6 +24,7 @@ from phobos import listeners
 from phobos import models
 from phobos import options
 from phobos import permissions
+from phobos import plugins
 from phobos import restful
 from phobos import settings
 from phobos import sharding
@@ -631,3 +633,152 @@ def take_either(
 ) -> list[Gateway]:
     """A bot works with one connection and with many."""
     return [one, many]
+
+
+fun = plugins.Plugin("fun", needs=["database"], checks=[everybody])
+plugins.Plugin(needs=["database"], hooks=[timed], is_enabled=bool)
+plugins.Plugin("fun", need=["database"])  # wrong
+plugins.Plugin("fun", ["database"])  # wrong
+plugins.Plugin("fun", checks=[timed])  # wrong
+plugins.Plugin("fun", is_enabled=str)  # wrong
+
+
+@fun.when_loaded
+async def prepare(scope: plugins.Scope) -> None:
+    """Opens what the plugin needs, and closes it at the end."""
+    assert_type(await scope.enter(open_database()), Database)
+    assert_type(await scope.enter(tempfile.TemporaryDirectory()), str)
+    await scope.enter(Database())  # wrong
+    await scope.enter(open_database)  # wrong
+
+    async def count() -> int:
+        """A job."""
+        return 5
+
+    assert_type(await scope.spawn(count()), int)
+    scope.spawn(count)  # wrong
+    scope.subscribe(events.MessageCreate, by_type)
+    scope.subscribe(events.MessageDelete, by_type)  # wrong
+    scope.add(Roll())
+    scope.add(Roll)  # wrong
+
+
+@fun.when_loaded  # wrong
+def not_async_either(scope: plugins.Scope) -> None:
+    """This has no `async`."""
+
+
+@fun.listen(events.MessageCreate)
+async def hear(
+    event: events.MessageCreate, database: shared.Shared[Database]
+) -> None:
+    """The right event."""
+
+
+@fun.listen(events.MessageCreate)  # wrong
+async def hear_other(event: events.MessageDelete) -> None:
+    """The decorator and the function name different events."""
+
+
+@fun.command(aliases=["d"])
+async def throw(
+    context: interactions.Context,
+    sides: Annotated[int, commands.integer("How many sides")] = 6,
+) -> None:
+    """Roll a die."""
+
+
+@fun.command(aliasses=["d"])  # wrong
+async def throw_wrong(context: interactions.Context) -> None:
+    """A typing mistake in the settings."""
+
+
+@fun.button("more", "More", Target)
+async def more(context: interactions.Context, state: Target) -> None:
+    """The right state."""
+
+
+@fun.button("more", "More", Target)  # wrong
+async def more_wrong(context: interactions.Context, state: Database) -> None:
+    """The wrong state."""
+
+
+@fun.form("say", "Say", Target, fields={"text": components.TextField("What")})
+async def say(context: interactions.Context, state: Target, text: str) -> None:
+    """The right state."""
+
+
+@fun.every(HOUR)
+async def tick() -> int:
+    """Returns something, which nobody reads."""
+    return 5
+
+
+@fun.daily(datetime.time(9, tzinfo=datetime.UTC))
+async def morning() -> None:
+    """Once a day."""
+
+
+@fun.every(HOUR)  # wrong
+async def with_parameter(number: int) -> None:
+    """Phobos has nothing to give."""
+
+
+class Reading(plugins.Plugin):
+    """A plugin as a class."""
+
+    name = "reading"
+    needs = ("fun",)
+    checks = (hooks.guild_only,)
+    hooks = (timed,)
+
+    @override
+    async def on_load(self, scope: plugins.Scope) -> None:
+        """Opens a database."""
+        self.database = await scope.enter(open_database())
+        assert_type(self.database, Database)
+
+    @override
+    def provide_commands(self) -> Sequence[commands.AnyCommand]:
+        return [Roll(), throw]
+
+    @override
+    def provide_components(self) -> Sequence[components.Component]:
+        return [Explain(), Explain]  # wrong
+
+    @override
+    def is_enabled(self, guild_id: int) -> str:  # wrong
+        """Answers with a text."""
+        return "yes"
+
+    @override
+    def save(self) -> dict[str, int]:
+        """Any type is right."""
+        return {"coins": 5}
+
+    @override
+    def restore(self, state: dict[str, int]) -> None:
+        """Names the type itself."""
+
+
+async def use_plugins(app: object, database: Database) -> None:
+    """Calls everything the way a user does."""
+    await prepare(5)  # wrong
+    await hear(events.MessageCreate, database)  # wrong
+    assert_type(await tick(), int)
+    assert_type(throw, commands.FunctionCommand)
+    more.build(TARGET)
+    more.build(components.Empty())  # wrong
+    say.build(TARGET)
+
+    async with plugins.PluginManager(app, dispatcher=dispatcher) as manager:
+        await manager.load(fun)
+        await manager.load(Reading())
+        await manager.load(Reading)  # wrong
+        assert_type(await manager.reload("fun"), plugins.Plugin)
+        assert_type(await manager.load_file("a.b"), plugins.Plugin)
+        assert_type(await manager.load_folder("a"), list[plugins.Plugin])
+        await manager.unload("fun")
+        manager.loaded["fun"] = fun  # wrong
+    plugins.PluginManager(app, dispatcher)  # wrong
+    plugins.PluginManager(dispatcher=use_plugins)  # wrong

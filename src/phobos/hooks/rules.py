@@ -16,7 +16,9 @@ _ALIKE: Final = 0.85
 """`check` is so close to `checks`, but `books` is not to `hooks`."""
 
 
-def check_spelling(owner: str, usable: object) -> None:
+def check_spelling(
+    owner: str, usable: object, *, guards: Sequence[str] = _GUARDS
+) -> None:
     """Refuses `check = [...]`, because its checks would never run.
 
     Python takes any name in a class, so nobody else notices.
@@ -24,19 +26,30 @@ def check_spelling(owner: str, usable: object) -> None:
     Args:
         owner: The name of the class.
         usable: The object with the attributes.
+        guards: The names that somebody could have meant.
 
     Raises:
         errors.CommandError: An attribute looks like a typing mistake.
     """
+    methods = [
+        name
+        for name in guards
+        if inspect.isroutine(getattr(usable, name, None))
+    ]
+    others = [name for name in guards if name not in methods]
     for place in (usable, *type(usable).__mro__):
         for name, value in vars(place).items():
-            if name in _GUARDS or name.startswith("_"):
+            if name in guards or name.startswith("_"):
                 continue
-            # A method or an option with this name is no mistake.
-            if isinstance(value, list | tuple | bool) and (
-                close := difflib.get_close_matches(
-                    name, _GUARDS, n=1, cutoff=_ALIKE
-                )
+            # A method named `check` is no mistake, and neither is an
+            # option or a list named `save`.
+            meant: Sequence[str] = ()
+            if inspect.isroutine(value):
+                meant = methods
+            elif isinstance(value, list | tuple | bool):
+                meant = others
+            if close := difflib.get_close_matches(
+                name, meant, n=1, cutoff=_ALIKE
             ):
                 raise errors.CommandError(
                     f"{owner}: Phobos does not know {name!r}. Did you mean "

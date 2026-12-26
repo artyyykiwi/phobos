@@ -19,6 +19,7 @@ from phobos.hooks.registries import Registry
 from phobos.hooks.registries import RegistrySettings
 from phobos.hooks.rules import check_list
 from phobos.hooks.rules import check_methods
+from phobos.hooks.rules import check_spelling
 from phobos.hooks.rules import check_surroundings
 from phobos.hooks.surroundings import Surroundings
 from phobos.hooks.usable import BaseSettings
@@ -47,6 +48,7 @@ __all__ = [
     "by_user",
     "check_list",
     "check_methods",
+    "check_spelling",
     "check_surroundings",
     "everyone",
     "guild_only",

@@ -465,6 +465,38 @@ async def test_needs_reads_the_interaction_and_lets_administrators_pass(
 # Mistakes.
 
 
+class Door:
+    """Something with a guard that is a method, and one that is a list."""
+
+    keys = ()
+
+    def is_open(self) -> bool: ...
+
+
+def test_a_misspelt_guard_is_refused() -> None:
+    class Method(Door):
+        def is_opn(self) -> bool: ...
+
+    class Attribute(Door):
+        key = ("gold",)
+
+    for door, text in ((Method(), "is_open"), (Attribute(), "keys")):
+        with pytest.raises(errors.CommandError) as caught:
+            hooks.check_spelling("Door", door, guards=("is_open", "keys"))
+        assert f"Did you mean {text}?" in str(caught.value)
+
+
+def test_a_method_cannot_be_a_misspelt_list() -> None:
+    class Fine(Door):
+        is_opn = ("a list",)
+        size = 5
+
+        def key(self) -> None: ...
+        def close(self) -> None: ...
+
+    hooks.check_spelling("Fine", Fine(), guards=("is_open", "keys"))
+
+
 def test_a_hook_needs_async_and_a_yield() -> None:
     def no_async(context):
         yield

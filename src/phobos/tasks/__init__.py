@@ -9,6 +9,7 @@ from phobos.tasks.schedules import Daily
 from phobos.tasks.schedules import Every
 from phobos.tasks.schedules import Schedule
 from phobos.tasks.timers import Timer
+from phobos.tasks.timers import TimerFunction
 
 __all__ = [
     "Clock",
@@ -17,6 +18,7 @@ __all__ = [
     "Schedule",
     "SteadyClock",
     "Timer",
+    "TimerFunction",
     "daily",
     "every",
     "find_timers",

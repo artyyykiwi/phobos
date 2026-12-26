@@ -159,6 +159,33 @@ async def test_a_removed_handler_does_not_start_any_more(dispatcher) -> None:
     assert heard == []
 
 
+async def test_a_handler_of_your_own_kind_decides_itself(dispatcher) -> None:
+    class Quiet(listeners.Handler):
+        """Skips some messages, before anything is opened for them."""
+
+        @override
+        async def run(self, event, values) -> None:
+            if event.content != "secret":
+                await super().run(event, values)
+
+    heard = []
+
+    async def greet(event: events.MessageCreate) -> None:
+        heard.append(event.content)
+
+    quiet = Quiet(events.MessageCreate, greet)
+    remove = dispatcher.add(quiet)
+    assert dispatcher.handlers == (quiet,)
+    await send(dispatcher, message("hi"), message("secret"))
+    assert heard == ["hi"]
+
+    remove()
+    remove()
+    await send(dispatcher, message("later"))
+    assert heard == ["hi"]
+    assert dispatcher.handlers == ()
+
+
 async def test_a_handler_can_remove_itself(dispatcher) -> None:
     # With eager tasks, a handler already runs while others are started.
     asyncio.get_running_loop().set_task_factory(asyncio.eager_task_factory)

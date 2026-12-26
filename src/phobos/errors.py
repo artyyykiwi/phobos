@@ -135,6 +135,10 @@ class ComponentError(PhobosError):
     """A button, a menu or a form is written or used the wrong way."""
 
 
+class PluginError(PhobosError):
+    """A plugin cannot be loaded, reloaded or unloaded now."""
+
+
 class TaskCancelledError(PhobosError):
     """Code waited for a task, and somebody else cancelled that task."""
 

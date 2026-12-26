@@ -468,6 +468,30 @@ async def test_stopping_cancels_a_run_and_waits_for_its_end():
     assert steps == ["start", "closing", "closed"]
 
 
+async def test_an_abort_ends_a_run_that_hangs_while_it_cleans_up():
+    steps = []
+
+    async def hangs() -> None:
+        steps.append("start")
+        try:
+            await asyncio.sleep(60)
+        finally:
+            steps.append("closing")
+            await asyncio.sleep(60)
+
+    timer = soon(hangs)
+    timer.abort()  # Nothing happens, because it never started.
+    timer.start()
+    await fake_discord.until(lambda: steps)
+    timer.stop()
+    await fake_discord.until(lambda: "closing" in steps)
+    timer.abort()
+    async with asyncio.timeout(5):
+        await timer.wait()
+
+    assert steps == ["start", "closing"]
+
+
 @pytest.mark.parametrize("way", ["timeout", "group"])
 async def test_a_stop_counts_while_a_run_cancels_itself(way):
     # A timeout and a `TaskGroup` end their block with a cancel of

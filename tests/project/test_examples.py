@@ -155,7 +155,13 @@ async def test_a_slow_click_does_not_delay_the_others(monkeypatch):
 
 @pytest.mark.parametrize(
     "example",
-    [["chat_alone.py"], ["parts_alone.py"], ["ping.py"], ["buttons.py", "9"]],
+    [
+        ["chat_alone.py"],
+        ["parts_alone.py"],
+        ["ping.py"],
+        ["buttons.py", "9"],
+        ["plugins_alone.py", "9"],
+    ],
     ids=" ".join,
 )
 def test_a_missing_token_is_explained_at_once(example):

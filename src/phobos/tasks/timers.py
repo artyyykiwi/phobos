@@ -92,6 +92,14 @@ class Timer:
                 if task is not None:
                     task.cancel()
 
+    def abort(self) -> None:
+        """Cancels everything, also a run that hangs after `stop`.
+
+        `stop` lets a run clean up. This cuts that off.
+        """
+        for task in self._tasks:
+            task.cancel()
+
     async def wait(self) -> None:
         """Waits until the timer has ended, with its last run."""
         # A run may stop its own timer. It must not wait for itself.
