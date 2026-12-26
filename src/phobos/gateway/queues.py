@@ -58,15 +58,22 @@ class Outbox:
 
     def __init__(self) -> None:
         """Starts empty."""
-        self._frames = collections.deque[bytes]()
+        self._frames = dict[object, bytes]()
         self._error: Exception | None = None
         self._filled = asyncio.Event()
 
-    def put(self, raw: bytes) -> None:
-        """Adds a frame at the end."""
+    def put(self, raw: bytes, *, topic: int | None = None) -> None:
+        """Adds a frame at the end.
+
+        Args:
+            raw: The frame.
+            topic: The frame takes the place of a waiting one with the
+                same topic, which is an opcode. Without a topic, every
+                frame counts.
+        """
         if self._error is not None:
             raise self._error
-        self._frames.append(raw)
+        self._frames[object() if topic is None else topic] = raw
         self._filled.set()
 
     def end(self, error: Exception) -> None:
@@ -76,14 +83,20 @@ class Outbox:
     async def first(self) -> bytes:
         """Waits for the oldest frame and leaves it in its place.
 
-        Call `remove_first` after it went out. If the connection is lost
+        Call `remove` after it went out. If the connection is lost
         before that, the next connection sends it.
         """
         while not self._frames:
             self._filled.clear()
             await self._filled.wait()
-        return self._frames[0]
+        return next(iter(self._frames.values()))
 
-    def remove_first(self) -> None:
-        """Forgets the oldest frame."""
-        self._frames.popleft()
+    def remove(self, raw: bytes) -> None:
+        """Forgets a frame that went out.
+
+        While it did, a newer one with the same topic may have come.
+        That one stays.
+        """
+        key, first = next(iter(self._frames.items()))
+        if first is raw:
+            del self._frames[key]

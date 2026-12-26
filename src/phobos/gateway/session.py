@@ -3,6 +3,8 @@
 from collections.abc import Mapping
 from typing import Final
 
+import msgspec
+
 from phobos import errors
 from phobos import events
 from phobos.gateway import frames
@@ -60,6 +62,20 @@ class Session:
             token=self._identify.token,
             session_id=self._ready.session_id,
             sequence=self._sequence,
+        )
+
+    @property
+    def presence(self) -> frames.UpdatePresence | None:
+        """What people should see of the bot, if somebody chose it."""
+        return self._identify.presence
+
+    def show(self, presence: frames.UpdatePresence) -> None:
+        """Puts a presence into the greeting of every new session.
+
+        Discord forgets it together with the old session.
+        """
+        self._identify = msgspec.structs.replace(
+            self._identify, presence=presence
         )
 
     def advance(self, sequence: int | None) -> None:

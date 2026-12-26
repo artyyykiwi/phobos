@@ -1,7 +1,7 @@
 """The gateway, as one stream of events."""
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 import logging
 import types
 from typing import Final, Self
@@ -13,7 +13,9 @@ from phobos import models
 from phobos.gateway import connection
 from phobos.gateway import frames
 from phobos.gateway import limits
+from phobos.gateway import presences as presences_lib
 from phobos.gateway import queues
+from phobos.gateway import requests
 from phobos.gateway import session
 from phobos.gateway import sockets
 
@@ -44,6 +46,7 @@ class GatewayClient:
         url: str = "wss://gateway.discord.gg",
         compress: bool = True,
         shard: tuple[int, int] | None = None,
+        presence: presences_lib.Presence | None = None,
         before_identify: Callable[[], Awaitable[object]] | None = None,
     ) -> None:
         """Prepares the client. Nothing connects before `async with`.
@@ -56,6 +59,7 @@ class GatewayClient:
             compress: Whether Discord packs its data.
             shard: The number of this connection, from 0 on, and how
                 many there are.
+            presence: What people see of the bot from the start.
             before_identify: Awaited each time before a new session
                 starts, so that several clients can take turns. Resuming
                 does not call it. It is cancelled if the connection is
@@ -82,7 +86,10 @@ class GatewayClient:
         )
         self._compress = compress
         self._before_identify = before_identify
+        self._intents = intents
         self._session = session.Session(identify, url=url)
+        if presence is not None:
+            self._session.show(presences_lib.describe(presence))
         self._backoff = limits.Backoff()
         self._inbox = queues.Inbox(_MOST_EVENTS)
         self._outbox = queues.Outbox()
@@ -167,16 +174,136 @@ class GatewayClient:
             errors.GatewayClosedError: Discord refused for good.
             errors.NotConnectedError: There is no `async with` around.
         """
+        channel = None if channel_id is None else models.Snowflake(channel_id)
+        self._ask(
+            frames.UpdateVoiceState(
+                guild_id=models.Snowflake(guild_id),
+                channel_id=channel,
+                self_mute=self_mute,
+                self_deaf=self_deaf,
+            )
+        )
+
+    async def update_presence(self, presence: presences_lib.Presence) -> None:
+        """Changes what people see of the bot.
+
+        It stays that way, also after a lost connection. Discord allows
+        5 changes in 20 seconds.
+
+        Args:
+            presence: The new status and activity. An empty `Presence()`
+                shows only that the bot is online.
+
+        Raises:
+            errors.GatewayClosedError: Discord refused for good.
+            errors.NotConnectedError: There is no `async with` around.
+        """
+        command = presences_lib.describe(presence)
+        self._ask(command, topic=command.opcode)
+        self._session.show(command)
+
+    async def request_guild_members(
+        self,
+        guild_id: int,
+        *,
+        query: str | None = None,
+        limit: int | None = None,
+        user_ids: Iterable[int] | None = None,
+        presences: bool = False,
+        nonce: str | None = None,
+    ) -> None:
+        """Asks for people in a server. Without a choice, for everyone.
+
+        This does not wait for the answer. It comes as one or more
+        `events.GuildMembersChunk`, and the last one has `is_last`. If
+        the connection is lost, it may never come. So wait for it only
+        with a time limit.
+
+        Discord allows to ask for everyone in a server once in 30
+        seconds. If it is too early, `events.RateLimited` comes.
+
+        Args:
+            guild_id: The server.
+            query: How the user name begins.
+            limit: How many people `query` may find. None means 100, and
+                more are not possible.
+            user_ids: The people, instead of `query`. Up to 100.
+            presences: Whether to send what they do, too. This needs the
+                intent `GUILD_PRESENCES`.
+            nonce: Up to 32 bytes that come back with every part of the
+                answer, to tell several requests apart.
+
+        Raises:
+            errors.GatewayClosedError: Discord refused for good.
+            errors.NotConnectedError: There is no `async with` around.
+            errors.PayloadTooLargeError: `query` is far too long.
+            ValueError: A choice is impossible, or an intent is missing.
+                Asking for everyone needs `GUILD_MEMBERS`.
+        """
+        self._ask(
+            requests.ask_for_members(
+                guild_id,
+                query=query,
+                limit=limit,
+                user_ids=user_ids,
+                presences=presences,
+                nonce=nonce,
+                intents=self._intents,
+            )
+        )
+
+    async def request_soundboard_sounds(
+        self, guild_ids: Iterable[int]
+    ) -> None:
+        """Asks for the sounds that some servers have uploaded.
+
+        This does not wait for the answer. It comes as one
+        `events.SoundboardSounds` for each server.
+
+        Args:
+            guild_ids: The servers. About 180 fit into one request.
+
+        Raises:
+            errors.GatewayClosedError: Discord refused for good.
+            errors.NotConnectedError: There is no `async with` around.
+            errors.PayloadTooLargeError: There are too many servers.
+        """
+        chosen = tuple(models.Snowflake(guild_id) for guild_id in guild_ids)
+        if chosen:
+            self._ask(frames.RequestSoundboardSounds(guild_ids=chosen))
+
+    async def request_channel_info(self, guild_id: int) -> None:
+        """Asks for the texts and the calls in all voice channels.
+
+        This does not wait for the answer. It comes as one
+        `events.ChannelInfo`.
+
+        Args:
+            guild_id: The server.
+
+        Raises:
+            errors.GatewayClosedError: Discord refused for good.
+            errors.NotConnectedError: There is no `async with` around.
+        """
+        self._ask(
+            frames.RequestChannelInfo(
+                guild_id=models.Snowflake(guild_id),
+                fields=("status", "voice_start_time"),
+            )
+        )
+
+    def _ask(
+        self, command: frames.Command, *, topic: int | None = None
+    ) -> None:
+        """Sends a command as soon as Discord listens.
+
+        What is wrong with the command comes up first. A sharded gateway
+        needs that for a shard that is not open yet.
+        """
+        raw = frames.encode(command)
         if not self._is_open:
             raise _not_connected()
-        channel = None if channel_id is None else models.Snowflake(channel_id)
-        command = frames.UpdateVoiceState(
-            guild_id=models.Snowflake(guild_id),
-            channel_id=channel,
-            self_mute=self_mute,
-            self_deaf=self_deaf,
-        )
-        self._outbox.put(frames.encode(command))
+        self._outbox.put(raw, topic=topic)
 
     async def _run(self) -> None:
         """Hands an error that ends everything to the user's code."""

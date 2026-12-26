@@ -19,7 +19,9 @@ class Members(base.Table[Mapping[int, models.Member]]):
             events.GuildMemberAdd,
             events.GuildMemberUpdate,
             events.GuildMemberRemove,
+            events.GuildMembersChunk,
             events.GuildRoleDelete,
+            events.UserUpdate,
         }
     )
 
@@ -42,6 +44,11 @@ class Members(base.Table[Mapping[int, models.Member]]):
             if event.user:
                 people = self._people.get(event.guild_id, {})
                 people.pop(event.user.id, None)
+        elif isinstance(event, events.GuildMembersChunk):
+            for member in event.members:
+                self._put(event.guild_id, member)
+        elif isinstance(event, events.UserUpdate):
+            self._rename(base.copy_as(models.User, event))
         elif isinstance(event, events.GuildRoleDelete):
             self._take_role(event.guild_id, event.role_id)
 
@@ -58,10 +65,26 @@ class Members(base.Table[Mapping[int, models.Member]]):
         """Adds someone, or replaces what was known."""
         if member.user is None:
             return
-        if guild_id not in self._people:
-            people = self._people[guild_id] = {}
+        user_id = member.user.id
+        people = self._people.setdefault(guild_id, {})
+        if guild_id not in self._items:
             self._items[guild_id] = types.MappingProxyType(people)
-        self._people[guild_id][member.user.id] = member
+        if old := people.get(user_id):
+            # A change may leave these two out, and never sends null.
+            member = msgspec.structs.replace(
+                member,
+                mute=old.mute if member.mute is None else member.mute,
+                deaf=old.deaf if member.deaf is None else member.deaf,
+            )
+        people[user_id] = member
+
+    def _rename(self, user: models.User) -> None:
+        """Changes someone in every server. Only the bot needs it."""
+        for people in self._people.values():
+            if user.id in people:
+                people[user.id] = msgspec.structs.replace(
+                    people[user.id], user=user
+                )
 
     def _take_role(self, guild_id: int, role_id: int) -> None:
         """Takes a deleted role from everyone who had it."""

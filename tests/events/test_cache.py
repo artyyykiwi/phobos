@@ -293,6 +293,24 @@ def test_members_follow_their_events():
     assert memory.members[1][100].user.username == "x"
 
 
+def test_a_change_that_does_not_name_mute_and_deaf_keeps_them():
+    # Discord's documentation marks both as optional.
+    memory = full(1)
+    where = {"guild_id": "1", "user": person(100)}
+    feed(memory, "GUILD_MEMBER_UPDATE", **where, mute=True, deaf=False)
+    feed(memory, "GUILD_MEMBER_UPDATE", **where, roles=["5"])
+    assert memory.members[1][100].roles == (5,)
+    assert memory.members[1][100].mute is True
+    assert memory.members[1][100].deaf is False
+
+    feed(memory, "GUILD_MEMBER_UPDATE", **where, mute=False)
+    assert memory.members[1][100].mute is False
+
+    feed(memory, "GUILD_MEMBER_REMOVE", **where)
+    feed(memory, "GUILD_MEMBER_ADD", **where)
+    assert memory.members[1][100].mute is None
+
+
 def test_a_member_of_several_servers_is_kept_for_each():
     memory = full(1, 2)
     feed(memory, "GUILD_MEMBER_REMOVE", guild_id="1", user=person(100))
@@ -341,6 +359,156 @@ def test_a_thread_sync_replaces_only_what_it_names():
 
     feed(memory, "THREAD_LIST_SYNC", guild_id="1", threads=[])
     assert set(memory.threads) == {27}
+
+
+PRIVATE = {"id": "18", "type": 12, "guild_id": "1", "parent_id": "10"}
+
+
+def test_a_private_thread_leaves_when_the_bot_is_removed_from_it():
+    memory = full(1)
+    feed(memory, "READY", user=person(9), session_id="s", guilds=[{"id": "1"}])
+    feed(memory, "THREAD_CREATE", **PRIVATE)
+
+    feed(
+        memory,
+        "THREAD_MEMBERS_UPDATE",
+        id="18",
+        guild_id="1",
+        member_count=2,
+        removed_member_ids=["100"],
+    )
+    assert memory.threads[18].member_count == 2
+
+    feed(
+        memory,
+        "THREAD_MEMBERS_UPDATE",
+        id="18",
+        guild_id="1",
+        member_count=1,
+        removed_member_ids=["100", "9"],
+    )
+    assert set(memory.threads) == {17}
+
+
+def test_a_public_thread_stays_and_knows_whether_the_bot_is_in_it():
+    # Everyone sees a public thread, so more events about it will come.
+    memory = full(1)
+    feed(memory, "READY", user=person(9), session_id="s", guilds=[{"id": "1"}])
+    place = {"id": "17", "guild_id": "1"}
+    joined = [
+        {"id": "17", "user_id": "100", "flags": 1},
+        {"id": "17", "user_id": "9", "flags": 2},
+    ]
+    feed(
+        memory,
+        "THREAD_MEMBERS_UPDATE",
+        **place,
+        member_count=2,
+        added_members=joined,
+    )
+    assert memory.threads[17].member_count == 2
+    assert memory.threads[17].member.flags == 2
+
+    feed(memory, "THREAD_MEMBER_UPDATE", **place, user_id="9", flags=4)
+    assert type(memory.threads[17].member) is models.ThreadMember
+    assert memory.threads[17].member.flags == 4
+
+    feed(
+        memory,
+        "THREAD_MEMBERS_UPDATE",
+        **place,
+        member_count=2,
+        added_members=joined[:1],
+        removed_member_ids=["101"],
+    )
+    assert memory.threads[17].member.flags == 4
+
+    feed(
+        memory,
+        "THREAD_MEMBERS_UPDATE",
+        **place,
+        member_count=1,
+        removed_member_ids=["9"],
+    )
+    assert memory.threads[17].member is None
+    assert memory.threads[17].parent_id == 10
+
+
+def test_a_changed_thread_does_not_forget_that_the_bot_is_in_it():
+    # Discord says so when the thread comes, but not when it changes.
+    memory = full(1)
+    thread = {"id": "18", "type": 11, "guild_id": "1", "parent_id": "10"}
+    bot = {"id": "18", "user_id": "9", "flags": 1}
+    feed(memory, "THREAD_CREATE", **thread, member=bot)
+    feed(memory, "THREAD_UPDATE", **thread, name="new")
+    assert memory.threads[18].name == "new"
+    assert memory.threads[18].member.user_id == 9
+
+    feed(memory, "THREAD_UPDATE", **thread, member=bot | {"flags": 2})
+    assert memory.threads[18].member.flags == 2
+
+
+def test_a_thread_sync_says_where_the_bot_is():
+    memory = full(1)
+    threads = [{"id": "18", "type": 11}, {"id": "19", "type": 11}]
+    feed(
+        memory,
+        "THREAD_LIST_SYNC",
+        guild_id="1",
+        threads=threads,
+        members=[{"id": "19", "user_id": "9", "flags": 1}],
+    )
+    assert memory.threads[18].member is None
+    assert memory.threads[19].member.user_id == 9
+
+
+def test_emojis_and_stickers_of_a_server_follow_their_events():
+    memory = full(1, 2)
+    emojis = [{"id": "7", "name": "ant"}, {"id": "8", "name": "bee"}]
+    stickers = [{"id": "9", "name": "wave", "type": 2}]
+    feed(memory, "GUILD_EMOJIS_UPDATE", guild_id="1", emojis=emojis)
+    feed(memory, "GUILD_STICKERS_UPDATE", guild_id="1", stickers=stickers)
+    assert [each.name for each in memory.guilds[1].emojis] == ["ant", "bee"]
+    assert [each.name for each in memory.guilds[1].stickers] == ["wave"]
+    assert memory.guilds[1].name == "server 1"
+    assert memory.guilds[1].channels == full(1).guilds[1].channels
+
+    feed(memory, "GUILD_EMOJIS_UPDATE", guild_id="1", emojis=[])
+    assert not memory.guilds[1].emojis
+    assert memory.guilds[1].stickers
+    assert not memory.guilds[2].stickers
+
+
+def test_people_that_the_bot_asked_for_join_the_others():
+    memory = full(1)
+    for index, number in enumerate((101, 102)):
+        feed(
+            memory,
+            "GUILD_MEMBERS_CHUNK",
+            guild_id="1",
+            members=[{"user": person(number, "eve"), "roles": ["5"]}],
+            chunk_index=index,
+            chunk_count=2,
+        )
+
+    assert set(memory.members[1]) == {100, 101, 102}
+    assert memory.members[1][100].nick == "boss"
+    assert memory.members[1][101].user.username == "eve"
+    assert memory.members[1][102].roles == (5,)
+
+
+def test_a_new_name_of_the_bot_shows_in_every_server():
+    memory = full(1, 2)
+    feed(memory, "GUILD_MEMBER_ADD", guild_id="2", user=person(9), nick="b")
+    feed(memory, "USER_UPDATE", **person(9, "robot"))
+    feed(memory, "USER_UPDATE", **person(100, "robot"))
+
+    assert memory.members[2][9].user.username == "robot"
+    assert memory.members[2][9].nick == "b"
+    assert type(memory.members[2][9].user) is models.User
+    assert 9 not in memory.members[1]
+    assert memory.members[1][100].user.username == "robot"
+    assert memory.members[2][100].nick == "boss"
 
 
 @pytest.mark.parametrize(
@@ -494,11 +662,27 @@ def test_events_without_a_server_do_no_harm():
     assert everything(memory) == before
 
 
+def test_news_about_what_is_not_here_makes_nothing_up():
+    memory = full(1)
+    before = everything(memory)
+    where = {"id": "99", "guild_id": "1"}
+    feed(memory, "THREAD_MEMBER_UPDATE", **where, user_id="9")
+    feed(memory, "THREAD_MEMBERS_UPDATE", **where, member_count=1)
+    feed(memory, "GUILD_EMOJIS_UPDATE", guild_id="5", emojis=[])
+    feed(memory, "GUILD_STICKERS_UPDATE", guild_id="5", stickers=[])
+    feed(memory, "USER_UPDATE", **person(9))
+
+    assert everything(memory) == before
+
+
 def random_event(chance: random.Random) -> events.Event:
     """Makes any event about three small servers."""
     guild = str(chance.randint(1, 3))
     channel = {"id": guild + chance.choice("01234"), "guild_id": guild}
-    thread = channel | {"parent_id": guild + chance.choice("01234")}
+    thread = channel | {
+        "parent_id": guild + chance.choice("01234"),
+        "type": chance.choice((11, 12)),
+    }
     role = {"id": guild + chance.choice("56"), "name": "r"}
     member = {
         "guild_id": guild,
@@ -509,6 +693,8 @@ def random_event(chance: random.Random) -> events.Event:
         chance.randint(500, 520), channel_id=channel["id"], guild_id=guild
     )
     metadata = {"archived": chance.random() < 0.3}
+    in_thread = {"id": channel["id"], "guild_id": guild}
+    someone = str(chance.randint(100, 103))
     return read(
         *chance.choice(
             [
@@ -523,6 +709,42 @@ def random_event(chance: random.Random) -> events.Event:
                 ("THREAD_UPDATE", thread | {"thread_metadata": metadata}),
                 ("THREAD_DELETE", thread),
                 ("THREAD_LIST_SYNC", {"guild_id": guild, "threads": []}),
+                ("THREAD_MEMBER_UPDATE", in_thread | {"user_id": "100"}),
+                (
+                    "THREAD_MEMBERS_UPDATE",
+                    in_thread
+                    | {
+                        "member_count": chance.randint(0, 50),
+                        "added_members": [{"user_id": someone}],
+                    },
+                ),
+                (
+                    "THREAD_MEMBERS_UPDATE",
+                    in_thread | {"removed_member_ids": [someone]},
+                ),
+                (
+                    "READY",
+                    {
+                        "user": person(100),
+                        "session_id": "s",
+                        "guilds": [{"id": "1"}, {"id": "2"}],
+                    },
+                ),
+                ("USER_UPDATE", person(100, f"name {someone}")),
+                ("GUILD_EMOJIS_UPDATE", {"guild_id": guild, "emojis": [role]}),
+                (
+                    "GUILD_STICKERS_UPDATE",
+                    {"guild_id": guild, "stickers": [role]},
+                ),
+                (
+                    "GUILD_MEMBERS_CHUNK",
+                    {
+                        "guild_id": guild,
+                        "members": [member],
+                        "chunk_index": 0,
+                        "chunk_count": 1,
+                    },
+                ),
                 ("GUILD_ROLE_CREATE", {"guild_id": guild, "role": role}),
                 ("GUILD_ROLE_UPDATE", {"guild_id": guild, "role": role}),
                 (
@@ -662,6 +884,8 @@ async def test_it_hears_only_what_it_needs():
         events.GuildCreate,
         events.GuildUpdate,
         events.GuildDelete,
+        events.GuildEmojisUpdate,
+        events.GuildStickersUpdate,
     }
     every = {kind for kind, _ in full().provide_handlers()}
     # Each one is an event of its own, so nothing is heard twice.

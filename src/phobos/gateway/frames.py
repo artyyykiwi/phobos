@@ -24,12 +24,16 @@ class Opcode(enum.IntEnum):
     DISPATCH = 0
     HEARTBEAT = 1
     IDENTIFY = 2
+    UPDATE_PRESENCE = 3
     UPDATE_VOICE_STATE = 4
     RESUME = 6
     RECONNECT = 7
+    REQUEST_GUILD_MEMBERS = 8
     INVALID_SESSION = 9
     HELLO = 10
     HEARTBEAT_ACK = 11
+    REQUEST_SOUNDBOARD_SOUNDS = 31
+    REQUEST_CHANNEL_INFO = 43
 
 
 class Frame(models.Model, frozen=True, kw_only=True):
@@ -75,6 +79,30 @@ class Properties(models.Model, frozen=True, kw_only=True):
     device: str = "phobos"
 
 
+class ShownActivity(
+    models.Model, frozen=True, kw_only=True, omit_defaults=True
+):
+    """The only fields of an activity that a bot can choose."""
+
+    name: str
+    type: models.ActivityType
+    state: str | None = None
+    url: str | None = None
+
+
+class UpdatePresence(Command, frozen=True, kw_only=True):
+    """Changes what people see of the bot."""
+
+    opcode: ClassVar[Opcode] = Opcode.UPDATE_PRESENCE
+
+    since: int | None
+    """When the bot went idle, in milliseconds since 1970."""
+
+    activities: tuple[ShownActivity, ...]
+    status: models.Status
+    afk: bool
+
+
 class Identify(Command, frozen=True, kw_only=True):
     """Starts a new session. Discord allows 1,000 of them a day."""
 
@@ -85,6 +113,8 @@ class Identify(Command, frozen=True, kw_only=True):
     properties: Properties
     shard: tuple[int, int] | None = None
     """The number of this connection, and how many there are."""
+
+    presence: UpdatePresence | None = None
 
 
 class Resume(Command, frozen=True, kw_only=True):
@@ -109,6 +139,41 @@ class UpdateVoiceState(Command, frozen=True, kw_only=True):
 
     self_mute: bool
     self_deaf: bool
+
+
+class RequestGuildMembers(Command, frozen=True, kw_only=True):
+    """Asks for people, by the start of their names or by their IDs."""
+
+    opcode: ClassVar[Opcode] = Opcode.REQUEST_GUILD_MEMBERS
+
+    guild_id: models.Snowflake
+    query: str | None = None
+    """Empty text means everyone."""
+
+    limit: int | None = None
+    """It belongs to `query`. 0 means everyone."""
+
+    user_ids: tuple[models.Snowflake, ...] | None = None
+    presences: bool = False
+    nonce: str | None = None
+    """Discord repeats this text in the answer."""
+
+
+class RequestSoundboardSounds(Command, frozen=True, kw_only=True):
+    """Asks for the sounds of some servers."""
+
+    opcode: ClassVar[Opcode] = Opcode.REQUEST_SOUNDBOARD_SOUNDS
+
+    guild_ids: tuple[models.Snowflake, ...]
+
+
+class RequestChannelInfo(Command, frozen=True, kw_only=True):
+    """Asks what the voice channels of a server show."""
+
+    opcode: ClassVar[Opcode] = Opcode.REQUEST_CHANNEL_INFO
+
+    guild_id: models.Snowflake
+    fields: tuple[str, ...]
 
 
 def encode(command: Command) -> bytes:

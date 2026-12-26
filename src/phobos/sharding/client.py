@@ -1,6 +1,7 @@
 """Many connections, as one stream of events."""
 
 import asyncio
+import collections
 from collections.abc import Awaitable, Callable, Iterable
 import functools
 import logging
@@ -41,6 +42,7 @@ class ShardedGateway:
         max_concurrency: int = 1,
         url: str = "wss://gateway.discord.gg",
         compress: bool = True,
+        presence: gateway.Presence | None = None,
     ) -> None:
         """Prepares the shards. Nothing connects before `async with`.
 
@@ -57,6 +59,7 @@ class ShardedGateway:
             url: Where Discord listens, without a query. Tests use their
                 own address.
             compress: Whether Discord packs its data.
+            presence: What people see of the bot from the start.
 
         Raises:
             ValueError: The token, a number or the URL is impossible.
@@ -81,6 +84,7 @@ class ShardedGateway:
                 url=url,
                 compress=compress,
                 shard=(number, count),
+                presence=presence,
                 before_identify=functools.partial(self._turns.take, number),
             )
             for number in chosen
@@ -169,27 +173,122 @@ class ShardedGateway:
             errors.NotConnectedError: There is no `async with` around.
             ValueError: The shard of that server does not run here.
         """
-        if not self._is_open:
-            raise _not_connected()
-        if self._stream.error is not None:
-            raise self._stream.error
+        number = self._find_shard(guild_id)
+        await self._ask(
+            number,
+            functools.partial(
+                self._shards[number].update_voice_state,
+                guild_id,
+                channel_id,
+                self_mute=self_mute,
+                self_deaf=self_deaf,
+            ),
+        )
+
+    async def update_presence(self, presence: gateway.Presence) -> None:
+        """Changes what people see of the bot, on every shard.
+
+        It works as `GatewayClient.update_presence` does, and raises the
+        same errors.
+        """
+        for number, shard in self._shards.items():
+            await self._ask(
+                number, functools.partial(shard.update_presence, presence)
+            )
+
+    async def request_guild_members(
+        self,
+        guild_id: int,
+        *,
+        query: str | None = None,
+        limit: int | None = None,
+        user_ids: Iterable[int] | None = None,
+        presences: bool = False,
+        nonce: str | None = None,
+    ) -> None:
+        """Asks for people in a server. Without a choice, for everyone.
+
+        It works as `GatewayClient.request_guild_members` does, and
+        raises the same errors. It is a `ValueError` too if the shard of
+        that server does not run here.
+        """
+        number = self._find_shard(guild_id)
+        await self._ask(
+            number,
+            functools.partial(
+                self._shards[number].request_guild_members,
+                guild_id,
+                query=query,
+                limit=limit,
+                # A request may wait and be read twice, so no iterator.
+                user_ids=None if user_ids is None else tuple(user_ids),
+                presences=presences,
+                nonce=nonce,
+            ),
+        )
+
+    async def request_soundboard_sounds(
+        self, guild_ids: Iterable[int]
+    ) -> None:
+        """Asks for the sounds that some servers have uploaded.
+
+        It works as `GatewayClient.request_soundboard_sounds` does, and
+        raises the same errors. It is a `ValueError` if the shard of one
+        of the servers does not run here. Then nothing is sent.
+        """
+        by_shard = collections.defaultdict[int, list[int]](list)
+        for guild_id in guild_ids:
+            by_shard[self._find_shard(guild_id)].append(guild_id)
+        for number, chosen in by_shard.items():
+            request = self._shards[number].request_soundboard_sounds
+            await self._ask(number, functools.partial(request, chosen))
+
+    async def request_channel_info(self, guild_id: int) -> None:
+        """Asks for the texts and the calls in all voice channels.
+
+        It works as `GatewayClient.request_channel_info` does, and
+        raises the same errors. It is a `ValueError` if the shard of
+        that server does not run here.
+        """
+        number = self._find_shard(guild_id)
+        request = self._shards[number].request_channel_info
+        await self._ask(number, functools.partial(request, guild_id))
+
+    def _find_shard(self, guild_id: int) -> int:
+        """Returns the number of the shard that has a server.
+
+        Raises:
+            ValueError: That shard does not run here.
+        """
         number = (guild_id >> 22) % self._count  # Discord's own rule.
         if number not in self._shards:
             raise ValueError(
                 f"The server {guild_id} belongs to shard {number}, but only "
                 f"{list(self._shards)} run here. Look at `numbers`."
             )
-        request = functools.partial(
-            self._shards[number].update_voice_state,
-            guild_id,
-            channel_id,
-            self_mute=self_mute,
-            self_deaf=self_deaf,
-        )
-        if number in self._early:
-            self._early[number].append(request)
-        else:
+        return number
+
+    async def _ask(
+        self, number: int, request: Callable[[], Awaitable[None]]
+    ) -> None:
+        """Asks one shard now, or as soon as it starts.
+
+        Raises:
+            errors.GatewayClosedError: Discord refused a shard for good.
+            errors.NotConnectedError: There is no `async with` around.
+        """
+        if not self._is_open:
+            raise _not_connected()
+        if self._stream.error is not None:
+            raise self._stream.error
+        try:
+            # A wrong argument raises here, also if the shard is not
+            # open yet. Later, it would end all of them.
             await request()
+        except errors.NotConnectedError:
+            if number not in self._early:
+                raise
+            self._early[number].append(request)
 
     async def _follow(self, number: int) -> None:
         """Runs one shard. If it is refused, all of them end."""

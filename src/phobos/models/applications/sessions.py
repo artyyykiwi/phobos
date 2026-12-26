@@ -1,6 +1,7 @@
-"""What a bot asks Discord before it connects."""
+"""Limits and addresses of the gateway."""
 
 from phobos.models.basics import base
+from phobos.models.basics import snowflakes
 
 
 class SessionStartLimit(base.Model, frozen=True, kw_only=True):
@@ -32,3 +33,15 @@ class GatewayInformation(base.Model, frozen=True, kw_only=True):
     """How many connections Discord recommends for this bot."""
 
     session_start_limit: SessionStartLimit | None = None
+
+
+class RateLimitMetadata(base.Model, frozen=True, kw_only=True):
+    """Which request came too early.
+
+    Discord describes only the request for members. For a new kind of
+    request, both fields may be None.
+    """
+
+    guild_id: snowflakes.Snowflake | None = None
+    nonce: str | None = None
+    """The text that you sent with the request."""

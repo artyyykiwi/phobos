@@ -3,6 +3,7 @@
 import datetime
 
 from phobos.models.basics import base
+from phobos.models.basics import enums
 from phobos.models.basics import snowflakes
 from phobos.models.guilds import members
 
@@ -71,3 +72,34 @@ class VoiceRegion(base.Model, frozen=True, kw_only=True):
 
     custom: bool = False
     """Whether it was made for something special, such as an event."""
+
+
+class AnimationType(enums.OpenEnum):
+    """How an emoji flies over a voice channel."""
+
+    PREMIUM = 0
+    """A special one, for people with Nitro."""
+
+    BASIC = 1
+
+
+class VoiceChannelInfo(base.Model, frozen=True, kw_only=True):
+    """What people see at a voice channel in the list of channels."""
+
+    id: snowflakes.Snowflake
+    """The channel."""
+
+    status: str | None = None
+    """A short text about what goes on there."""
+
+    voice_start_time: int | None = None
+    """When the call began, in seconds since 1970. None without one."""
+
+    @property
+    def started_at(self) -> datetime.datetime | None:
+        """The same moment as a date."""
+        if self.voice_start_time is None:
+            return None
+        return datetime.datetime.fromtimestamp(
+            self.voice_start_time, datetime.UTC
+        )

@@ -61,6 +61,7 @@ from phobos.models.applications.monetization import Subscription
 from phobos.models.applications.monetization import SubscriptionStatus
 from phobos.models.applications.scopes import OAuth2Scope
 from phobos.models.applications.sessions import GatewayInformation
+from phobos.models.applications.sessions import RateLimitMetadata
 from phobos.models.applications.sessions import SessionStartLimit
 from phobos.models.applications.teams import Team
 from phobos.models.applications.teams import TeamMember
@@ -99,6 +100,8 @@ from phobos.models.channels.thread_lists import ThreadSearch
 from phobos.models.channels.threads import ThreadAutoArchiveDuration
 from phobos.models.channels.threads import ThreadMember
 from phobos.models.channels.threads import ThreadMetadata
+from phobos.models.channels.voice import AnimationType
+from phobos.models.channels.voice import VoiceChannelInfo
 from phobos.models.channels.voice import VoiceRegion
 from phobos.models.channels.voice import VoiceState
 from phobos.models.channels.webhooks import Webhook
@@ -367,6 +370,7 @@ __all__ = [
     "ActivitySecrets",
     "ActivityTimestamps",
     "ActivityType",
+    "AnimationType",
     "Application",
     "ApplicationCommand",
     "ApplicationCommandPermissionType",
@@ -594,6 +598,7 @@ __all__ = [
     "PurchaseType",
     "RadioGroup",
     "RadioGroupOption",
+    "RateLimitMetadata",
     "Reaction",
     "ReactionCountDetails",
     "ReactionType",
@@ -667,6 +672,7 @@ __all__ = [
     "VanityURLError",
     "VerificationLevel",
     "VideoQualityMode",
+    "VoiceChannelInfo",
     "VoiceRegion",
     "VoiceState",
     "Webhook",

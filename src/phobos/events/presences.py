@@ -1,13 +1,12 @@
 """Cleans presences, because Discord does not check them.
 
 Games write into them what they like. One strange activity must not hide
-a whole server.
+a whole server, nor the people that somebody asked for.
 """
 
 from typing import Any, TypeGuard
 
-import msgspec
-
+from phobos import errors
 from phobos import models
 
 type _Json = dict[str, Any]
@@ -17,21 +16,26 @@ def drop_strange(raw: bytes) -> bytes:
     """Leaves out what no presence can have, and keeps all the rest.
 
     Args:
-        raw: The JSON of an event with a list of `presences`.
+        raw: The JSON of any event that is a presence or holds some.
 
     Raises:
         errors.DecodeError: This is not a JSON object.
     """
     data = models.decode(raw, dict[str, Any])
-    listed = data.get("presences")
-    if _is_list(listed):
-        cleaned = [_clean(each) for each in listed if _is_object(each)]
-        data["presences"] = [each for each in cleaned if each]
+    if "user" in data:  # Only an event that is a presence has one.
+        return models.encode(_clean(data) or data)
+    if _is_list(listed := data.get("presences")):
+        data["presences"] = [good for each in listed if (good := _clean(each))]
+    if _is_list(added := data.get("added_members")):
+        for member in filter(_is_object, added):
+            member["presence"] = _clean(member.get("presence"))
     return models.encode(data)
 
 
-def _clean(presence: _Json) -> _Json | None:
+def _clean(presence: object) -> _Json | None:
     """Keeps every field that fits, or returns None without an ID."""
+    if not _is_object(presence):
+        return None
     if _fits(presence, models.Presence):
         return presence
     user = presence.get("user")
@@ -53,9 +57,13 @@ def _clean(presence: _Json) -> _Json | None:
 
 
 def _fits(value: object, kind: type[models.Model]) -> bool:
+    """Reads it as the whole event is read later.
+
+    `models.convert` is not the same. It accepts larger numbers.
+    """
     try:
-        models.convert(value, kind)
-    except msgspec.ValidationError:
+        models.decode(models.encode(value), kind)
+    except errors.DecodeError:
         return False
     return True
 

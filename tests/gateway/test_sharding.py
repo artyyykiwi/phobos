@@ -13,6 +13,7 @@ from phobos import errors
 from phobos import events
 from phobos import gateway
 from phobos import intents
+from phobos import models
 from phobos import sharding
 from phobos.gateway import limits
 from phobos.sharding import turns
@@ -50,12 +51,9 @@ def log(caplog) -> Iterator[pytest.LogCaptureFixture]:
 
 
 def connect(discord, count: int, **more) -> sharding.ShardedGateway:
+    wanted = {"intents": intents.Intents.GUILDS} | more
     return sharding.ShardedGateway(
-        discord.token,
-        intents=intents.Intents.GUILDS,
-        count=count,
-        url=discord.url,
-        **more,
+        discord.token, count=count, url=discord.url, **wanted
     )
 
 
@@ -417,6 +415,145 @@ async def test_a_server_of_another_process_raises(discord):
             await many.update_voice_state(guild_of(2, 4), 5)
 
     assert sorted(ready) == [1, 3]
+
+
+REQUESTS = {
+    "request_guild_members": (8, lambda guild: (guild,)),
+    "request_soundboard_sounds": (31, lambda guild: ([guild],)),
+    "request_channel_info": (43, lambda guild: (guild,)),
+}
+
+
+@pytest.mark.parametrize("name", REQUESTS)
+async def test_a_request_goes_to_the_shard_that_owns_the_server(discord, name):
+    opcode, arguments = REQUESTS[name]
+    async with (
+        asyncio.timeout(5),
+        connect(discord, 2, intents=intents.Intents.GUILD_MEMBERS) as many,
+    ):
+        # Shard 1 has not started yet. It gets the request later.
+        request = getattr(many, name)
+        await request(*arguments(guild_of(1, 2)))
+        await take(many, 2)
+        await request(*arguments(guild_of(0, 2)))
+        lines = [discord.find_session(n).connection for n in range(2)]
+        await fake_discord.until(
+            lambda: all(line.payloads(opcode) for line in lines)
+        )
+
+    for number, line in enumerate(lines):
+        [payload] = line.payloads(opcode)
+        assert str(guild_of(number, 2)) in str(payload)
+
+
+async def test_sounds_of_many_servers_are_asked_of_their_shards(discord):
+    guilds = [
+        guild_of(number, 2) + extra for extra in (0, 1) for number in (0, 1)
+    ]
+    async with asyncio.timeout(5), connect(discord, 2) as many:
+        await take(many, 2)
+        await many.request_soundboard_sounds(iter(guilds))
+        await many.request_soundboard_sounds([])
+        lines = [discord.find_session(n).connection for n in range(2)]
+        await fake_discord.until(
+            lambda: all(line.payloads(31) for line in lines)
+        )
+
+    assert [line.payloads(31) for line in lines] == [
+        [{"guild_ids": [str(guilds[0]), str(guilds[2])]}],
+        [{"guild_ids": [str(guilds[1]), str(guilds[3])]}],
+    ]
+
+
+async def test_sounds_of_a_server_from_another_process_send_nothing(discord):
+    async with asyncio.timeout(5), connect(discord, 2, numbers=[0]) as many:
+        await take(many, 1)
+        with pytest.raises(ValueError, match=r"shard 1.*numbers"):
+            await many.request_soundboard_sounds(
+                [guild_of(0, 2), guild_of(1, 2)]
+            )
+        await many.request_channel_info(guild_of(0, 2))
+        line = discord.connection
+        await fake_discord.until(lambda: line.payloads(43))
+
+    assert not line.payloads(31)
+
+
+async def test_a_wrong_request_raises_before_its_shard_starts(discord):
+    # Later, it would end all shards.
+    async with asyncio.timeout(5), connect(discord, 2) as many:
+        guild = guild_of(1, 2)
+        with pytest.raises(ValueError, match="there are 0"):
+            await many.request_guild_members(guild, user_ids=[])
+        with pytest.raises(ValueError, match="GUILD_MEMBERS"):
+            await many.request_guild_members(guild)
+        with pytest.raises(errors.PayloadTooLargeError):
+            await many.request_soundboard_sounds([guild] * 400)
+
+        assert {shard_of(each) for each in await take(many, 2)} == {0, 1}
+
+
+async def test_a_request_for_members_keeps_every_choice(discord):
+    wanted = intents.Intents.GUILD_PRESENCES
+    async with (
+        asyncio.timeout(5),
+        connect(discord, 1, intents=wanted) as many,
+    ):
+        await take(many, 1)
+        await many.request_guild_members(
+            1, query="ad", limit=5, presences=True, nonce="a"
+        )
+        line = discord.connection
+        await fake_discord.until(lambda: line.payloads(8))
+
+    assert line.payloads(8) == [
+        {
+            "guild_id": "1",
+            "query": "ad",
+            "limit": 5,
+            "presences": True,
+            "nonce": "a",
+        }
+    ]
+
+
+async def test_people_that_come_from_an_iterator_survive_the_wait(discord):
+    async with asyncio.timeout(5), connect(discord, 2) as many:
+        await many.request_guild_members(guild_of(1, 2), user_ids=iter([5, 6]))
+        await take(many, 2)
+        line = discord.find_session(1).connection
+        await fake_discord.until(lambda: line.payloads(8))
+
+    assert line.payloads(8)[0]["user_ids"] == ["5", "6"]
+
+
+async def test_a_presence_goes_to_every_shard(discord):
+    def shown(number: int) -> list[str]:
+        """What this shard showed, from its greeting to the end."""
+        session = discord.find_session(number)
+        later = session.connection.payloads(3)
+        return [
+            each["status"] for each in [session.identify["presence"], *later]
+        ]
+
+    def show(status: models.Status) -> gateway.Presence:
+        return gateway.Presence(status=status)
+
+    first = show(models.Status.DND)
+    async with (
+        asyncio.timeout(5),
+        connect(discord, 2, presence=first) as many,
+    ):
+        assert shard_of(await anext(many)) == 0
+        # Shard 1 still waits for its turn.
+        await many.update_presence(show(models.Status.INVISIBLE))
+        await many.update_presence(show(models.Status.ONLINE))
+        assert shard_of(await anext(many)) == 1
+        await fake_discord.until(
+            lambda: shown(0)[-1] == shown(1)[-1] == "online"
+        )
+
+    assert shown(0)[0] == "dnd"
 
 
 # The end

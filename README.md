@@ -127,7 +127,7 @@ async with restful.WebhookClient(url) as hook:
 
 | Part | What it does |
 | --- | --- |
-| `gateway` | Connects, stays connected, and yields events. The most common ones have a class, and all others arrive with their JSON |
+| `gateway` | Connects, stays connected, and yields all 79 events of Discord as typed objects |
 | `restful` | Sends messages and makes any other call, within Discord's limits |
 | `models` | Every object that Discord sends, as a typed class with helpers such as `user.avatar_url` |
 | `layouts` | Builds embeds, polls and layouts, and checks them before they leave |
@@ -154,7 +154,7 @@ uv add "phobos-discord[voice,audio]"
 | `voice` | `voice` |
 | `audio` | `audio` |
 
-Coming next: plugins that reload while the bot runs, a typed method for every REST call, a class for every gateway event, and a `Bot` that puts it all together.
+Coming next: plugins that reload while the bot runs, a typed method for every REST call, and a `Bot` that puts it all together.
 
 ## Examples
 

@@ -43,7 +43,11 @@ class Guilds(base.Table[models.Guild]):
     """
 
     hears: ClassVar[frozenset[type[events.Event]]] = frozenset(
-        {events.GuildUpdate}
+        {
+            events.GuildUpdate,
+            events.GuildEmojisUpdate,
+            events.GuildStickersUpdate,
+        }
     )
 
     def __init__(
@@ -61,12 +65,12 @@ class Guilds(base.Table[models.Guild]):
     def learn(self, event: events.Event) -> None:
         if isinstance(event, events.GuildCreate | events.GuildUpdate):
             self._put(base.copy_as(models.Guild, event))
-        elif isinstance(event, events.GuildDelete):
-            # An outage. Everything else stays as it was.
-            if event.id in self._items:
-                self._items[event.id] = msgspec.structs.replace(
-                    self._items[event.id], unavailable=True
-                )
+        elif isinstance(event, events.GuildDelete):  # An outage.
+            self._change(event.id, unavailable=True)
+        elif isinstance(event, events.GuildEmojisUpdate):
+            self._change(event.guild_id, emojis=event.emojis)
+        elif isinstance(event, events.GuildStickersUpdate):
+            self._change(event.guild_id, stickers=event.stickers)
         elif isinstance(event, events.ChannelEvent | events.RoleEvent):
             if event.guild_id in self._items:
                 self._put(self._items[event.guild_id])
@@ -78,6 +82,11 @@ class Guilds(base.Table[models.Guild]):
     @override
     def forget(self, guild_id: int) -> None:
         self._items.pop(guild_id, None)
+
+    def _change(self, guild_id: int, **fields: object) -> None:
+        """Changes only these fields of a server, if it is here."""
+        if guild := self._items.get(guild_id):
+            self._items[guild_id] = msgspec.structs.replace(guild, **fields)
 
     def _put(self, guild: models.Guild) -> None:
         """Keeps a server, with its newest roles and channels."""

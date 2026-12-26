@@ -8,13 +8,25 @@ import msgspec
 
 from phobos import errors
 from phobos import models
+from phobos.events import auto_moderation
 from phobos.events import base
 from phobos.events import channels
+from phobos.events import expressions
 from phobos.events import guilds
+from phobos.events import integrations
 from phobos.events import interactions
+from phobos.events import invites
+from phobos.events import limits
 from phobos.events import messages
+from phobos.events import moderation
+from phobos.events import monetization
+from phobos.events import polls
 from phobos.events import presences
+from phobos.events import reactions
+from phobos.events import schedules
 from phobos.events import sessions
+from phobos.events import stages
+from phobos.events import users
 from phobos.events import voice
 
 
@@ -26,34 +38,97 @@ def name_of(kind: type[base.Event]) -> str:
 KINDS: Final[Mapping[str, type[base.Event]]] = {
     name_of(kind): kind
     for kind in (
+        auto_moderation.AutoModerationActionExecution,
+        auto_moderation.AutoModerationRuleCreate,
+        auto_moderation.AutoModerationRuleDelete,
+        auto_moderation.AutoModerationRuleUpdate,
         channels.ChannelCreate,
         channels.ChannelDelete,
+        channels.ChannelPinsUpdate,
         channels.ChannelUpdate,
         channels.ThreadCreate,
         channels.ThreadDelete,
         channels.ThreadListSync,
+        channels.ThreadMemberUpdate,
+        channels.ThreadMembersUpdate,
         channels.ThreadUpdate,
+        expressions.GuildEmojisUpdate,
+        expressions.GuildSoundboardSoundCreate,
+        expressions.GuildSoundboardSoundDelete,
+        expressions.GuildSoundboardSoundUpdate,
+        expressions.GuildSoundboardSoundsUpdate,
+        expressions.GuildStickersUpdate,
+        expressions.SoundboardSounds,
         guilds.GuildCreate,
         guilds.GuildDelete,
         guilds.GuildMemberAdd,
         guilds.GuildMemberRemove,
         guilds.GuildMemberUpdate,
+        guilds.GuildMembersChunk,
         guilds.GuildRoleCreate,
         guilds.GuildRoleDelete,
         guilds.GuildRoleUpdate,
         guilds.GuildUpdate,
+        integrations.GuildIntegrationsUpdate,
+        integrations.IntegrationCreate,
+        integrations.IntegrationDelete,
+        integrations.IntegrationUpdate,
+        integrations.WebhooksUpdate,
+        interactions.ApplicationCommandPermissionsUpdate,
         interactions.InteractionCreate,
+        invites.InviteCreate,
+        invites.InviteDelete,
+        limits.RateLimited,
         messages.MessageCreate,
         messages.MessageDelete,
         messages.MessageDeleteBulk,
         messages.MessageUpdate,
+        moderation.GuildAuditLogEntryCreate,
+        moderation.GuildBanAdd,
+        moderation.GuildBanRemove,
+        monetization.EntitlementCreate,
+        monetization.EntitlementDelete,
+        monetization.EntitlementUpdate,
+        monetization.SubscriptionCreate,
+        monetization.SubscriptionDelete,
+        monetization.SubscriptionUpdate,
+        polls.MessagePollVoteAdd,
+        polls.MessagePollVoteRemove,
+        reactions.MessageReactionAdd,
+        reactions.MessageReactionRemove,
+        reactions.MessageReactionRemoveAll,
+        reactions.MessageReactionRemoveEmoji,
+        schedules.GuildScheduledEventCreate,
+        schedules.GuildScheduledEventDelete,
+        schedules.GuildScheduledEventUpdate,
+        schedules.GuildScheduledEventUserAdd,
+        schedules.GuildScheduledEventUserRemove,
         sessions.Ready,
         sessions.Resumed,
+        stages.StageInstanceCreate,
+        stages.StageInstanceDelete,
+        stages.StageInstanceUpdate,
+        users.PresenceUpdate,
+        users.TypingStart,
+        users.UserUpdate,
+        voice.ChannelInfo,
+        voice.VoiceChannelEffectSend,
+        voice.VoiceChannelStartTimeUpdate,
+        voice.VoiceChannelStatusUpdate,
         voice.VoiceServerUpdate,
         voice.VoiceStateUpdate,
     )
 }
 """Every event that Phobos knows, by Discord's name."""
+
+_WITH_PRESENCES: Final[frozenset[type[base.Event]]] = frozenset(
+    {
+        channels.ThreadMembersUpdate,
+        guilds.GuildCreate,
+        guilds.GuildMembersChunk,
+        users.PresenceUpdate,
+    }
+)
 
 
 def decode(name: str, raw: bytes | msgspec.Raw) -> base.Event:
@@ -77,6 +152,6 @@ def decode(name: str, raw: bytes | msgspec.Raw) -> base.Event:
     try:
         return models.decode(raw, kind)
     except errors.DecodeError:
-        if kind is not guilds.GuildCreate:
+        if kind not in _WITH_PRESENCES:
             raise
     return models.decode(presences.drop_strange(bytes(raw)), kind)

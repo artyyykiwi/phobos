@@ -53,6 +53,68 @@ async def test_the_fake_refuses_what_discord_refuses(code, frames):
     assert await talk(*frames) == code
 
 
+SHOWN = {"since": None, "activities": [], "status": "online", "afk": False}
+MEMBERS = {"guild_id": "1", "query": "", "limit": 0}
+SOME = {"guild_id": "1", "query": "ad", "limit": 5}
+INFO = {"guild_id": "1", "fields": ["status"]}
+
+
+@pytest.mark.parametrize(
+    ("opcode", "payload"),
+    [
+        (3, SHOWN),
+        (3, SHOWN | {"activities": [{"name": "chess", "type": 0}]}),
+        (8, SOME),
+        (8, {"guild_id": "1", "user_ids": ["1"], "nonce": "a"}),
+        (31, {"guild_ids": ["1", "2"]}),
+        (43, INFO),
+    ],
+)
+async def test_the_fake_accepts_good_requests(opcode, payload):
+    # The unknown opcode ends the talk, so everything before was good.
+    request = {"op": opcode, "d": payload}
+    assert await talk(IDENTIFY, request, {"op": 99}) == 4001
+
+
+@pytest.mark.parametrize(
+    ("opcode", "payload"),
+    [
+        (3, None),
+        (3, {"status": "online"}),
+        (3, SHOWN | {"status": "offline"}),
+        (3, SHOWN | {"status": "asleep"}),
+        (3, SHOWN | {"activities": [{"name": "", "type": 0}]}),
+        (3, SHOWN | {"activities": [{"name": "a", "type": 0, "flags": 0}]}),
+        (8, {"guild_id": "1"}),
+        (8, SOME | {"guild_id": 1}),
+        (8, SOME | {"user_ids": ["1"]}),
+        (8, {"guild_id": "1", "query": "ad"}),
+        (8, SOME | {"limit": 0}),
+        (8, SOME | {"limit": 101}),
+        (8, SOME | {"nonce": "x" * 33}),
+        (8, {"guild_id": "1", "user_ids": []}),
+        (8, {"guild_id": "1", "user_ids": ["1"] * 101}),
+        # These two need intents, and IDENTIFY has none here.
+        (8, MEMBERS),
+        (8, SOME | {"presences": True}),
+        (31, {"guild_ids": []}),
+        (31, {"guild_ids": [1]}),
+        (43, INFO | {"fields": []}),
+        (43, INFO | {"fields": ["topic"]}),
+    ],
+)
+async def test_the_fake_refuses_bad_requests(opcode, payload):
+    assert await talk(IDENTIFY, {"op": opcode, "d": payload}) == 4002
+
+
+async def test_the_fake_looks_at_the_presence_and_the_intents_of_a_greeting():
+    everyone = {"op": 8, "d": MEMBERS}
+    d = IDENTIFY["d"] | {"intents": 1 << 1, "presence": SHOWN}
+
+    assert await talk({"op": 2, "d": d}, everyone, {"op": 99}) == 4001
+    assert await talk({"op": 2, "d": d | {"presence": {}}}) == 4002
+
+
 @pytest.mark.parametrize(("code", "answer"), [(4000, "RESUMED"), (1000, None)])
 async def test_only_some_codes_end_a_session(code, answer):
     async with (

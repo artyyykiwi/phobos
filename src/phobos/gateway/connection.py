@@ -123,9 +123,15 @@ class Connection:
             await self._before_identify()
         await self._send(frames.encode(greeting))
         await self._accepted.wait()
+        presence = self._session.presence
+        if presence and isinstance(greeting, frames.Resume):
+            # The newest one may have gone into the old line when it was
+            # already dead. Then Discord still shows the one before.
+            self._outbox.put(frames.encode(presence), topic=presence.opcode)
         while True:
-            await self._send(await self._outbox.first())
-            self._outbox.remove_first()
+            raw = await self._outbox.first()
+            await self._send(raw)
+            self._outbox.remove(raw)
 
     async def _send(self, raw: bytes) -> None:
         """Sends a frame as soon as the limit allows it."""

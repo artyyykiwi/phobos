@@ -111,7 +111,8 @@ class GuildMemberAdd(models.Member, MemberEvent, frozen=True, kw_only=True):
 class GuildMemberUpdate(models.Member, MemberEvent, frozen=True, kw_only=True):
     """Someone has other roles, another nickname or another name.
 
-    It needs the privileged intent `GUILD_MEMBERS`.
+    It needs the privileged intent `GUILD_MEMBERS`. Without it, only the
+    changes of the bot itself come.
     """
 
     guild_id: models.Snowflake
@@ -125,3 +126,36 @@ class GuildMemberRemove(models.Model, MemberEvent, frozen=True, kw_only=True):
 
     guild_id: models.Snowflake
     user: models.User | None = None
+
+
+class GuildMembersChunk(models.Model, base.Event, frozen=True, kw_only=True):
+    """Some members of a server, because the bot asked for them.
+
+    `request_guild_members` of a gateway does that. The answer comes in
+    one event or in several, with up to 1,000 people in each. When
+    `is_last` is true, you have them all.
+    """
+
+    guild_id: models.Snowflake
+    members: tuple[models.Member, ...] = ()
+    chunk_index: int
+    """The number of this part, from 0 on."""
+
+    chunk_count: int
+    """How many parts the whole answer has."""
+
+    not_found: tuple[models.Snowflake, ...] = ()
+    """The IDs that you asked for and that belong to nobody here."""
+
+    presences: tuple[models.Presence, ...] = ()
+    """What these people do. Only if you asked for that."""
+
+    nonce: str | None = None
+    """The text that you sent with the request. It tells apart the
+    answers to several requests.
+    """
+
+    @property
+    def is_last(self) -> bool:
+        """Whether this is the end of the answer."""
+        return self.chunk_index + 1 == self.chunk_count

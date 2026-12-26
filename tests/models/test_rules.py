@@ -170,6 +170,7 @@ BORROWED = {
     models.OpenIDUserInformation,
     models.PermissionOverwrite,
     models.SelectDefaultValue,
+    models.VoiceChannelInfo,
 }
 
 

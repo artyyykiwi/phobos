@@ -89,7 +89,7 @@ def test_events_about_others_change_nothing():
         state(7, user_id="5"),
         state(7, guild_id="5"),
         server("seven", guild=5),
-        events.decode("TYPING_START", b"{}"),
+        events.decode("RESUMED", b"{}"),
     ]
     nothing = [None] * len(others)
 

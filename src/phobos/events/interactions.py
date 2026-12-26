@@ -1,4 +1,4 @@
-"""People use what the bot offers."""
+"""People use what the bot offers, or decide who may."""
 
 from collections.abc import Mapping
 
@@ -78,3 +78,16 @@ class InteractionCreate(models.Unique, base.Event, frozen=True, kw_only=True):
         if self.member is not None and self.member.user is not None:
             return self.member.user
         raise errors.DecodeError("This interaction names no person.")
+
+
+class ApplicationCommandPermissionsUpdate(
+    models.GuildApplicationCommandPermissions,
+    base.Event,
+    frozen=True,
+    kw_only=True,
+):
+    """A server changed who may use the commands of the bot.
+
+    It is about one command, or about all if `is_for_all_commands` is
+    true.
+    """

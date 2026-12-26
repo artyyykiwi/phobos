@@ -4,6 +4,7 @@ import asyncio
 import collections
 import contextlib
 import enum
+import select
 import types
 from typing import Any, Final, Self
 import zlib
@@ -12,6 +13,7 @@ import aiohttp
 from aiohttp import web
 import msgspec
 
+from fake_discord import requests
 from fake_discord import waiting
 
 _MOST_BYTES: Final = 4096
@@ -127,6 +129,18 @@ class FakeConnection:
         await self._socket.send_frame(
             code.to_bytes(2) + reason.encode(), aiohttp.WSMsgType.CLOSE
         )
+
+    @property
+    def has_unread(self) -> bool:
+        """Whether something came after `stop_reading`."""
+        assert self._request.transport is not None
+        socket = self._request.transport.get_extra_info("socket")
+        return bool(select.select([socket], [], [], 0)[0])
+
+    def stop_reading(self) -> None:
+        """Makes the line dead, and the client does not know it yet."""
+        assert self._request.transport is not None
+        self._request.transport.pause_reading()
 
     def drop(self) -> None:
         """Cuts the line without a word."""
@@ -366,14 +380,15 @@ class FakeGateway:
 
     async def _handle(self, connection: FakeConnection, frame: Frame) -> None:
         """Does what Discord does with one frame."""
-        has_session = any(
-            session.connection is connection for session in self.sessions
+        session = next(
+            (each for each in self.sessions if each.connection is connection),
+            None,
         )
         if frame.opcode == Opcode.HEARTBEAT:
             if self.answers_heartbeats:
                 await connection.send(Opcode.HEARTBEAT_ACK)
         elif frame.opcode in (Opcode.IDENTIFY, Opcode.RESUME):
-            if has_session:
+            if session is not None:
                 await connection.close(4005, "Already authenticated")
             elif self.refusal is not None:
                 await connection.close(self.refusal)
@@ -385,14 +400,26 @@ class FakeGateway:
                 await self._resume(connection, frame.payload)
         elif frame.opcode not in Opcode:
             await connection.close(4001, "Unknown opcode")
-        elif not has_session:
+        elif session is None:
             await connection.close(4003, "Not authenticated")
-        # Everything else stays in `received`, where tests find it.
+        elif mistake := requests.find_mistake(
+            frame.opcode, frame.payload, session.identify.get("intents", 0)
+        ):
+            await connection.close(4002, mistake)
+        # A good one stays in `received`, where tests find it.
 
     async def _start(
         self, connection: FakeConnection, identify: dict[str, Any]
     ) -> None:
         """Starts a session, or refuses it."""
+        presence = identify.get("presence")
+        if presence is not None and (
+            mistake := requests.find_mistake(
+                Opcode.UPDATE_PRESENCE, presence, 0
+            )
+        ):
+            await connection.close(4002, mistake)
+            return
         session = FakeSession(f"session-{len(self.sessions)}", identify)
         if session.shard[0] in self.refusals:
             await connection.close(self.refusals[session.shard[0]])

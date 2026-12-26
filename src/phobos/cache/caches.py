@@ -89,12 +89,17 @@ class Cache(listeners.Listener):
         """Servers by ID, with their roles and channels if those are on.
 
         During an outage, a server stays here and is `unavailable`.
+        Changes of its emojis and stickers come only with the intent
+        `GUILD_EXPRESSIONS`.
         """
         return self._guilds.view
 
     @property
     def channels(self) -> Mapping[int, models.Channel]:
         """Channels by ID, without threads.
+
+        `last_message_id` and `last_pin_timestamp` are only as new as
+        the last change of the channel itself.
 
         Raises:
             errors.NotCachedError: They were not chosen.
@@ -114,7 +119,9 @@ class Cache(listeners.Listener):
     def threads(self) -> Mapping[int, models.Channel]:
         """Threads by ID, as long as they are not archived.
 
-        A private thread stays here when the bot is removed from it.
+        A private thread is gone when the bot is removed from it. The
+        numbers of messages are only as new as the last change of the
+        thread itself.
 
         Raises:
             errors.NotCachedError: They were not chosen.
@@ -126,7 +133,11 @@ class Cache(listeners.Listener):
         """The people of each server: `members[guild_id][user_id]`.
 
         Discord does not list everyone by itself. Of a big server, only
-        the bot and people in voice channels are here at the start.
+        the bot and people in voice channels are here at the start. Call
+        `request_guild_members` of the gateway to add the others. Do so
+        after each `events.GuildCreate`. It also comes after an outage
+        and with a new session, and then the others are forgotten,
+        because they may have left meanwhile.
 
         Raises:
             errors.NotCachedError: They were not chosen.
@@ -138,7 +149,8 @@ class Cache(listeners.Listener):
         """The newest messages by ID, oldest first.
 
         When a channel is deleted, those in its threads stay until newer
-        ones push them out.
+        ones push them out. Later reactions and votes do not change a
+        message here.
 
         Raises:
             errors.NotCachedError: They were not chosen.
