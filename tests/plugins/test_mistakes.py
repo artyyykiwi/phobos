@@ -14,6 +14,7 @@ from phobos import hooks
 from phobos import interactions
 from phobos import listeners
 from phobos import plugins
+from phobos import tasks
 
 
 class Base(plugins.Plugin):
@@ -96,6 +97,39 @@ class AsyncCommands(Base):
     async def provide_commands(self) -> list: ...
 
 
+class LonelyLoad(Base):
+    async def on_load(self) -> None: ...
+
+
+class GreedyLoad(Base):
+    async def on_load(self, scope, database) -> None: ...
+
+
+class LonelyEnabled(Base):
+    def is_enabled(self) -> bool: ...
+
+
+class GreedySave(Base):
+    def save(self, state) -> object: ...
+
+    def restore(self, state) -> None: ...
+
+
+class LonelyRestore(Base):
+    def save(self) -> object: ...
+
+    def restore(self) -> None: ...
+
+
+class GreedyCommands(Base):
+    def provide_commands(self, app) -> list: ...
+
+
+class GreedyTimer(Base):
+    @tasks.every(datetime.timedelta(hours=1))
+    async def remind(self, person) -> None: ...
+
+
 class Unmarked(Base):
     async def on_message_create(self, event) -> None: ...
 
@@ -158,13 +192,22 @@ MISTAKES = [
     (OneCheck, "OneCheck: checks must be a list"),
     (HookInChecks, "HookInChecks: Limit cannot be a check"),
     (PlainLoad, "PlainLoad.on_load: write it with async def"),
-    (AsyncEnabled, "AsyncEnabled.is_enabled: write it without async"),
-    (BoolEnabled, "BoolEnabled.is_enabled: it must be a method"),
+    (AsyncEnabled, "AsyncEnabled.is_enabled: it has async or yield, but"),
+    (BoolEnabled, "BoolEnabled.is_enabled: it must be a function, but it"),
     (BadHandlers, "BadHandlers.provide_handlers: ZeroDivisionError: oh."),
     (AsyncSave, "AsyncSave.save: write it without async"),
     (OnlySaves, "OnlySaves: it has only one of save and restore"),
     (OnlyRestores, "OnlyRestores: it has only one of save and restore"),
     (AsyncCommands, "AsyncCommands.provide_commands: write it without async"),
+    (LonelyLoad, "LonelyLoad.on_load: it takes too few values"),
+    (GreedyLoad, "GreedyLoad.on_load: it asks for 'database'"),
+    (GreedyLoad, f"It is in {__file__}, line "),
+    (LonelyEnabled, "LonelyEnabled.is_enabled: it takes too few values"),
+    (GreedySave, "GreedySave.save: it asks for 'state'"),
+    (LonelyRestore, "LonelyRestore.restore: it takes too few values"),
+    (GreedyCommands, "GreedyCommands.provide_commands: it asks for 'app'"),
+    (GreedyTimer, "GreedyTimer.remind cannot be a timer, because it asks"),
+    (GreedyTimer, f"It is in {__file__}, line "),
     (
         Unmarked,
         "Unmarked.on_message_create: nobody calls it. Write "
@@ -193,6 +236,13 @@ async def test_a_mistake_in_a_plugin_is_explained(room, build, text) -> None:
 async def rule(guild_id: int) -> bool: ...
 
 
+class SlowRule:
+    async def __call__(self, guild_id: int) -> bool: ...
+
+
+def lonely_rule() -> bool: ...
+
+
 @pytest.mark.parametrize(
     ("build", "text"),
     [
@@ -211,8 +261,21 @@ async def rule(guild_id: int) -> bool: ...
         ),
         (
             lambda: plugins.Plugin("shop", is_enabled=rule),
-            "Plugin('shop').is_enabled: write it without async, because "
-            "Phobos does not wait for it.",
+            "Plugin('shop').is_enabled: it has async or yield, but Phobos "
+            "needs its answer at once. Write it without them. It is in "
+            f"{__file__}, line {rule.__code__.co_firstlineno}.",
+        ),
+        (
+            lambda: plugins.Plugin("shop", is_enabled=SlowRule()),
+            "Plugin('shop').is_enabled: it has async or yield, but Phobos "
+            "needs its answer at once. Write it without them. It is in "
+            f"{__file__}, line {SlowRule.__call__.__code__.co_firstlineno}.",
+        ),
+        (
+            lambda: plugins.Plugin("shop", is_enabled=lonely_rule),
+            "Plugin('shop').is_enabled: it takes too few values. Phobos "
+            "passes in guild_id, so add a parameter. It is in "
+            f"{__file__}, line {lonely_rule.__code__.co_firstlineno}.",
         ),
         (
             lambda: OwnEnabled(is_enabled=bool),
@@ -220,7 +283,15 @@ async def rule(guild_id: int) -> bool: ...
             "Remove one of them.",
         ),
     ],
-    ids=["one need", "class", "one hook", "async rule", "two rules"],
+    ids=[
+        "one need",
+        "class",
+        "one hook",
+        "async rule",
+        "async object",
+        "lonely rule",
+        "two rules",
+    ],
 )
 async def test_a_mistake_names_the_plugin(room, build, text) -> None:
     with pytest.raises(errors.PluginError) as caught:
@@ -241,6 +312,16 @@ def test_the_decorators_refuse_mistakes_at_once() -> None:
 
     with pytest.raises(errors.PluginError, match="plain: write it with async"):
         plugin.when_loaded(plain)
+
+    async def lonely() -> None: ...
+
+    async def greedy(scope, database) -> None: ...
+
+    for wrong in (lonely, greedy):
+        with pytest.raises(errors.PluginError, match=f"{wrong.__name__}: it "):
+            plugin.when_loaded(wrong)
+        with pytest.raises(errors.PluginError, match=r"It is in .*\.py, line"):
+            plugin.when_loaded(wrong)
     with pytest.raises(ValueError, match="plain cannot be a timer"):
         plugin.every(HOUR)(plain)
     with pytest.raises(errors.SignatureError, match="plain: write it"):

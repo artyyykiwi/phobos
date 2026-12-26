@@ -173,7 +173,8 @@ class Bot(plugins.FeatureHolder):
         """Runs the bot until somebody stops it. It is the last line.
 
         Ctrl+C and SIGTERM end it calmly: plugins unload, running work
-        gets some seconds, and the bot goes offline. If that takes too
+        gets some seconds, and the bot goes offline. Windows has no
+        SIGTERM, so Ctrl+Break does the same there. If the end takes too
         long, press Ctrl+C again after a second. Then it ends at once,
         but Python still waits for threads such as `asyncio.to_thread`.
 

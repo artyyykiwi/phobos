@@ -53,7 +53,10 @@ class Shelf:
             )
         command.validate()
         hooks_lib.check_surroundings(
-            command.describe(), placed.checks, placed.hooks
+            command.describe(),
+            placed.checks,
+            placed.hooks,
+            is_enabled=placed.is_enabled,
         )
         keys = command.list_keys()
         self._check_space(command, keys)

@@ -232,7 +232,9 @@ async def test_jobs_and_files_end_with_the_plugin(room, tmp_path) -> None:
 
     @diary.when_loaded
     async def prepare(scope: plugins.Scope) -> None:
-        opened_files.append(await scope.enter(path.open("w")))
+        opened_files.append(
+            await scope.enter(path.open("w", encoding="utf-8"))
+        )
         scope.spawn(write())
 
     before = plugin_room.own_tasks()
@@ -715,6 +717,31 @@ async def test_checks_and_hooks_of_a_plugin_go_around_its_commands(
     assert room.notes == [
         *("plugin starts", "plugin check", "sold", "plugin ends")
     ]
+
+
+async def test_a_check_and_a_hook_can_be_methods_of_the_plugin(room) -> None:
+    class Counting(plugins.Plugin):
+        name = "counting"
+
+        def __init__(self) -> None:
+            super().__init__(checks=[self.allow], hooks=[self.count])
+
+        async def allow(self, context: interactions.Context) -> None:
+            room.notes.append("check")
+
+        @hooks.hook
+        async def count(self, context: interactions.Context):
+            room.notes.append("starts")
+            yield
+            room.notes.append("ends")
+
+        @override
+        def provide_commands(self) -> Sequence[commands.AnyCommand]:
+            return [Dice()]
+
+    await room.plugins.load(Counting())
+    await room.use("dice")
+    assert room.notes == ["starts", "check", "ends"]
 
 
 async def test_checks_that_on_load_sets_count_too(room) -> None:

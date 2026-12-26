@@ -3,16 +3,13 @@
 from collections.abc import Callable, Coroutine
 import functools
 import inspect
-import sys
 import types
 import typing
 from typing import Any, Final
 
+from phobos import callables
 from phobos import errors
 from phobos.signatures import hints
-
-if sys.version_info >= (3, 14):
-    import annotationlib
 
 type Function = Callable[..., Coroutine[Any, Any, object]]
 """Any `async def`, also as a bound method."""
@@ -41,7 +38,7 @@ class OpenFunction:
         self.name = self._plain.__qualname__.rpartition("<locals>.")[2]
         if not inspect.iscoroutinefunction(function):
             raise self.error("write it with async def, so it can wait.")
-        parameters = _signature(function).parameters.values()
+        parameters = callables.read_signature(function).parameters.values()
         # Nobody else has to fill what a partial fills already.
         filled = (
             function.keywords
@@ -60,7 +57,7 @@ class OpenFunction:
     @property
     def all_names(self) -> list[str]:
         """Every parameter, also `self` and those that are filled."""
-        return list(_signature(self._plain).parameters)
+        return list(callables.read_signature(self._plain).parameters)
 
     def error(self, text: str) -> errors.SignatureError:
         """Builds an error that names this function."""
@@ -204,13 +201,3 @@ def _unwrap(function: Function) -> types.FunctionType:
     raise errors.SignatureError(
         f"{function!r} is not a function. Write it with async def."
     )
-
-
-def _signature(function: Callable[..., object]) -> inspect.Signature:
-    """Reads the parameters without a look at the annotations."""
-    if sys.version_info >= (3, 14):
-        # Unknown names must wait, so the error can name the parameter.
-        return inspect.signature(
-            function, annotation_format=annotationlib.Format.FORWARDREF
-        )
-    return inspect.signature(function)

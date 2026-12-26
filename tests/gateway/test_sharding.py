@@ -232,7 +232,9 @@ def start_times(numbers, *, most: int, arrive=None) -> dict[int, float]:
 
 @pytest.fixture
 def real_pause(monkeypatch) -> None:
+    """Undoes `quick`. The clock of a `JumpingLoop` is always exact."""
     monkeypatch.undo()
+    monkeypatch.setattr("phobos.sharding.turns._TICK", 0)
 
 
 @pytest.mark.usefixtures("real_pause")
@@ -260,6 +262,14 @@ def test_groups_start_in_order_also_when_a_lower_one_is_slow():
 def test_one_process_of_many_starts_only_its_own_shards():
     assert start_times(range(8, 12), most=2) == {8: 0, 9: 0, 10: 5, 11: 5}
     assert start_times([3, 9, 17], most=4) == {3: 0, 9: 0, 17: 5}
+
+
+@pytest.mark.usefixtures("real_pause")
+def test_a_late_clock_lets_no_shard_start_early(monkeypatch):
+    # The clock may be a tick late, and a sleep a tick too short.
+    monkeypatch.setattr("phobos.sharding.turns._TICK", 0.016)
+
+    assert start_times(range(3), most=1) == {0: 0, 1: 5.032, 2: 10.064}
 
 
 async def test_shards_start_in_turns(discord):

@@ -32,6 +32,42 @@ def test_an_id_knows_its_birthday() -> None:
     assert born.tzinfo is datetime.UTC
 
 
+@pytest.mark.parametrize(
+    "number", [0, 1, 4_194_304, 175_928_847_299_117_063, (1 << 63) - 1]
+)
+def test_a_time_gives_the_first_id_of_its_moment(number) -> None:
+    born = models.Snowflake(number).created_at
+
+    first = models.Snowflake.from_time(born)
+
+    assert isinstance(first, models.Snowflake)
+    assert first.created_at == born
+    assert first <= number
+    if first:
+        before = models.Snowflake(first - 1).created_at
+        assert born - before == datetime.timedelta(milliseconds=1)
+
+
+def test_a_time_can_come_from_any_zone() -> None:
+    zone = datetime.timezone(datetime.timedelta(hours=9))
+    there = datetime.datetime(2016, 4, 30, 20, 18, 25, 796_999, zone)
+
+    born = models.Snowflake.from_time(there).created_at
+
+    assert born == there.replace(microsecond=796_000)
+
+
+def test_a_time_from_before_discord_gives_the_smallest_id() -> None:
+    moment = datetime.datetime(1999, 1, 1, tzinfo=datetime.UTC)
+
+    assert models.Snowflake.from_time(moment) == 0
+
+
+def test_a_time_without_a_zone_gives_no_id() -> None:
+    with pytest.raises(ValueError, match="no time zone"):
+        models.Snowflake.from_time(datetime.datetime(2026, 12, 26))
+
+
 def test_an_id_is_text_in_json_and_a_number_in_python() -> None:
     user = read({"id": "100", "username": "ada"}, models.User)
 

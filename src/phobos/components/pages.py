@@ -103,7 +103,7 @@ class Pages(base.Component):
     @override
     def validate(self) -> None:
         super().validate()
-        base.check_methods(self, "count", "show")
+        base.check_methods(self, "count", "show", called_by="receive")
         base.check_look(self, *self._draw_buttons(0, 1, models.Snowflake(0)))
 
     async def _draw(self, number: int) -> layouts.Message:

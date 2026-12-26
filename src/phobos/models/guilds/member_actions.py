@@ -239,7 +239,7 @@ class MemberActions(servers.GuildPartActions):
             message: Text or a `layouts.Message`.
         """
         channel = await self._client.open_direct_message(self.user_id)
-        return await channel.send(message)
+        return await self._client.send(channel.id, message)
 
     async def fetch_permissions(self) -> permissions_lib.Permissions:
         """Returns what this member may do in the server.

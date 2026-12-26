@@ -1,6 +1,6 @@
 """Finds mistakes that would show up only much later."""
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 import logging
 
 from phobos import commands as commands_lib
@@ -91,18 +91,25 @@ class StartCheck:
                 "prefix works only in direct messages. In a server, people "
                 "have to mention the bot instead"
             )
-        if wanted.GUILD_MEMBERS in self._intents:
-            return
         for handler in self._dispatcher.handlers:
-            if handler.event_type in {
+            kind = handler.event_type
+            if _is_only_for_webhooks(kind):
+                _log.warning(
+                    "%s hears %s only with an endpoint.WebhookEventEndpoint, "
+                    "because Discord does not send it to a gateway",
+                    handler.name,
+                    kind.__name__,
+                )
+            is_about_members = kind in {
                 events.GuildMemberUpdate,
                 events.MemberEvent,
-            }:
+            }
+            if is_about_members and wanted.GUILD_MEMBERS not in self._intents:
                 _log.warning(
                     "Without the intent GUILD_MEMBERS, %s hears %s only for "
                     "the bot itself",
                     handler.name,
-                    handler.event_type.__name__,
+                    kind.__name__,
                 )
 
     def _list_problems(self, *, is_prepared: bool = True) -> list[str]:
@@ -152,6 +159,15 @@ def _find_intents(kind: type[events.Event]) -> intents_lib.Intents:
                 return bringing
             found |= bringing
     return found
+
+
+def _is_only_for_webhooks(kind: type[events.Event]) -> bool:
+    """Whether no gateway brings this event or this group of events."""
+
+    def is_in(kinds: Mapping[str, type[events.Event]]) -> bool:
+        return any(issubclass(each, kind) for each in kinds.values())
+
+    return is_in(events.WEBHOOK_KINDS) and not is_in(events.KINDS)
 
 
 def _advise(needed: intents_lib.Intents) -> str:

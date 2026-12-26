@@ -14,7 +14,8 @@ type Subscription = tuple[type[events.Event], handlers.HandlerFunction[Any]]
 
 _PREFIX = "on_"
 _METHODS: Final = {
-    _PREFIX + name.lower(): kind for name, kind in events.KINDS.items()
+    _PREFIX + name.lower(): kind
+    for name, kind in (*events.KINDS.items(), *events.WEBHOOK_KINDS.items())
 }
 """The event for each method name, such as `on_message_create`."""
 

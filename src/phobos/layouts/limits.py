@@ -9,6 +9,7 @@ from typing import Final
 CONTENT: Final = 2_000
 FILES: Final = 10
 FILE_DESCRIPTION: Final = 1_024
+STICKERS: Final = 3
 MENTIONED_ROLES: Final = 100
 MENTIONED_PEOPLE: Final = 100
 

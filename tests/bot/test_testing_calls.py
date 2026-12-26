@@ -265,6 +265,31 @@ async def test_a_question_without_an_answer_is_loud(ask, name) -> None:
     assert f'answers["{name}"] = ' in str(caught.value)
 
 
+async def test_the_messages_around_another_need_an_answer_too() -> None:
+    rest = testing.FakeRESTClient()
+    channel = rest.connect(models.Channel(id=1))
+
+    with pytest.raises(ValueError, match="gives no answer"):
+        await channel.fetch_messages_around(5)
+
+
+async def test_a_call_shows_only_what_the_command_wrote() -> None:
+    rest = testing.FakeRESTClient()
+    channel = rest.connect(models.Channel(id=1))
+    rest.answers["history"] = []
+
+    await channel.send("Hi")
+    await channel.send("", stickers=[7], tts=True)
+    async for _ in channel.history(after=5):
+        pytest.fail("There is no message.")
+
+    assert [call.options for call in rest.calls] == [
+        {},
+        {"stickers": [7], "tts": True},
+        {"after": 5},
+    ]
+
+
 async def test_a_command_that_needs_the_missing_answer_says_which() -> None:
     @commands.command()
     async def team(

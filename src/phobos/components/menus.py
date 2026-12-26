@@ -161,7 +161,7 @@ class Menu[S: models.Model](base.StatefulComponent[S]):
     @override
     def validate(self) -> None:
         super().validate()
-        base.check_methods(self, "pick")
+        base.check_methods(self, "pick", called_by="receive")
         if self.kind not in tuple(MenuKind):
             raise base.mistake(
                 self,

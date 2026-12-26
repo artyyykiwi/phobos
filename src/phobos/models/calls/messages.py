@@ -183,3 +183,9 @@ class MessageCalls(Protocol):
     ) -> AsyncGenerator[messages_lib.Message]:
         """Reads old messages, from the newest to the oldest."""
         ...
+
+    async def messages_around(
+        self, channel_id: int, message_id: int, /, *_: Any, **options: Any
+    ) -> list[messages_lib.Message]:
+        """Returns a message and its neighbours."""
+        ...

@@ -7,6 +7,7 @@ import inspect
 import logging
 from typing import Any, Final
 
+from phobos import callables
 from phobos.tasks import schedules
 
 _log = logging.getLogger(__name__)
@@ -63,13 +64,10 @@ class Timer:
         self._run: asyncio.Task[None] | None = None
         # Both of them, and stopped ones that still clean up.
         self._tasks = set[asyncio.Task[None]]()
-        try:
-            # This runs nothing. It only shows whether the call fits.
-            function().close()
-        except TypeError as error:
+        if problem := callables.find_problem(function):
             raise ValueError(
-                f"A timer calls {self.name} without arguments, but {error}."
-            ) from None
+                f"{name_of(function)} cannot be a timer, because {problem}"
+            )
 
     @property
     def is_running(self) -> bool:

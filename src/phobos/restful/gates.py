@@ -19,6 +19,13 @@ _MANY: Final = 1_000
 _LONG: Final = 1.0
 """From so many seconds on, a wait gets a line in the log."""
 
+_TICK: Final = time.get_clock_info("monotonic").resolution
+"""How many seconds the clock may be late.
+
+On Windows it moves only every 16 ms before Python 3.13. A call that
+left so much too early would break the limit.
+"""
+
 
 class Gate[L: limits.Limit]:
     """Lets calls through, one by one, as its limit allows."""
@@ -38,7 +45,7 @@ class Gate[L: limits.Limit]:
         try:
             yield
         finally:
-            self.limit.finish(time.monotonic())
+            self.limit.finish(time.monotonic() + _TICK)
             self._finished.set()
 
     async def _wait(self, route: routes.Route) -> None:
@@ -106,7 +113,7 @@ class Gates:
             self._names[route.key] = news.name
             # Another route may have found the same limit before.
             gate = self._gates.setdefault((news.name, route.major), gate)
-        gate.limit.learn(news, time.monotonic())
+        gate.limit.learn(news, time.monotonic() + _TICK)
 
     def lose(self, route: routes.Route) -> None:
         """Notes that Discord may have counted a call, or may not."""
@@ -117,13 +124,14 @@ class Gates:
         self, route: routes.Route, wait: responses.Wait
     ) -> None:
         """Makes calls wait after a 429, for as long as Discord says."""
-        until = time.monotonic() + wait.seconds
+        until = time.monotonic() + _TICK + wait.seconds
         if wait.scope is responses.Scope.ADDRESS:
             self._answers.limit.block(until)
         if wait.scope is not responses.Scope.ROUTE:
             self._total.limit.block(until)
         if route.is_answer:
-            await asyncio.sleep(wait.seconds)
+            # The loop also wakes up one tick early.
+            await asyncio.sleep(wait.seconds + 2 * _TICK)
         else:
             self._find(route).limit.block(until)
 

@@ -133,7 +133,7 @@ async with gateway.GatewayClient(token, intents=wanted) as client:
             print(event.author.username, "wrote", event.content)
 ```
 
-A webhook needs no bot, only its URL. Keep that URL as secret as a password, because anyone who has it can post in the channel:
+A webhook needs no bot, only its URL. With it you can send messages, and change or delete them later. Keep that URL as secret as a password, because anyone who has it can post in the channel:
 
 ```python
 async with restful.WebhookClient(url) as hook:
@@ -163,7 +163,7 @@ async with restful.WebhookClient(url) as hook:
 | `commands` | Slash commands and right clicks, as classes or functions, with checks and cooldowns. A slow command shows "thinking" by itself |
 | `components` | Buttons, menus, forms and pages that still work after a restart |
 | `chat` | The same commands as `!name` in a chat message, with a prefix or a mention of the bot |
-| `endpoint` | Answers commands and clicks over HTTP, without a gateway connection, and checks that they really come from Discord |
+| `endpoint` | Answers commands and clicks over HTTP, without a gateway connection, and takes webhook events. It checks that everything really comes from Discord |
 | `tasks` | Runs a function every few minutes, or each day at nine |
 | `plugins` | Loads a whole feature from a file, and unloads or reloads it while the bot runs |
 | `cache` | Remembers servers, channels, roles, threads, members or messages, as you choose |
@@ -200,6 +200,7 @@ There are no documentation pages yet. Every public class and function has a docs
 | [`chat_alone.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/chat_alone.py) | Chat commands, without `Bot` |
 | [`parts_alone.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/parts_alone.py) | Only the gateway and REST, without commands |
 | [`endpoint_alone.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/endpoint_alone.py) | A slash command over HTTP, without a gateway connection |
+| [`webhook_events_alone.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/webhook_events_alone.py) | Hears over HTTP who adds an app and who buys something, without a bot |
 | [`plugins_alone.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/plugins_alone.py) | Two plugins, one with functions and one as a class, without `Bot` |
 | [`voice_alone.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/voice_alone.py) | A sound file in a voice channel |
 

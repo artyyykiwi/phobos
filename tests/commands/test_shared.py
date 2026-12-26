@@ -127,6 +127,72 @@ async def test_one_call_opens_one_value_for_two_parameters() -> None:
     assert log.count("open") == 1
 
 
+def test_an_opener_that_wants_something_raises_at_once() -> None:
+    @contextlib.asynccontextmanager
+    async def transaction(database) -> AsyncGenerator[Transaction]:
+        yield Transaction([])
+
+    values = shared.Values()
+
+    with pytest.raises(
+        errors.SignatureError, match=r"transaction: .*'database'.*\.py, line"
+    ):
+        values.put_opener(Transaction, transaction)
+    assert values.list_missing("/coins", {"now": Transaction})
+
+
+def test_an_opener_that_opens_nothing_raises_at_once() -> None:
+    @contextlib.contextmanager
+    def without_async():
+        yield 5
+
+    async def without_mark():
+        yield 5
+
+    async def without_yield(): ...
+
+    values = shared.Values()
+
+    for wrong in (without_async, without_mark, without_yield):
+        with pytest.raises(errors.SignatureError) as caught:
+            values.put_opener(int, wrong)
+        text = str(caught.value)
+        assert text.startswith(f"{wrong.__name__}: ")
+        assert "@contextlib.asynccontextmanager above it" in text
+    with pytest.raises(errors.SignatureError, match="asynccontextmanager"):
+        values.put_opener(int, contextlib.nullcontext(5))
+    assert values.list_missing("/coins", {"now": int})
+
+
+async def test_an_opener_can_be_a_class_or_a_method() -> None:
+    class Pool:
+        async def __aenter__(self) -> str:
+            return "class"
+
+        async def __aexit__(self, *_: object) -> None: ...
+
+        @contextlib.asynccontextmanager
+        async def acquire(self, seconds=5):
+            yield "method"
+
+        @contextlib.asynccontextmanager
+        async def acquire_soon(self, seconds):
+            yield "method"
+
+    values = shared.Values()
+
+    for opener, expected in (
+        (Pool, "class"),
+        (Pool().acquire, "method"),
+        (lambda: Pool().acquire(), "method"),
+    ):
+        values.put_opener(str, opener)
+        async with values.open({"name": str}) as given:
+            assert given == {"name": expected}
+    with pytest.raises(errors.SignatureError, match="asks for 'seconds'"):
+        values.put_opener(str, Pool().acquire_soon)
+
+
 async def test_a_failed_opener_closes_the_ones_before_it() -> None:
     log: list[str] = []
     values = values_with_transaction(log)

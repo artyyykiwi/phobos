@@ -299,6 +299,19 @@ async def use_endpoint(key: str, registry: commands.CommandRegistry) -> None:
     endpoint.InteractionEndpoint(key, by_type)  # wrong
     endpoint.InteractionEndpoint(key, registry)  # wrong
     endpoint.InteractionEndpoint(key, no_answer)  # wrong
+    async with endpoint.WebhookEventEndpoint(key, dispatcher) as events_door:
+        assert_type(await events_door.handle(b"", "", ""), tuple[int, bytes])
+    endpoint.WebhookEventEndpoint(key, any_event)
+    endpoint.WebhookEventEndpoint(key, registry.handle)  # wrong
+    endpoint.WebhookEventEndpoint(key, takes_nothing)  # wrong
+
+
+async def any_event(event: events.Event) -> None:
+    """Gets everything that Discord sends to a web server."""
+
+
+async def takes_nothing() -> None:
+    """This takes no event."""
 
 
 def no_answer(event: events.InteractionCreate) -> None:
@@ -330,6 +343,15 @@ async def use_calls(rest: restful.RESTClient) -> None:
     await rest.modify_current_user(avatar="cat.png")  # wrong
     await rest.delete_guild_scheduled_event(1, 7, reason="late")  # wrong
     await rest.start_thread_without_message(5, name="x", content="x")  # wrong
+    now = datetime.datetime.now(datetime.UTC)
+    await rest.send(5, "", stickers=[7], tts=True)
+    await rest.send(5, "", stickers=7)  # wrong
+    async for message in rest.history(5, before=now, after=6, most=10):
+        assert_type(message, models.Message)
+    rest.history(5, before="now")  # wrong
+    rest.history(5, 6)  # wrong
+    assert_type(await rest.messages_around(5, 6), list[models.Message])
+    assert_type(models.Snowflake.from_time(now), models.Snowflake)
     async for ban in rest.guild_bans(1, most=10):
         assert_type(ban, models.Ban)
     async for _ in rest.get_guild_bans(1):  # wrong
@@ -389,6 +411,20 @@ def use_connect(rest: restful.RESTClient, database: Database) -> None:
     models.decode(b"{}", models.Role, client=database)  # wrong
     gateway.GatewayClient("x", intents=intents.UNPRIVILEGED, rest=rest)
     gateway.GatewayClient("x", intents=intents.UNPRIVILEGED, rest="x")  # wrong
+
+
+async def use_webhook(url: str) -> None:
+    """Does everything with nothing but a URL."""
+    async with restful.WebhookClient(url) as hook:
+        sent = await hook.send("x", thread_name="Plans", applied_tags=[7])
+        assert_type(await hook.get_message(sent.id), models.Message)
+        await hook.edit_message(sent.id, "y", thread_id=sent.channel_id)
+        await hook.edit_message(sent.id)  # wrong
+        await hook.delete_message(sent.id, 5)  # wrong
+        assert_type(await hook.get_webhook(), models.Webhook)
+        await hook.modify_webhook(name="Builds", avatar=None)
+        await hook.modify_webhook(name=None)  # wrong
+        await hook.modify_webhook(channel_id=5)  # wrong
 
 
 async def use_commands(rest: restful.RESTClient) -> None:

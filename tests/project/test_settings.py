@@ -131,7 +131,7 @@ def test_printing_the_settings_never_shows_the_token(load):
 @pytest.mark.parametrize("kind", [str, pathlib.Path])
 def test_a_path_can_be_text_or_an_object(tmp_path, monkeypatch, kind):
     monkeypatch.chdir(tmp_path)
-    pathlib.Path("bot.toml").write_text(GOOD)
+    pathlib.Path("bot.toml").write_text(GOOD, encoding="utf-8")
 
     assert settings.load(kind("bot.toml"), Config).owner
 

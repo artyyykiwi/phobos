@@ -166,14 +166,20 @@ def unpack[S: models.Model](
         ) from None
 
 
-def check_methods(component: Component, *names: str) -> None:
-    """Refuses methods without `async`.
+def check_methods(
+    component: Component, *names: str, called_by: str | None = None
+) -> None:
+    """Refuses methods without `async`, or with other parameters.
 
     Raises:
-        errors.ComponentError: One of them is an ordinary method.
+        errors.ComponentError: One of them could not work.
     """
     hooks_lib.check_methods(
-        component.describe(), component, names, error=errors.ComponentError
+        component.describe(),
+        component,
+        names,
+        error=errors.ComponentError,
+        called_by=called_by,
     )
 
 

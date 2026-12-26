@@ -129,7 +129,7 @@ MISTAKES = {
 async def test_a_broken_file_says_what_is_wrong(room, folder, case) -> None:
     text, message = MISTAKES[case]
     folder.write("plugins.bad", "")
-    (folder.root / "plugins" / "bad.py").write_text(text)
+    (folder.root / "plugins" / "bad.py").write_text(text, encoding="utf-8")
 
     with pytest.raises(errors.PluginError, match=message) as caught:
         await room.plugins.load_file("my_bot.plugins.bad")
@@ -317,6 +317,10 @@ async def test_a_program_without_sources_keeps_its_files(room, folder) -> None:
     assert compiled.exists()
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="Windows deletes files in a folder that is only for reading",
+)
 async def test_a_file_that_nobody_may_write_can_unload(room, folder) -> None:
     folder.write("plugins.dice", DICE)
     await room.plugins.load_file("my_bot.plugins.dice")

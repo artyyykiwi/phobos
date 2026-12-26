@@ -20,7 +20,7 @@ def run(*command: str) -> str:
         check=False,  # Both tools must find mistakes here.
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=240,  # It checks everything anew, also on a slow computer.
     )
     assert result.returncode == 1, result.stdout + result.stderr
     return result.stdout
@@ -45,7 +45,7 @@ def lines_from_pyright() -> set[int]:
 
 @pytest.mark.parametrize("find_lines", [lines_from_mypy, lines_from_pyright])
 def test_every_mistake_is_found_and_nothing_else(find_lines) -> None:
-    lines = MISTAKES.read_text().splitlines()
+    lines = MISTAKES.read_text(encoding="utf-8").splitlines()
     wrong = {
         number
         for number, line in enumerate(lines, 1)

@@ -69,7 +69,8 @@ async def test_the_user_agent_names_the_project_and_its_version(
     await rest.send_message(5, "Hello!")
 
     project = pathlib.Path(__file__).parents[2] / "pyproject.toml"
-    version = tomllib.loads(project.read_text())["project"]["version"]
+    text = project.read_text(encoding="utf-8")
+    version = tomllib.loads(text)["project"]["version"]
     agent = discord.calls[0].headers["User-Agent"]
     assert agent.startswith("DiscordBot (https://")
     assert agent.endswith(f", {version})")
@@ -570,11 +571,12 @@ async def test_a_call_that_reached_nobody_uses_up_no_place(
     discord, rest, quick
 ) -> None:
     path = "/channels/{id}/messages/{id}"
-    discord.limit("PATCH", path, size=3, seconds=8, name="slow")
+    discord.limit("PATCH", path, size=3, seconds=30, name="slow")
     message = await rest.send(5, "x")
     await rest.edit_message(5, message.id, "1")
 
-    async with asyncio.timeout(4):
+    # Windows needs two seconds to see that nobody listens.
+    async with asyncio.timeout(20):
         await discord.go_away()
         with pytest.raises(errors.UnreachableError):
             await rest.edit_message(5, message.id, "2")

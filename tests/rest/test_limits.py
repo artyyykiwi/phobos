@@ -1,7 +1,11 @@
 """Limits come from Discord's answers, and the table stays small."""
 
 import asyncio
+from collections.abc import AsyncIterator
 import contextlib
+import math
+import time
+import types
 
 import pytest
 
@@ -305,6 +309,73 @@ async def use(
     table.learn(route, responses.Response(status=200, headers=headers))
 
 
+@pytest.fixture
+async def slow_clock(monkeypatch) -> AsyncIterator[None]:
+    """The clock of Windows, only slower. It moves ten times a second.
+
+    Right now it is almost one tick late. The event loop uses it too,
+    and wakes up a tick before a wait is over.
+    """
+    tick = 0.1
+    start = time.perf_counter() - 0.9 * tick
+
+    def read_clock() -> float:
+        return math.floor((time.perf_counter() - start) / tick) * tick
+
+    clock = types.SimpleNamespace(monotonic=read_clock)
+    monkeypatch.setattr(gates, "time", clock)
+    monkeypatch.setattr(gates, "_TICK", tick)
+    loop = asyncio.get_running_loop()
+    monkeypatch.setattr(loop, "time", read_clock)
+    monkeypatch.setattr(loop, "_clock_resolution", tick)
+
+    async def work() -> None:
+        while True:
+            await asyncio.sleep(0.001)
+
+    # In a real bot, something else wakes up the loop all the time.
+    task = asyncio.create_task(work())
+    yield
+    task.cancel()
+    await asyncio.wait([task])
+
+
+@pytest.mark.usefixtures("slow_clock")
+@pytest.mark.parametrize("way", ["headers", "429", "429 for an answer"])
+async def test_no_call_leaves_early_because_the_clock_is_late(way) -> None:
+    table = gates.Gates()
+    route = channel(1)
+    seconds = 0.25  # The end lies between two ticks of the clock.
+    learned = time.perf_counter()
+    if way == "headers":
+        await use(table, route, answer(0, seconds=seconds))
+    else:
+        if way == "429 for an answer":
+            route = routes.Route("POST", "/webhooks/1/x", is_answer=True)
+        wait = responses.Wait(seconds=seconds, scope=responses.Scope.ROUTE)
+        await table.hold_back(route, wait)
+
+    if way != "429 for an answer":
+        await asyncio.sleep(0.15)  # Now the clock has moved on.
+    async with asyncio.timeout(5), table.turn(route):
+        assert time.perf_counter() - learned >= seconds
+
+
+@pytest.mark.usefixtures("slow_clock")
+async def test_a_late_clock_lets_only_fifty_out_in_one_second(
+    monkeypatch,
+) -> None:
+    monkeypatch.setattr(limits, "TOTAL", 1)
+    table = gates.Gates()
+    async with table.turn(channel(1)):
+        pass
+    ended = time.perf_counter()
+
+    await asyncio.sleep(0.15)  # Now the clock has moved on.
+    async with asyncio.timeout(5), table.turn(channel(2)):
+        assert time.perf_counter() - ended >= 1
+
+
 async def test_one_time_tokens_do_not_fill_the_table() -> None:
     table = gates.Gates()
     for number in range(500):
@@ -321,11 +392,12 @@ async def test_one_time_tokens_do_not_fill_the_table() -> None:
 async def test_old_channels_leave_the_table(quick) -> None:
     table = gates.Gates()
     busy = channel(2, "POST")
+    # A window that is over since a second is over on every clock.
     # The first one teaches Discord's name for the limit.
-    await use(table, channel(1, "POST"), answer(4, seconds=0))
+    await use(table, channel(1, "POST"), answer(4, seconds=-1))
     await use(table, busy, answer(0, seconds=60))
     for number in range(3, 5000):
-        await use(table, channel(number), answer(4, seconds=0, name="old"))
+        await use(table, channel(number), answer(4, seconds=-1, name="old"))
 
     assert len(table) < 2000
     with pytest.raises(TimeoutError):
@@ -338,7 +410,7 @@ async def test_old_names_of_limits_leave_the_table(quick) -> None:
     table = gates.Gates()
     for number in range(5000):
         route = routes.Route("GET", f"/new-things/thing-{number}")
-        await use(table, route, answer(4, seconds=0))
+        await use(table, route, answer(4, seconds=-1))
 
     assert len(table) < 3000
 

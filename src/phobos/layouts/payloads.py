@@ -4,7 +4,7 @@ People build a `Message`. These classes turn it into Discord's own
 fields and shapes.
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 import datetime
 from typing import Final, Self
 
@@ -150,8 +150,20 @@ class MessagePayload(msgspec.Struct, frozen=True, kw_only=True):
     message_reference: Maybe[ReferencePayload] = msgspec.UNSET
     """Makes it a reply. Only for messages in a channel."""
 
+    sticker_ids: Maybe[tuple[models.Snowflake, ...]] = msgspec.UNSET
+    """The stickers. Webhooks cannot send any."""
+
+    tts: Maybe[bool] = msgspec.UNSET
+    """Whether Discord reads the text out loud."""
+
     username: Maybe[str] = msgspec.UNSET
     """The name to show. Only for webhooks."""
+
+    thread_name: Maybe[str] = msgspec.UNSET
+    """The title of a new post in a forum. Only for webhooks."""
+
+    applied_tags: Maybe[tuple[models.Snowflake, ...]] = msgspec.UNSET
+    """The labels of that post."""
 
     nonce: Maybe[str] = msgspec.UNSET
     """Marks one message. Only for messages in a channel."""
@@ -194,6 +206,8 @@ class MessagePayload(msgspec.Struct, frozen=True, kw_only=True):
         *,
         private: bool = False,
         reply_to: int | None = None,
+        stickers: Sequence[int] = (),
+        tts: bool = False,
     ) -> Self:
         """Describes a new message, without what is empty.
 
@@ -202,6 +216,8 @@ class MessagePayload(msgspec.Struct, frozen=True, kw_only=True):
             private: Whether only one person sees it. Only answers to
                 interactions can be private.
             reply_to: The ID of the message that it answers.
+            stickers: The IDs of its stickers.
+            tts: Whether Discord reads the text out loud.
         """
         whole = cls.edit(message)
         flags = (LAYOUT_FLAG if message.layout else 0) | (
@@ -219,6 +235,10 @@ class MessagePayload(msgspec.Struct, frozen=True, kw_only=True):
                 if reply_to is None
                 else ReferencePayload(message_id=models.Snowflake(reply_to))
             ),
+            sticker_ids=(
+                tuple(map(models.Snowflake, stickers)) or msgspec.UNSET
+            ),
+            tts=tts or msgspec.UNSET,
         )
 
 

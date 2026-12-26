@@ -19,15 +19,23 @@ _CALLS: Final = tuple(
 _QUESTIONS: Final = frozenset(
     name
     for name in _CALLS
-    if name.startswith(("fetch_", "get_", "list_", "search_"))
+    if name.startswith(("fetch_", "get_", "list_", "messages_", "search_"))
     or not inspect.iscoroutinefunction(getattr(models.ModelCalls, name))
 )
 """Those that change nothing. Nobody makes one without a need for the
 answer. All calls for an `async for` are here.
 """
 
-_LEFT_OUT: Final = frozenset({"most", "reason", "reply_to"})
-"""None says nothing here. For all others, it removes something."""
+_LEFT_OUT: Final[dict[str, object]] = {
+    "after": None,
+    "before": None,
+    "most": None,
+    "reason": None,
+    "reply_to": None,
+    "stickers": [],
+    "tts": False,
+}
+"""What says nothing here. For all others, None removes something."""
 
 
 class Call(msgspec.Struct, frozen=True, kw_only=True):
@@ -147,7 +155,7 @@ class FakeRESTClient:
             key: value
             for key, value in options.items()
             if value is not msgspec.UNSET
-            and not (value is None and key in _LEFT_OUT)
+            and not (key in _LEFT_OUT and value == _LEFT_OUT[key])
         }
         self.calls.append(Call(name=name, arguments=arguments, options=given))
 

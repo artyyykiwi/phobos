@@ -8,6 +8,7 @@ from typing import Final, override
 
 import msgspec
 
+from phobos import callables
 from phobos import commands
 from phobos import errors
 from phobos import events
@@ -65,7 +66,8 @@ class ChatReader(listeners.Listener):
                 a list. Without it, people must mention the bot.
 
         Raises:
-            errors.CommandError: `prefix_for` is an ordinary method.
+            errors.CommandError: `prefix_for` is an ordinary method, or
+                one method takes other parameters than here.
             ValueError: A prefix is empty.
         """
         if not inspect.iscoroutinefunction(self.prefix_for):
@@ -73,6 +75,11 @@ class ChatReader(listeners.Listener):
                 f"{type(self).__name__}.prefix_for: write it with async def, "
                 "so it can wait."
             )
+        for name in ("prefix_for", "build_context"):
+            if problem := callables.find_method_problem(self, name):
+                raise errors.CommandError(
+                    f"{type(self).__name__}.{name}: {problem}"
+                )
         self._prefixes = _list_prefixes(prefix)
         self.user: models.User | None = None
         """The bot itself. `handle` learns it when the bot connects."""

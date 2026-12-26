@@ -7,6 +7,7 @@ import functools
 import gc
 import json
 import logging
+import os
 import subprocess
 import sys
 import time
@@ -26,7 +27,7 @@ from phobos import interactions
 from phobos import layouts
 from phobos import models
 from phobos import restful
-from phobos.endpoint import interactions as endpoint_interactions
+from phobos.endpoint import base as endpoint_base
 
 TOKEN = "a-token-that-nobody-may-see"
 SECRET = "something private"
@@ -565,19 +566,18 @@ def test_a_handler_without_async_is_refused_at_the_start(
     assert getattr(wrong, "__qualname__", "None") in str(caught.value)
 
 
-async def test_a_handler_that_takes_no_event_does_not_break_the_web_server(
-    discord, log
+def test_a_handler_that_takes_no_event_is_refused_at_the_start(
+    discord,
 ) -> None:
-    async def forgetful() -> None:
-        """Type checkers find this mistake."""
+    async def forgetful() -> None: ...
 
-    wrong: Any = forgetful
-    async with endpoint.InteractionEndpoint(discord.public_key, wrong) as door:
-        assert await send(door, discord, used()) == (202, b"")
+    async def greedy(event, database) -> None: ...
 
-    ((level, _),) = log.lines
-    assert level == logging.ERROR
-    assert "forgetful" in log.text
+    for wrong, text in ((forgetful, "too few values"), (greedy, "'database'")):
+        with pytest.raises(errors.SignatureError, match=text) as caught:
+            endpoint.InteractionEndpoint(discord.public_key, wrong)
+        assert f"{wrong.__name__} cannot handle" in str(caught.value)
+        assert f"It is in {__file__}, line " in str(caught.value)
 
 
 # The end of the program.
@@ -620,7 +620,7 @@ async def test_leaving_the_block_waits_also_for_what_comes_meanwhile(
 async def test_leaving_the_block_cancels_what_takes_too_long(
     discord, handler, log, monkeypatch
 ) -> None:
-    monkeypatch.setattr(endpoint_interactions, "PATIENCE", 0.05)
+    monkeypatch.setattr(endpoint_base, "PATIENCE", 0.05)
     async with asyncio.timeout(5):
         async with endpoint.InteractionEndpoint(
             discord.public_key, handler.slow
@@ -639,7 +639,7 @@ async def test_leaving_the_block_cancels_what_takes_too_long(
 async def test_a_handler_that_hides_its_cancel_is_in_the_log(
     discord, log, monkeypatch
 ) -> None:
-    monkeypatch.setattr(endpoint_interactions, "PATIENCE", 0.05)
+    monkeypatch.setattr(endpoint_base, "PATIENCE", 0.05)
 
     async def hide(event: events.InteractionCreate) -> None:
         with contextlib.suppress(asyncio.CancelledError):
@@ -659,7 +659,7 @@ async def test_a_handler_that_hides_its_cancel_is_in_the_log(
 async def test_leaving_the_block_ends_when_a_handler_refuses_to_stop(
     discord, log, monkeypatch
 ) -> None:
-    monkeypatch.setattr(endpoint_interactions, "PATIENCE", 0.05)
+    monkeypatch.setattr(endpoint_base, "PATIENCE", 0.05)
     may_end = asyncio.Event()
     ended = []
 
@@ -690,7 +690,7 @@ async def test_leaving_the_block_ends_when_a_handler_refuses_to_stop(
 async def test_a_request_that_comes_too_late_is_in_the_log(
     discord, log, monkeypatch
 ) -> None:
-    monkeypatch.setattr(endpoint_interactions, "PATIENCE", 0.05)
+    monkeypatch.setattr(endpoint_base, "PATIENCE", 0.05)
     may_end = asyncio.Event()
     ended = []
 
@@ -788,7 +788,7 @@ async def test_a_block_that_fails_shows_its_own_error(
 def run(program: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, "-c", program],
-        env={"PYTHONPATH": "src"},
+        env=os.environ | {"PYTHONPATH": "src"},
         check=False,
         capture_output=True,
         text=True,
@@ -816,4 +816,7 @@ def test_the_endpoint_loads_only_plain_data() -> None:
     assert "nacl" not in loaded
     assert {
         name.split(".")[1] for name in loaded if name.startswith("phobos.")
-    } == {"endpoint", "errors", "events", "models", "permissions"}
+    } == {
+        *("callables", "endpoint", "errors", "events", "models"),
+        "permissions",
+    }

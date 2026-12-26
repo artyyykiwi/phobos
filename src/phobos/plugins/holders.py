@@ -123,7 +123,9 @@ class FeatureHolder(commands.CommandHolder, listeners.Subscriber):
         """Runs the function below it once a day.
 
         Args:
-            time: The time, with a time zone.
+            time: The time, with a time zone. On Windows, Python
+                knows zones such as Europe/Berlin only with the package
+                `tzdata`.
 
         Raises:
             ValueError: The time has no time zone, or the function is no

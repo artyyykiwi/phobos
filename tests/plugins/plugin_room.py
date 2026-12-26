@@ -126,7 +126,7 @@ class Folder:
         """
         path = self.root.joinpath(*name.split(".")).with_suffix(".py")
         path.parent.mkdir(exist_ok=True)
-        path.write_text(textwrap.dedent(text))
+        path.write_text(textwrap.dedent(text), encoding="utf-8")
         os.utime(path, (1_700_000_000, 1_700_000_000))
         return path
 
@@ -153,9 +153,16 @@ def opened_folder(root: pathlib.Path, monkeypatch):
 
 
 def own_tasks() -> set[asyncio.Task[Any]]:
-    """Returns every task that does not belong to the fake Discord."""
+    """Returns every task that does not belong to the fake Discord.
+
+    On Windows, the event loop has a task for each open port, and makes
+    a new one after each connection.
+    """
+    strange = ("aiohttp", "accept_coro")
     return {
-        task for task in asyncio.all_tasks() if "aiohttp" not in repr(task)
+        task
+        for task in asyncio.all_tasks()
+        if not any(name in repr(task) for name in strange)
     }
 
 

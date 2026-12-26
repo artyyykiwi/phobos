@@ -83,7 +83,9 @@ class ComponentRegistry(hooks_lib.Registry):
                 "components.button."
             )
         component.validate()
-        hooks_lib.check_surroundings(component.describe(), checks, hooks)
+        hooks_lib.check_surroundings(
+            component.describe(), checks, hooks, is_enabled=is_enabled
+        )
         name = component.name
         if (other := self._places.get(name)) is not None:
             raise errors.ComponentError(

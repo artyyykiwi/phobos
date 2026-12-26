@@ -5,6 +5,8 @@ from collections.abc import AsyncIterator
 import contextlib
 import os
 import pathlib
+import signal
+import subprocess
 import sys
 
 from bot import bot_room
@@ -16,6 +18,17 @@ PATHS = os.pathsep.join(
 )
 
 
+# Only then can a signal reach this process and no other.
+OWN_GROUP = (
+    subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0
+)
+
+
+def read_text(raw: bytes) -> str:
+    """Reads what a process has written. Windows ends lines with CR LF."""
+    return raw.decode().replace("\r\n", "\n")
+
+
 class Program:
     """A process, and everything that it has written."""
 
@@ -24,6 +37,9 @@ class Program:
         self.written = ""
 
     def send_signal(self, number: int) -> None:
+        """Sends a signal. On Windows, Ctrl+Break stands for SIGTERM."""
+        if sys.platform == "win32" and number == signal.SIGTERM:
+            number = signal.CTRL_BREAK_EVENT
         self._process.send_signal(number)
 
     async def read_until(self, text: str) -> None:
@@ -32,13 +48,13 @@ class Program:
             while text not in self.written:
                 line = await self._process.stdout.readline()
                 assert line, f"It has ended:\n{self.written}"
-                self.written += line.decode()
+                self.written += read_text(line)
 
     async def wait(self) -> int:
         """Waits for the end, and returns the exit code."""
         async with asyncio.timeout(20):
             rest, _ = await self._process.communicate()
-        self.written += rest.decode()
+        self.written += read_text(rest)
         return self._process.returncode
 
 
@@ -52,12 +68,14 @@ async def running(
         env=os.environ
         | {
             "PYTHONPATH": PATHS,
+            "PYTHONIOENCODING": "utf-8",
             "DISCORD_TOKEN": token,
             "FAKE_GATEWAY": room.discord.url,
             "FAKE_REST": room.api.url,
         },
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.STDOUT,
+        creationflags=OWN_GROUP,
     )
     try:
         yield Program(process)

@@ -33,7 +33,13 @@ Discord = "https://discord.gg/cQVMqGJdb"
 http = ["pynacl>=1.6,<2"]
 voice = ["davey>=0.2.1,<0.3", "pynacl>=1.6,<2"]
 audio = ["av>=19,<20"]
-test = ["cryptography", "numpy", "pytest", "pytest-asyncio"]
+test = [
+    "cryptography",
+    "numpy",
+    "pytest",
+    "pytest-asyncio",
+    "tzdata ; sys_platform == 'win32'",
+]
 
 [dependency-groups]
 dev = ["import-linter>=2.18", "mypy>=2.5", "pyright>=1.1.414", "ruff>=0.17"]
@@ -110,4 +116,5 @@ layers = [
     "(events) | (options)",
     "(models) | (shared)",
     "(errors) | (intents) | (permissions) | (tasks) | (audio)",
+    "(callables)",
 ]

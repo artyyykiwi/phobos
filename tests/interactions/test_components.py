@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import AsyncIterator, Mapping, Sequence
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -166,7 +167,8 @@ async def click_in_a_new_process(discord, *raw: dict) -> None:
         discord.url,
         fake_rest.TOKEN,
         cwd=ROOT,
-        env={"PYTHONPATH": "src:.:tests"},
+        env=os.environ
+        | {"PYTHONPATH": os.pathsep.join(("src", ".", "tests"))},
         stdin=subprocess.PIPE,
         stderr=subprocess.PIPE,
     )

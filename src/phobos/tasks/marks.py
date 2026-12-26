@@ -50,7 +50,8 @@ def daily(time: datetime.time) -> Marker:
     `find_timers` returns.
 
     Args:
-        time: The time, with a time zone.
+        time: The time, with a time zone. On Windows, Python knows
+            zones such as Europe/Berlin only with the package `tzdata`.
 
     Raises:
         ValueError: The time has no time zone.

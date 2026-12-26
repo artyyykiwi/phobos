@@ -1,5 +1,7 @@
 """One class for each thing that happens. No network code."""
 
+from phobos.events.applications.authorizations import ApplicationAuthorized
+from phobos.events.applications.authorizations import ApplicationDeauthorized
 from phobos.events.applications.interactions import (
     ApplicationCommandPermissionsUpdate,
 )
@@ -39,6 +41,14 @@ from phobos.events.channels.voice import VoiceStateUpdate
 from phobos.events.connection.limits import RateLimited
 from phobos.events.connection.sessions import Ready
 from phobos.events.connection.sessions import Resumed
+from phobos.events.games.messages import GameDirectMessageCreate
+from phobos.events.games.messages import GameDirectMessageDelete
+from phobos.events.games.messages import GameDirectMessageEvent
+from phobos.events.games.messages import GameDirectMessageUpdate
+from phobos.events.games.messages import LobbyMessageCreate
+from phobos.events.games.messages import LobbyMessageDelete
+from phobos.events.games.messages import LobbyMessageEvent
+from phobos.events.games.messages import LobbyMessageUpdate
 from phobos.events.guilds.expressions import GuildEmojisUpdate
 from phobos.events.guilds.expressions import GuildSoundboardSoundCreate
 from phobos.events.guilds.expressions import GuildSoundboardSoundDelete
@@ -97,6 +107,7 @@ from phobos.events.moderation.moderation import GuildAuditLogEntryCreate
 from phobos.events.moderation.moderation import GuildBanAdd
 from phobos.events.moderation.moderation import GuildBanRemove
 from phobos.events.reading import KINDS
+from phobos.events.reading import WEBHOOK_KINDS
 from phobos.events.reading import decode
 from phobos.events.reading import name_of
 from phobos.events.users.users import PresenceUpdate
@@ -105,7 +116,10 @@ from phobos.events.users.users import UserUpdate
 
 __all__ = [
     "KINDS",
+    "WEBHOOK_KINDS",
+    "ApplicationAuthorized",
     "ApplicationCommandPermissionsUpdate",
+    "ApplicationDeauthorized",
     "AutoModerationActionExecution",
     "AutoModerationRuleCreate",
     "AutoModerationRuleDelete",
@@ -122,6 +136,10 @@ __all__ = [
     "EntitlementEvent",
     "EntitlementUpdate",
     "Event",
+    "GameDirectMessageCreate",
+    "GameDirectMessageDelete",
+    "GameDirectMessageEvent",
+    "GameDirectMessageUpdate",
     "GuildAuditLogEntryCreate",
     "GuildBanAdd",
     "GuildBanRemove",
@@ -155,6 +173,10 @@ __all__ = [
     "InviteCreate",
     "InviteDelete",
     "InviteEvent",
+    "LobbyMessageCreate",
+    "LobbyMessageDelete",
+    "LobbyMessageEvent",
+    "LobbyMessageUpdate",
     "MemberEvent",
     "MessageCreate",
     "MessageDelete",

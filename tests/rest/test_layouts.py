@@ -451,6 +451,22 @@ def test_an_empty_message_is_a_mistake(message) -> None:
     assert "it is empty" in problem
 
 
+def test_the_limits_of_stickers() -> None:
+    text = layouts.Message(content="x")
+    layouts.check(layouts.Message(), stickers=[1])
+    layouts.check(text, stickers=[1, 2, 3])
+
+    with pytest.raises(errors.InvalidMessageError) as caught:
+        layouts.check(text, stickers=[1, 2, 3, 4])
+    assert caught.value.problems == ("stickers: 4, the limit is 3",)
+    with pytest.raises(errors.InvalidMessageError) as caught:
+        layouts.check(layouts.layout(layouts.text("x")), stickers=[1])
+    assert caught.value.problems == (
+        "a layout cannot come with stickers, so send them in a message of "
+        "their own",
+    )
+
+
 def test_a_layout_and_classic_content_cannot_mix() -> None:
     parts = layouts.layout(layouts.text("x")).layout
     mixed = layouts.Message(

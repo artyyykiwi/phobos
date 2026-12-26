@@ -5,6 +5,7 @@ import contextlib
 import inspect
 from typing import Any
 
+from phobos import callables
 from phobos import errors
 from phobos.plugins import scopes
 from phobos.plugins.running import cleaning
@@ -37,15 +38,17 @@ class Collection:
         """Keeps a function that runs while the plugin loads.
 
         Raises:
-            errors.PluginError: It is no `async def`, or the plugin is
-                loaded already.
+            errors.PluginError: It is no `async def`, it does not take
+                the scope, or the plugin is loaded already.
         """
         self._check_free()
+        name = getattr(function, "__name__", repr(function))
         if not inspect.iscoroutinefunction(function):
-            name = getattr(function, "__name__", repr(function))
             raise errors.PluginError(
                 f"{name}: write it with async def, so it can wait."
             )
+        if problem := callables.find_problem(function, "scope"):
+            raise errors.PluginError(f"{name}: {problem}")
         self._openers.append(function)
 
     def add(self, recipe: Recipe) -> cleaning.Remover:

@@ -40,6 +40,7 @@ WRITTEN_DIFFERENTLY = {
     "edit_message",
     "fetch_permissions",
     "history",
+    "messages_around",
     "open_direct_message",
     "react",
     "send",

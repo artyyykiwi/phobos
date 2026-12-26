@@ -107,7 +107,7 @@ class Form[S: models.Model](base.StatefulComponent[S]):
     @override
     def validate(self) -> None:
         super().validate()
-        base.check_methods(self, "submit")
+        base.check_methods(self, "submit", called_by="receive")
         try:
             title = getattr(type(self), "title", "")
             fields_lib.check_text("title", title, _TITLE, needed=True)

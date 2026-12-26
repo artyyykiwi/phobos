@@ -4,6 +4,7 @@ import asyncio
 import itertools
 import json
 import os
+import sys
 
 import davey
 from nacl import bindings
@@ -325,8 +326,17 @@ def test_nothing_from_the_line_can_raise():
         packer().unpack(b"\x90\x78" + os.urandom(40))
 
 
+EVERYONE = pytest.param(
+    "255.255.255.255",
+    marks=pytest.mark.skipif(
+        sys.platform == "darwin",
+        reason="macOS opens such a line, and complains when it is used",
+    ),
+)
+
+
 # Nobody may connect to the address that means everyone.
-@pytest.mark.parametrize("host", ["255.255.255.255", "1.1.1.1\0", "\xe9" * 70])
+@pytest.mark.parametrize("host", [EVERYONE, "1.1.1.1\0", "\xe9" * 70])
 async def test_an_address_without_a_way_is_explained(host):
     with pytest.raises(errors.VoiceClosedError, match="open a line"):
         await lines.Line.open(host, 9, print)

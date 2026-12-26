@@ -891,7 +891,7 @@ def test_a_function_that_wants_something_raises_at_once():
     async def greet(name) -> None:
         """Nobody can fill in the name."""
 
-    with pytest.raises(ValueError, match=r"greet.*'name'"):
+    with pytest.raises(ValueError, match=r"greet.*'name'.*\.py, line \d+"):
         soon(greet)
     with pytest.raises(ValueError, match=r"remind.*'self'"):
         soon(Reports.remind)

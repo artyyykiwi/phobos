@@ -11,7 +11,9 @@ from phobos import layouts
 from phobos import models
 
 
-def prepare(message: str | layouts.Message) -> layouts.Message:
+def prepare(
+    message: str | layouts.Message, *, stickers: Sequence[int] = ()
+) -> layouts.Message:
     """Makes a message of plain text, and checks every message.
 
     Raises:
@@ -19,7 +21,7 @@ def prepare(message: str | layouts.Message) -> layouts.Message:
     """
     if isinstance(message, str):
         message = layouts.Message(content=message)
-    layouts.check(message)
+    layouts.check(message, stickers=stickers)
     return message
 
 

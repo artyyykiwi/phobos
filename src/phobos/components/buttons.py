@@ -70,7 +70,7 @@ class Button[S: models.Model](base.StatefulComponent[S]):
     @override
     def validate(self) -> None:
         super().validate()
-        base.check_methods(self, "click")
+        base.check_methods(self, "click", called_by="receive")
         if not getattr(type(self), "label", ""):
             raise base.mistake(self, 'it needs a label, such as "Delete".')
         if self.style not in _STYLES:

@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import inspect
 import signal
+import sys
 import threading
 
 import pytest
@@ -86,6 +87,13 @@ asyncio.run(asyncio.sleep(0))  # Now nothing else keeps the old loop.
 print("The program goes on", flush=True)
 """
 
+CTRL_C = pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="Windows sends Ctrl+C to every program of the console at once",
+)
+
+BOTH = [signal.SIGTERM, pytest.param(signal.SIGINT, marks=CTRL_C)]
+
 A_NEW_PRESS = 1.3
 """The seconds after which a signal is no echo of the last one."""
 
@@ -99,7 +107,7 @@ def write_program(tmp_path):
 
     def write(goodbye: str = "pass") -> str:
         file = tmp_path / "program.py"
-        file.write_text(PROGRAM.replace("GOODBYE", goodbye))
+        file.write_text(PROGRAM.replace("GOODBYE", goodbye), encoding="utf-8")
         return str(file)
 
     return write
@@ -113,7 +121,7 @@ def list_end(program: programs.Program) -> list[str]:
 CALM = ["The plugin unloads", "The plugin is gone", "The program goes on"]
 
 
-@pytest.mark.parametrize("number", [signal.SIGTERM, signal.SIGINT])
+@pytest.mark.parametrize("number", BOTH)
 async def test_a_process_that_gets_a_signal_unloads_and_closes_with_1000(
     room, write_program, number
 ) -> None:
@@ -128,7 +136,7 @@ async def test_a_process_that_gets_a_signal_unloads_and_closes_with_1000(
     assert room.discord.connection.close_code == 1000
 
 
-@pytest.mark.parametrize("number", [signal.SIGTERM, signal.SIGINT])
+@pytest.mark.parametrize("number", BOTH)
 async def test_the_echo_of_a_signal_does_not_cut_off_the_goodbye(
     room, write_program, number
 ) -> None:
@@ -159,6 +167,7 @@ async def test_only_ctrl_c_can_end_a_slow_goodbye(room, write_program) -> None:
     assert list_end(program) == CALM
 
 
+@CTRL_C
 async def test_a_second_ctrl_c_ends_every_slow_step_at_once(
     room, write_program
 ) -> None:
@@ -181,6 +190,7 @@ async def test_a_second_ctrl_c_ends_every_slow_step_at_once(
     assert program.written.endswith("The program goes on\n")
 
 
+@CTRL_C
 @pytest.mark.parametrize(
     ("text", "goodbye"),
     [("block", "pass"), ("hello", "time.sleep(60)")],
@@ -207,6 +217,7 @@ async def test_a_second_ctrl_c_breaks_code_that_blocks_everything(
     assert room.discord.connection.close_code == 1000
 
 
+@CTRL_C
 async def test_a_handler_that_swallows_every_cancel_cannot_stay_for_ever(
     room, write_program
 ) -> None:
@@ -226,6 +237,7 @@ async def test_a_handler_that_swallows_every_cancel_cannot_stay_for_ever(
     assert room.discord.connection.close_code == 1000
 
 
+@CTRL_C
 async def test_a_second_ctrl_c_also_ends_a_goodbye_that_never_ends(
     room, write_program
 ) -> None:

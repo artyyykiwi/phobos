@@ -5,6 +5,7 @@ import functools
 import inspect
 from typing import Any, Final, override
 
+from phobos import callables
 from phobos import commands
 from phobos import components
 from phobos import errors
@@ -18,7 +19,6 @@ from phobos.plugins.loading import collecting
 from phobos.plugins.loading import mistakes
 
 _PLAIN: Final = (
-    "is_enabled",
     "save",
     "restore",
     "provide_commands",
@@ -27,7 +27,14 @@ _PLAIN: Final = (
 )
 """Methods that Phobos calls without waiting for them."""
 
-_GUARDS: Final = ("checks", "hooks", "needs", "on_load", *_PLAIN)
+_GUARDS: Final = (
+    "checks",
+    "hooks",
+    "needs",
+    "on_load",
+    "is_enabled",
+    *_PLAIN,
+)
 """With a typing mistake, each of these would do nothing."""
 
 
@@ -242,20 +249,15 @@ class Plugin(listeners.Listener, holders.FeatureHolder):
                 f"{owner}: it has two is_enabled, a method and an argument. "
                 "Remove one of them."
             )
-        for name in _PLAIN:
-            method: object = getattr(self, name)
-            if name == "is_enabled" and rule is not None:
-                method = rule
-            if not callable(method):
-                raise errors.PluginError(
-                    f"{owner}.{name}: it must be a method, but it is "
-                    f"{method!r}."
-                )
-            if inspect.iscoroutinefunction(method):
-                raise errors.PluginError(
-                    f"{owner}.{name}: write it without async, because "
-                    "Phobos does not wait for it."
-                )
+        problems = {
+            name: callables.find_method_problem(self, name) for name in _PLAIN
+        }
+        problems["is_enabled"] = callables.find_plain_problem(
+            self.is_enabled if rule is None else rule, "guild_id"
+        )
+        for name, problem in problems.items():
+            if problem:
+                raise errors.PluginError(f"{owner}.{name}: {problem}")
 
     def _check_event_names(self, owner: str) -> None:
         """Refuses `on_message_create` without a mark.
@@ -270,7 +272,8 @@ class Plugin(listeners.Listener, holders.FeatureHolder):
             )
         with mistakes.explained(f"{owner}.provide_handlers: "):
             heard = [function for _, function in self.provide_handlers()]
-        for name, kind in events.KINDS.items():
+        known = {**events.KINDS, **events.WEBHOOK_KINDS}
+        for name, kind in known.items():
             method = getattr(self, f"on_{name.lower()}", None)
             if inspect.ismethod(method) and method not in heard:
                 raise errors.PluginError(

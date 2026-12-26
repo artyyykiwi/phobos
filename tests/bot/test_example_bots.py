@@ -87,7 +87,8 @@ async def test_waiting_for_a_message_ends_with_a_sentence(
     text = EXAMPLES.joinpath("every_style.py").read_text(encoding="utf-8")
     assert text.count("seconds=60") == text.count("timeout(60)") == 1
     quick = tmp_path / "every_style.py"
-    quick.write_text(text.replace("=60", "=0.1").replace("(60)", "(0.1)"))
+    text = text.replace("=60", "=0.1").replace("(60)", "(0.1)")
+    quick.write_text(text, encoding="utf-8")
     async with programs.running(room, quick) as program:
         await fake_discord.until(room.uploads, seconds=20)
         for name in ("wait", "collect"):

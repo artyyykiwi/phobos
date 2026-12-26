@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 import dataclasses
+import re
 from typing import Annotated, Any, NamedTuple, TypedDict, override
 
 import msgspec
@@ -9,6 +10,7 @@ import pytest
 
 from phobos import components
 from phobos import errors
+from phobos import events
 from phobos import hooks
 from phobos import interactions
 from phobos import models
@@ -133,8 +135,19 @@ def test_what_is_missing_has_a_name(registry, kind, name, expected) -> None:
 def plain(self, *args: object) -> None: ...
 
 
+async def lonely(self) -> None:
+    """Forgot everything that Phobos passes in."""
+
+
+async def greedy(self, context, state, values, database) -> None:
+    """Wants a shared value, as a function can."""
+
+
 async def nobody(context: interactions.Context) -> None:
     """A check, so no hook."""
+
+
+async def lonely_check() -> None: ...
 
 
 @pytest.mark.parametrize(
@@ -146,6 +159,19 @@ async def nobody(context: interactions.Context) -> None:
         (lambda: change(GoodPages, count=plain), "WrongGoodPages.count: w"),
         (lambda: change(GoodPages, show=plain), "WrongGoodPages.show: wri"),
         (lambda: change(GoodForm, submit=plain), "WrongGoodForm.submit: w"),
+        (lambda: change(Good, click=lonely), "WrongGood.click: it takes to"),
+        (lambda: change(Good, on_error=lonely), "WrongGood.on_error: it ta"),
+        (lambda: change(GoodMenu, pick=lonely), "WrongGoodMenu.pick: it t"),
+        (lambda: change(GoodPages, count=greedy), "WrongGoodPages.count: it"),
+        (lambda: change(GoodPages, show=lonely), "WrongGoodPages.show: it"),
+        (lambda: change(GoodForm, submit=lonely), "WrongGoodForm.submit: i"),
+        (lambda: change(Good, click=greedy), "for 'values' and 'databa"),
+        (lambda: change(GoodMenu, pick=greedy), "asks for 'database', bu"),
+        (lambda: change(GoodForm, submit=greedy), "or into __init__"),
+        (
+            lambda: change(Good, click=greedy),
+            f"It is in {re.escape(__file__)}, line ",
+        ),
         (lambda: change(Good, label="x" * 81), "button label: 81 charac"),
         (
             lambda: change(Good, style=components.ButtonStyle.LINK),
@@ -201,9 +227,45 @@ def test_a_mistake_is_loud_when_it_is_added(registry, wrong, expected) -> None:
         registry.add(wrong())
 
 
+BUTTON = {"type": 3, "data": {"custom_id": "good~", "component_type": 2}}
+MENU = {"type": 3, "data": {"custom_id": "good~", "component_type": 3}}
+FORM = {"type": 5, "data": {"custom_id": "good~"}}
+
+
+@pytest.mark.parametrize(
+    ("kind", "name", "used"),
+    [
+        (Good, "click", BUTTON),
+        (GoodMenu, "pick", MENU),
+        (GoodPages, "count", BUTTON),
+        (GoodPages, "show", BUTTON),
+        (GoodForm, "submit", FORM),
+    ],
+)
+async def test_who_reads_the_event_alone_may_pass_in_anything(
+    registry, kind, name, used
+) -> None:
+    got = []
+
+    async def receive(self, context, event) -> None:
+        await getattr(self, name)(1, 2, 3, 4)
+
+    async def take(self, a, b, c, d) -> None:
+        got.append((a, b, c, d))
+
+    registry.add(change(kind, **{"receive": receive, name: take}))
+    raw = {"id": "1", "application_id": "9", "token": "x"} | used
+    raw |= {"user": {"id": "7", "username": "ada"}}
+    event = events.decode("INTERACTION_CREATE", models.encode(raw))
+    await registry.handle(event)
+
+    assert got == [(1, 2, 3, 4)]
+
+
 @pytest.mark.parametrize("kind", GOOD)
 @pytest.mark.parametrize(
-    ("name", "wrong"), [("checks", hooks.Limit(1)), ("hooks", nobody)]
+    ("name", "wrong"),
+    [("checks", hooks.Limit(1)), ("hooks", nobody), ("checks", lonely_check)],
 )
 def test_a_wrong_check_or_hook_is_refused(registry, kind, name, wrong) -> None:
     with pytest.raises(errors.CommandError, match="cannot be a "):
@@ -212,6 +274,16 @@ def test_a_wrong_check_or_hook_is_refused(registry, kind, name, wrong) -> None:
         registry.add(kind(), **{name: [wrong]})
     with pytest.raises(errors.CommandError, match="must be a list"):
         components.ComponentRegistry(NoCalls(), **{name: 5})
+
+
+async def late_rule(guild_id: int) -> bool: ...
+
+
+@pytest.mark.parametrize("kind", GOOD)
+@pytest.mark.parametrize("rule", [late_rule, lambda: True, True])
+def test_a_rule_that_could_not_work_is_refused(registry, kind, rule) -> None:
+    with pytest.raises(errors.CommandError, match=r"Good\w*\.is_enabled: "):
+        registry.add(kind(), is_enabled=rule)
 
 
 @pytest.mark.parametrize("first", GOOD)

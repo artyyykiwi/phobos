@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import AsyncGenerator, Hashable
+import re
 import time
 from typing import override
 
@@ -377,6 +378,44 @@ async def test_someone_who_never_stops_keeps_nobody_in_the_memory(
     assert len(cooldown._used) == 61
 
 
+async def slow_key(context) -> int:
+    """Every coroutine is another object, so nobody would ever wait."""
+    return context.user.id
+
+
+class SlowKey:
+    async def __call__(self, context) -> int:
+        return context.user.id
+
+
+def many_keys(context):
+    yield context.user.id
+
+
+async def slow_keys(context):
+    yield context.user.id
+
+
+@pytest.mark.parametrize(
+    ("by", "text"),
+    [
+        (slow_key, "'slow_key' cannot be by, because it has async or yield"),
+        (SlowKey(), "SlowKey.* cannot be by"),
+        (many_keys, "'many_keys' cannot be by"),
+        (slow_keys, "'slow_keys' cannot be by"),
+        (5, "5 cannot be by"),
+        (lambda: 1, "cannot be by, because it takes too few values"),
+        (lambda context, level: 1, "because it asks for 'level'"),
+        (lambda context, level: 1, f"It is in {re.escape(__file__)}, line"),
+    ],
+)
+def test_who_counts_together_must_be_a_function_that_works(by, text) -> None:
+    with pytest.raises(errors.CommandError, match=f"Cooldown: .*{text}"):
+        hooks.Cooldown(1, seconds=60, by=by)
+    with pytest.raises(errors.CommandError, match=f"Limit: .*{text}"):
+        hooks.Limit(1, by=by)
+
+
 @pytest.mark.parametrize(
     "make",
     [
@@ -495,6 +534,49 @@ def test_a_method_cannot_be_a_misspelt_list() -> None:
         def close(self) -> None: ...
 
     hooks.check_spelling("Fine", Fine(), guards=("is_open", "keys"))
+
+
+class Shop:
+    """Has hooks that are methods, and counts how often they run."""
+
+    def __init__(self) -> None:
+        self.log: list[str] = []
+
+    @hooks.hook
+    async def around(self, context):
+        self.log.append("method")
+        yield
+
+    @hooks.hook
+    async def __call__(self, context):
+        self.log.append("call")
+        yield
+
+    @hooks.hook
+    async def lonely(self):
+        yield
+
+
+async def test_a_hook_can_be_a_method() -> None:
+    owner = Shop()
+    registry = shop(hooks=[owner.around, owner])
+
+    assert await use(registry) == ["Thanks"]
+    assert owner.log == ["method", "call"]
+
+
+@pytest.mark.parametrize(
+    ("hook", "text"),
+    [
+        (Shop().lonely, "lonely cannot be a hook, because it takes too few"),
+        (Shop.around, "around cannot be a hook, because it is a method, and"),
+    ],
+)
+def test_a_method_that_is_no_hook_is_refused_when_it_is_added(
+    hook, text
+) -> None:
+    with pytest.raises(errors.CommandError, match=text):
+        shop(hooks=[hook])
 
 
 def test_a_hook_needs_async_and_a_yield() -> None:

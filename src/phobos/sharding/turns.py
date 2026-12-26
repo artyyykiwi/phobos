@@ -3,9 +3,16 @@
 import asyncio
 import collections
 from collections.abc import Iterable
+import time
 from typing import Final
 
 _PAUSE: Final = 5.0  # Discord's own number, in seconds.
+
+_TICK: Final = time.get_clock_info("monotonic").resolution
+"""How many seconds the clock may be late, or a sleep too short.
+
+On Windows this is 16 ms before Python 3.13.
+"""
 
 
 class Turns:
@@ -78,4 +85,4 @@ class _Line:
         clock = asyncio.get_running_loop()
         async with self._lock:
             await asyncio.sleep(self._free_at - clock.time())
-            self._free_at = clock.time() + _PAUSE
+            self._free_at = clock.time() + _PAUSE + 2 * _TICK

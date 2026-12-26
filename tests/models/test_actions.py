@@ -179,6 +179,53 @@ async def test_a_list_can_mix_objects_and_ids(client) -> None:
     )
 
 
+async def test_a_sticker_goes_out_as_an_object_or_an_id(client) -> None:
+    sticker = models.StickerItem(id=7)
+    channel = samples.build(models.Channel, client)
+    message = samples.build(models.Message, client)
+
+    await channel.send("", stickers=[sticker, 8], tts=True)
+    await message.respond("", stickers=[sticker])
+    await message.reply("", stickers=[8])
+    await channel.create_post("Plans", "", stickers=[sticker])
+
+    assert [options["stickers"] for _, _, options in client.calls] == [
+        [7, 8],
+        [7],
+        [8],
+        [7],
+    ]
+    assert [options.get("tts") for _, _, options in client.calls] == [
+        True,
+        False,
+        False,
+        None,
+    ]
+
+
+async def test_old_messages_can_start_at_a_message_an_id_or_a_time(
+    client,
+) -> None:
+    channel = samples.build(models.Channel, client)
+    message = samples.build(models.Message, client)
+    now = datetime.datetime.now(datetime.UTC)
+
+    for end in (message, 15, now, None):
+        async for _ in channel.history(before=end, after=end):
+            pytest.fail("There is no message.")
+    await channel.fetch_messages_around(message, most=3)
+
+    wanted = [message.id, 15, now, None]
+    assert [call[2]["before"] for call in client.calls[:4]] == wanted
+    assert [call[2]["after"] for call in client.calls[:4]] == wanted
+    assert client.last == (
+        "messages_around",
+        samples.CHANNEL,
+        message.id,
+        {"most": 3},
+    )
+
+
 async def test_without_a_channel_a_stage_says_what_is_missing(client) -> None:
     raw = b'{"id": "17"}'
     stage = models.decode(raw, models.StageInstance, client=client)

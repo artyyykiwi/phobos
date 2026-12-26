@@ -8,6 +8,7 @@ from collections.abc import AsyncGenerator, Callable, Mapping
 import contextlib
 from typing import Any
 
+from phobos import callables
 from phobos import errors
 
 type Shared[T] = T
@@ -40,7 +41,19 @@ class Values:
             kind: The type that functions ask for.
             opener: An async context manager without parameters. It sees
                 the error when a call fails, but it cannot hide it.
+
+        Raises:
+            errors.SignatureError: The opener needs something, or it
+                cannot stand behind `async with`.
         """
+        name = getattr(opener, "__name__", repr(opener))
+        if not callables.can_open(opener):
+            raise errors.SignatureError(
+                f"{name}: it opens nothing. Write it with async def and one "
+                "yield, and put @contextlib.asynccontextmanager above it."
+            )
+        if problem := callables.find_problem(opener):
+            raise errors.SignatureError(f"{name}: {problem}")
         self._openers[kind] = opener
 
     def list_missing(self, owner: str, needs: Mapping[str, type]) -> list[str]:

@@ -9,6 +9,7 @@ import msgspec
 from phobos import errors
 from phobos import models
 from phobos.events import base
+from phobos.events.applications import authorizations
 from phobos.events.applications import interactions
 from phobos.events.applications import monetization
 from phobos.events.channels import channels
@@ -16,6 +17,7 @@ from phobos.events.channels import stages
 from phobos.events.channels import voice
 from phobos.events.connection import limits
 from phobos.events.connection import sessions
+from phobos.events.games import messages as game_messages
 from phobos.events.guilds import expressions
 from phobos.events.guilds import guilds
 from phobos.events.guilds import integrations
@@ -119,7 +121,25 @@ KINDS: Final[Mapping[str, type[base.Event]]] = {
         voice.VoiceStateUpdate,
     )
 }
-"""Every event that Phobos knows, by Discord's name."""
+"""Every event of the gateway, by Discord's name."""
+
+WEBHOOK_KINDS: Final[Mapping[str, type[base.Event]]] = {
+    name_of(kind): kind
+    for kind in (
+        authorizations.ApplicationAuthorized,
+        authorizations.ApplicationDeauthorized,
+        game_messages.GameDirectMessageCreate,
+        game_messages.GameDirectMessageDelete,
+        game_messages.GameDirectMessageUpdate,
+        game_messages.LobbyMessageCreate,
+        game_messages.LobbyMessageDelete,
+        game_messages.LobbyMessageUpdate,
+        monetization.EntitlementCreate,
+        monetization.EntitlementDelete,
+        monetization.EntitlementUpdate,
+    )
+}
+"""Every event that Discord can send to a web server, by its name."""
 
 _WITH_PRESENCES: Final[frozenset[type[base.Event]]] = frozenset(
     {
@@ -151,7 +171,7 @@ def decode(
     Raises:
         errors.DecodeError: A known event does not fit its class.
     """
-    kind = KINDS.get(name)
+    kind = KINDS.get(name) or WEBHOOK_KINDS.get(name)
     if kind is None:
         return base.UnknownEvent(name=name, data=bytes(raw))
     if bytes(raw) == b"null":

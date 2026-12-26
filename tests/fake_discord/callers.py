@@ -12,6 +12,8 @@ from cryptography.hazmat.primitives.ciphers import aead
 import msgspec
 import nacl.secret
 
+from fake_discord import waiting
+
 AES: Final = "aead_aes256_gcm_rtpsize"
 XCHACHA: Final = "aead_xchacha20_poly1305_rtpsize"
 
@@ -196,7 +198,7 @@ class FakeCaller:
         """Closes after one and a half intervals without a heartbeat."""
         beats = steps = 0
         while steps < 15:
-            await asyncio.sleep(interval / 10)
+            await asyncio.sleep(interval / 10 + waiting.TICK)
             before, beats = beats, len(self.payloads(Opcode.HEARTBEAT))
             steps = steps + 1 if beats == before else 0
         with contextlib.suppress(ConnectionError):

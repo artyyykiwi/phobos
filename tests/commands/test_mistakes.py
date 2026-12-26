@@ -1,7 +1,9 @@
 """A mistake in a command is loud, and it comes before anybody uses it."""
 
 from collections.abc import Callable
+import contextlib
 import random
+import re
 from typing import Annotated, override
 
 import pytest
@@ -192,6 +194,44 @@ class SlowWave(commands.UserCommand):
     ) -> None: ...
 
 
+class MixedRoll(Nameless):
+    """Mixes the style of a function into a class."""
+
+    name = "roll"
+
+    @override
+    async def run(self, context: interactions.Context, sides: int) -> None: ...
+
+
+class EmptyRoll(Nameless):
+    name = "roll"
+
+    @override
+    async def run(self) -> None: ...
+
+
+class LonelyWave(commands.UserCommand):
+    name = "Wave"
+
+    @override
+    async def run(self, context: interactions.Context) -> None: ...
+
+
+class HalfError(Nameless):
+    name = "roll"
+
+    @override
+    async def on_error(self, context: interactions.Context) -> None: ...
+
+
+class HalfSuggest(Nameless):
+    name = "roll"
+
+    @override
+    async def suggest(self, text: str) -> list[str]:
+        return []
+
+
 def group_in_itself() -> commands.Group:
     group = commands.Group("a", "A")
     group.add(group)
@@ -258,6 +298,13 @@ def big_choices(count: int) -> commands.FunctionCommand:
         (SlowRoll, "SlowRoll.run: write it with async def"),
         (SlowSuggest, "SlowSuggest.suggest: write it with async def"),
         (SlowWave, "SlowWave.on_error: write it with async def"),
+        (MixedRoll, "MixedRoll.run: it asks for 'sides', but Phobos"),
+        (MixedRoll, "belongs into the class, such as options"),
+        (MixedRoll, f"It is in {__file__}, line "),
+        (EmptyRoll, "EmptyRoll.run: it takes too few values"),
+        (LonelyWave, "LonelyWave.run: it takes too few values"),
+        (HalfError, "HalfError.on_error: it takes too few values"),
+        (HalfSuggest, "HalfSuggest.suggest: it takes too few values"),
         (lambda: simple(aliases="p"), "aliases must be a list"),
         (lambda: simple(aliases=5), "aliases must be a list"),
         (lambda: simple(aliases=["P"]), "'P'"),
@@ -370,6 +417,41 @@ def test_a_group_that_grows_too_large_later_raises_before_the_upload(
         registry.payload()
 
 
+def test_a_command_with_a_run_of_its_own_kind_is_no_mistake(registry) -> None:
+    class Own(commands.RunnableCommand):
+        command_type = models.CommandType.CHAT_INPUT
+        name = "own"
+
+        @override
+        def to_model(self) -> models.ApplicationCommand:
+            return simple("own").to_model()
+
+        async def run(self, context: interactions.Context) -> None: ...
+
+    registry.add(Own())
+    assert len(registry.payload()) == 1
+
+
+def test_who_calls_suggest_differently_may_change_it(registry) -> None:
+    class Song(commands.Command):
+        name = "song"
+        description = "Play"
+
+        @override
+        async def run(self, context: interactions.Context) -> None: ...
+
+        @override
+        async def suggest(self, option: str, text: str, limit: int) -> list:
+            return []
+
+        @override
+        async def find_choices(self, name: str, text: str) -> tuple:
+            await self.suggest(name, text, 5)
+            return ()
+
+    registry.add(Song())
+
+
 # Checks and hooks in the wrong place.
 
 
@@ -382,7 +464,28 @@ async def bare(context: interactions.Context):
     yield
 
 
+class BareCall:
+    async def __call__(self, context: interactions.Context):
+        yield
+
+
+@contextlib.contextmanager
+def without_async(context: interactions.Context):
+    yield
+
+
 def not_async_check(context: interactions.Context) -> None: ...
+
+
+async def lonely_check() -> None: ...
+
+
+async def greedy_check(context: interactions.Context, level: int) -> None: ...
+
+
+@contextlib.asynccontextmanager
+async def lonely_hook():
+    yield
 
 
 @pytest.mark.parametrize(
@@ -392,9 +495,17 @@ def not_async_check(context: interactions.Context) -> None: ...
         ({"checks": [timed]}, "timed cannot be a check"),
         ({"checks": [hooks.Limit(1)]}, "Limit cannot be a check"),
         ({"checks": [hooks.Cooldown]}, "Cooldown cannot be a check"),
+        ({"checks": [lonely_check]}, "lonely_check cannot be a check, bec"),
+        ({"checks": [greedy_check]}, "it asks for 'level', but Phobos"),
+        ({"checks": [greedy_check]}, f"It is in {re.escape(__file__)}, line"),
+        ({"hooks": [lonely_hook]}, "lonely_hook cannot be a hook, because"),
+        ({"hooks": [lonely_hook]}, f"It is in {re.escape(__file__)}, line"),
+        ({"hooks": [5]}, "int cannot be a hook"),
         ({"checks": hooks.guild_only}, "checks must be a list"),
         ({"hooks": hooks.Limit(1)}, "hooks must be a list"),
         ({"hooks": [bare]}, "bare cannot be a hook"),
+        ({"hooks": [BareCall()]}, "BareCall cannot be a hook"),
+        ({"hooks": [without_async]}, "without_async cannot be a hook"),
         ({"hooks": [hooks.guild_only]}, "guild_only cannot be a hook"),
         ({"hooks": [hooks.Cooldown(1, seconds=1)]}, "Cooldown cannot be a"),
         ({"hooks": [hooks.Limit]}, "Limit cannot be a hook"),
@@ -412,6 +523,29 @@ def test_checks_and_hooks_cannot_change_places(
         registry.add(simple(), **settings)
     with pytest.raises(errors.CommandError, match=text):
         commands.CommandRegistry(NoCalls(), **settings)
+    assert registry.payload() == []
+
+
+async def late_rule(guild_id: int) -> bool: ...
+
+
+class LateRule:
+    async def __call__(self, guild_id: int) -> bool: ...
+
+
+@pytest.mark.parametrize(
+    ("rule", "text"),
+    [
+        (late_rule, "is_enabled: it has async or yield"),
+        (LateRule(), "is_enabled: it has async or yield"),
+        (lambda: True, "is_enabled: it takes too few values"),
+        (True, "is_enabled: it must be a function, but it is True"),
+    ],
+)
+def test_a_rule_that_could_not_work_is_refused(registry, rule, text) -> None:
+    for command in (simple(), commands.Group("a", "A", [simple()])):
+        with pytest.raises(errors.CommandError, match=text):
+            registry.add(command, is_enabled=rule)
     assert registry.payload() == []
 
 

@@ -15,6 +15,7 @@ from phobos.models.guilds import member_actions
 if TYPE_CHECKING:
     from phobos.models.channels import channels as channels_lib
     from phobos.models.channels import threads
+    from phobos.models.expressions import stickers as stickers_lib
     from phobos.models.guilds import members as members_lib
     from phobos.models.sending import drafts
     from phobos.models.sending import inputs
@@ -72,6 +73,7 @@ class ThreadActions(connected.Connected):
         name: str,
         message: str | drafts.Draft,
         *,
+        stickers: Sequence[stickers_lib.StickerItem | int] = (),
         applied_tags: inputs.Maybe[
             Sequence[channels_lib.ForumTag | int]
         ] = msgspec.UNSET,
@@ -88,6 +90,8 @@ class ThreadActions(connected.Connected):
         Args:
             name: The title, up to 100 characters.
             message: The first message.
+            stickers: Up to three stickers of the server, or their IDs.
+                The text may be empty then.
             applied_tags: Up to five labels, or their IDs. Some forums
                 want at least one.
             auto_archive_duration: When it leaves the list, if nobody
@@ -104,6 +108,7 @@ class ThreadActions(connected.Connected):
             self.id,
             name,
             message,
+            stickers=unique.find_ids(stickers),
             applied_tags=unique.find_ids(applied_tags),
             auto_archive_duration=auto_archive_duration,
             rate_limit_per_user=rate_limit_per_user,

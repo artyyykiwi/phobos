@@ -22,11 +22,15 @@ _SENDS_DATA: Final = frozenset(
 """Buttons that tell the bot about a click."""
 
 
-def check(message: messages.Message) -> None:
+def check(message: messages.Message, *, stickers: Sequence[int] = ()) -> None:
     """Checks the sizes in a message, and the places of its parts.
 
     Discord has more rules than these. So it may still refuse a message,
     for example because a picture does not exist.
+
+    Args:
+        message: What somebody wants to send.
+        stickers: The IDs of the stickers that come with it.
 
     Raises:
         errors.InvalidMessageError: Something does not fit. The error
@@ -36,7 +40,7 @@ def check(message: messages.Message) -> None:
         raise errors.InvalidMessageError(
             [f"{type(message)} is no message. Use layouts.Message(...)"]
         )
-    problems = tuple(_find_problems(message))
+    problems = tuple(_find_problems(message, stickers))
     if problems:
         raise errors.InvalidMessageError(problems)
 
@@ -46,8 +50,11 @@ def _is_message(value: object) -> bool:
     return isinstance(value, messages.Message)
 
 
-def _find_problems(message: messages.Message) -> Iterator[str]:
-    yield from _check_kind(message)
+def _find_problems(
+    message: messages.Message, stickers: Sequence[int]
+) -> Iterator[str]:
+    yield from _check_kind(message, stickers)
+    yield from _count("stickers", stickers, limits.STICKERS)
     yield from _check_embeds(message.embeds)
     yield from _measure("content", message.content, limits.CONTENT)
     yield from _count("rows", message.components, limits.ROWS)
@@ -84,7 +91,9 @@ def _need(what: str, value: Sized | None) -> Iterator[str]:
         yield f"{what}: it cannot be empty"
 
 
-def _check_kind(message: messages.Message) -> Iterator[str]:
+def _check_kind(
+    message: messages.Message, stickers: Sequence[int]
+) -> Iterator[str]:
     """Checks that the message is classic or a layout, and not empty."""
     classic = {
         "content": message.content.strip(),
@@ -98,7 +107,12 @@ def _check_kind(message: messages.Message) -> Iterator[str]:
             f"a layout cannot hold {', '.join(found)} too, so use "
             "layouts.text, layouts.box and layouts.row for them"
         )
-    if not (message.layout or found or message.files):
+    if message.layout and stickers:
+        yield (
+            "a layout cannot come with stickers, so send them in a message "
+            "of their own"
+        )
+    if not (message.layout or found or message.files or stickers):
         yield "it is empty, so give it some content"
 
 

@@ -12,6 +12,17 @@ type Json = dict[str, Any]
 PING: Json = {"type": 1}
 """All that Discord's documentation promises about a `PING`."""
 
+EVENT_PING: Json = {"version": 1, "application_id": "9", "type": 0}
+"""The one for the address of webhook events, which wants no answer."""
+
+
+def wrap(name: str, data: Json | None = None) -> Json:
+    """Puts an event into its two envelopes."""
+    event = {"type": name, "timestamp": "2024-10-18T14:42:53.064834"}
+    if data is not None:
+        event["data"] = data
+    return EVENT_PING | {"type": 1, "event": event}
+
 
 class Reply(NamedTuple):
     """What the web server of the bot said."""
@@ -48,6 +59,18 @@ class FakeSender:
             and msgspec.json.decode(right.body) == {"type": 1}
             and wrong.status == 401
         )
+
+    async def accepts_events(self, url: str) -> bool:
+        """The same for an address of webhook events."""
+        right = await self.send(url, EVENT_PING)
+        wrong = await self.send(url, EVENT_PING, signature="00" * 64)
+        return (right.status, right.body, wrong.status) == (204, b"", 401)
+
+    async def send_event(
+        self, url: str, name: str, data: Json | None = None
+    ) -> Reply:
+        """Sends an event in its two envelopes."""
+        return await self.send(url, wrap(name, data))
 
     async def send(
         self, url: str, event: Json, *, signature: str | None = None

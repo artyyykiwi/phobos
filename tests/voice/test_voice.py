@@ -138,7 +138,7 @@ def test_voice_loads_no_gateway_no_rest_and_no_bot():
     program = "import sys, phobos.voice; print(*sys.modules)"
     result = subprocess.run(
         [sys.executable, "-c", program],
-        env={"PYTHONPATH": "src"},
+        env=os.environ | {"PYTHONPATH": "src"},
         check=True,
         capture_output=True,
         text=True,
@@ -160,7 +160,7 @@ def test_a_missing_package_names_the_extra(package):
     )
     result = subprocess.run(
         [sys.executable, "-c", program],
-        env={"PYTHONPATH": "src"},
+        env=os.environ | {"PYTHONPATH": "src"},
         check=False,
         capture_output=True,
         text=True,
@@ -286,7 +286,8 @@ async def test_frames_leave_every_20_ms_and_never_drift(server):
         sound.at - number * 0.02 for number, sound in enumerate(server.sounds)
     ]
     # The best of ten is not disturbed by other programs.
-    assert abs(min(late[-10:]) - min(late[:10])) < 0.005
+    drift = abs(min(late[-10:]) - min(late[:10]))
+    assert drift < 0.005 + 2 * fake_discord.TICK
 
 
 @pytest.mark.parametrize("work", ["wait", "calculate"])

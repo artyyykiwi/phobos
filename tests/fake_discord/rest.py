@@ -5,12 +5,12 @@ pings, keeps its own rate limits, and can fail in every way a test needs.
 """
 
 import asyncio
+import bisect
 import collections
 from collections.abc import Mapping, Sequence
 import dataclasses
 import itertools
 import re
-import time
 from typing import Any, Self
 
 from aiohttp import web
@@ -18,6 +18,8 @@ import msgspec
 
 from fake_discord import components as components_lib
 from fake_discord import interactions as interactions_lib
+from fake_discord import waiting
+from fake_discord import webhooks as webhooks_lib
 
 TOKEN = "fake-token"
 WEBHOOK_TOKEN = "webhook-token"
@@ -62,9 +64,8 @@ class RouteLimit:
     used: dict[str, int] = dataclasses.field(default_factory=dict)
     ends: dict[str, float] = dataclasses.field(default_factory=dict)
 
-    def count(self, owner: str) -> tuple[bool, dict[str, str]]:
+    def count(self, owner: str, now: float) -> tuple[bool, dict[str, str]]:
         """Counts one call. Returns if it fits, and the headers."""
-        now = time.time()
         if now >= self.ends.get(owner, 0):
             self.used[owner] = 0
             self.ends[owner] = now + self.seconds
@@ -172,6 +173,9 @@ class FakeREST:
         self.closed: set[int] = set()
         """The people who accept no direct messages."""
 
+        self.webhook = webhooks_lib.FakeWebhook()
+        """The webhook of `webhook_url`."""
+
         self._limits: dict[tuple[str, str], RouteLimit] = {}
         self._recent: collections.deque[float] = collections.deque()
         self._ids = itertools.count(10_000)
@@ -273,10 +277,20 @@ class FakeREST:
     def garble_next(self) -> None:
         self.accidents.append(Accident(garbage=b"no http at all\r\n\r\n"))
 
-    def fill(self, channel_id: int, count: int) -> None:
-        """Puts old messages into a channel, numbered from 1."""
+    def fill(
+        self, channel_id: int, count: int, *, ids: Sequence[int] = ()
+    ) -> None:
+        """Puts old messages into a channel, numbered from 1.
+
+        Args:
+            channel_id: The channel.
+            count: How many.
+            ids: The ID of each one, if the test needs to know them.
+        """
         for number in range(1, count + 1):
             message = self._message(channel_id, {"content": str(number)})
+            if ids:
+                message["id"] = str(ids[number - 1])
             self.channels[channel_id].append(message)
 
     def post(
@@ -349,9 +363,10 @@ class FakeREST:
         kind = re.sub(r"\d+", "{id}", call.path)
         if limit := self._limits.get((call.method, kind)):
             owner = "/".join(call.path.split("/")[:3])
-            fits, headers = limit.count(owner)
+            now = waiting.read_exact_time()
+            fits, headers = limit.count(owner, now)
             if not fits:
-                refused = too_fast(limit.ends[owner] - time.time(), "user")
+                refused = too_fast(limit.ends[owner] - now, "user")
                 refused.headers |= headers
                 raise refused
         if not re.match(r"/webhooks/\d+/|/interactions/", call.path):
@@ -375,13 +390,23 @@ class FakeREST:
         size = int(call.query.get("limit", "50"))
         if not 1 <= size <= 100:
             raise bad_form("limit", "Value should be between 1 and 100.")
-        before = int(call.query.get("before", str(1 << 63)))
-        found = [
-            message
-            for message in reversed(self.channels[int(channel)])
-            if int(message["id"]) < before
-        ]
-        return web.json_response(found[:size])
+        ends = call.query.keys() & {"before", "after", "around"}
+        if len(ends) > 1:
+            raise bad_form(min(ends), "These are mutually exclusive.")
+        messages = self.channels[int(channel)]
+        ids = [int(message["id"]) for message in messages]
+        start = max(len(ids) - size, 0)
+        if "before" in ends:
+            place = bisect.bisect_left(ids, int(call.query["before"]))
+            start = max(place - size, 0)
+            size = min(size, place)
+        elif "after" in ends:
+            start = bisect.bisect_right(ids, int(call.query["after"]))
+        elif "around" in ends:
+            place = bisect.bisect_left(ids, int(call.query["around"]))
+            start = max(place - size // 2, 0)
+        # Whatever the question, the newest message comes first.
+        return web.json_response(messages[start : start + size][::-1])
 
     def _create_message(self, call: Call, channel: str) -> web.Response:
         nonce = call.json.get("nonce")
@@ -527,16 +552,64 @@ class FakeREST:
             message = self._store(call, 0, call.json)
             self._show(message)
             return web.json_response(message)
-        if token != WEBHOOK_TOKEN:
-            raise RefusedError(404, 10015, "Unknown Webhook")
+        self._check_webhook(token)
         data = dict(call.json)
         if call.query.get("with_components") != "true":
             data.pop("components", None)
-        message = self._store(call, int(call.query.get("thread_id", 0)), data)
-        message["author"]["username"] = data.get("username", "Hook")
+        if "thread_name" in data and "thread_id" in call.query:
+            raise RefusedError(400, 220002, "Cannot have both.")
+        thread = call.query.get("thread_id", 0)
+        if "thread_name" in data:
+            thread = next(self._ids)
+        message = self._store(call, int(thread), data)
+        message["author"]["username"] = data.get("username", self.webhook.name)
+        message["webhook_id"] = owner
         if call.query.get("wait") != "true" and not call.files:
             return web.Response(status=204)
         return web.json_response(message)
+
+    def _check_webhook(self, token: str) -> None:
+        if self.webhook.is_gone:
+            raise RefusedError(404, 10015, "Unknown Webhook")
+        if token != WEBHOOK_TOKEN:
+            raise RefusedError(401, 50027, "Invalid Webhook Token")
+
+    def _show_webhook(self, call: Call, owner: str, token: str) -> Any:
+        self._check_webhook(token)
+        return web.json_response(self.webhook.show(owner, token))
+
+    def _change_webhook(self, call: Call, owner: str, token: str) -> Any:
+        self._check_webhook(token)
+        if problem := self.webhook.change(call.json):
+            raise bad_form(*problem)
+        return web.json_response(self.webhook.show(owner, token))
+
+    def _delete_webhook(self, call: Call, owner: str, token: str) -> Any:
+        self._check_webhook(token)
+        self.webhook.is_gone = True
+        return web.Response(status=204)
+
+    def _find_sent(self, call: Call, owner: str, wanted: str) -> Json:
+        """Finds a message of a webhook, in the thread that it named."""
+        for message in self.channels[int(call.query.get("thread_id", 0))]:
+            is_own = message.get("webhook_id") == owner
+            if message["id"] == wanted and is_own:
+                return message
+        raise RefusedError(404, 10008, "Unknown Message")
+
+    def _show_sent(
+        self, call: Call, owner: str, token: str, wanted: str
+    ) -> web.Response:
+        self._check_webhook(token)
+        return web.json_response(self._find_sent(call, owner, wanted))
+
+    def _delete_sent(
+        self, call: Call, owner: str, token: str, wanted: str
+    ) -> web.Response:
+        self._check_webhook(token)
+        message = self._find_sent(call, owner, wanted)
+        self.channels[int(message["channel_id"])].remove(message)
+        return web.Response(status=204)
 
     def _answer(
         self, call: Call, interaction: str, token: str
@@ -579,7 +652,11 @@ class FakeREST:
         self, call: Call, app: str, token: str, wanted: str
     ) -> web.Response:
         if token not in self.answers:
-            raise RefusedError(401, 50027, "Invalid Webhook Token")
+            self._check_webhook(token)
+            if call.query.get("with_components") != "true":
+                call.json.pop("components", None)
+            message = self._find_sent(call, app, wanted)
+            return web.json_response(self._change(call, message))
         for message in self.channels[0]:
             if message["id"] == wanted:
                 return web.json_response(self._finish(call, message))
@@ -618,6 +695,11 @@ class FakeREST:
             "embeds": data.get("embeds", []),
             "components": data.get("components", []),
             "flags": data.get("flags", 0),
+            "tts": data.get("tts", False),
+            "sticker_items": [
+                {"id": sticker, "name": "Wave", "format_type": 1}
+                for sticker in data.get("sticker_ids", [])
+            ],
             "timestamp": "2026-12-26T12:00:00.000000+00:00",
         }
 
@@ -701,6 +783,19 @@ ROUTES: list[tuple[str, str, Any]] = [
     ("POST", r"/guilds/\d+/stickers", FakeREST._ban),
     ("GET", r"/users/@me", FakeREST._me),
     ("POST", r"/webhooks/(\d+)/([^/]+)", FakeREST._run_webhook),
+    ("GET", r"/webhooks/(\d+)/([^/]+)", FakeREST._show_webhook),
+    ("PATCH", r"/webhooks/(\d+)/([^/]+)", FakeREST._change_webhook),
+    ("DELETE", r"/webhooks/(\d+)/([^/]+)", FakeREST._delete_webhook),
+    (
+        "GET",
+        r"/webhooks/(\d+)/([^/]+)/messages/(\d+)",
+        FakeREST._show_sent,
+    ),
+    (
+        "DELETE",
+        r"/webhooks/(\d+)/([^/]+)/messages/(\d+)",
+        FakeREST._delete_sent,
+    ),
     (
         "PATCH",
         r"/webhooks/(\d+)/([^/]+)/messages/@original",
@@ -729,7 +824,7 @@ async def read(request: web.Request) -> Call:
     """Reads a request like a server that knows nothing of the client."""
     fields: dict[str, str] = {}
     files: dict[str, Upload] = {}
-    at = time.monotonic()
+    at = waiting.read_exact_time()
     body: Any = None
     is_form = request.content_type == "multipart/form-data"
     if is_form:
@@ -776,6 +871,8 @@ def check_message(call: Call, data: Json) -> None:
     if data.get("flags", 0) & LAYOUT_FLAG:
         if data.get("content") or data.get("embeds") or data.get("poll"):
             raise bad_form("flags", "Not allowed with IS_COMPONENTS_V2.")
+        if data.get("sticker_ids"):
+            raise bad_form("sticker_ids", "Not allowed with a layout.")
     elif any(one["type"] != 1 for one in data.get("components") or []):
         raise bad_form("components.0.type", "Value must be one of (1,).")
     if len(data.get("content") or "") > 2000:
@@ -783,7 +880,10 @@ def check_message(call: Call, data: Json) -> None:
     parts = data.get("components") or []
     for problem in components_lib.find_message_problems(parts):
         raise bad_form(*problem)
+    if len(data.get("sticker_ids") or []) > 3:
+        raise bad_form("sticker_ids", "Must be 3 or fewer in length.")
     names = ("content", "embeds", "components", "poll", "attachments")
+    names += ("sticker_ids",)
     if not call.files and not any(data.get(name) for name in names):
         raise RefusedError(400, 50006, "Cannot send an empty message")
 

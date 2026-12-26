@@ -693,6 +693,37 @@ def test_a_prefix_for_without_async_raises_at_the_start(room) -> None:
         Reader(room.registry, room.rest)
 
 
+def test_a_reader_with_other_parameters_raises_at_the_start(room) -> None:
+    class Lonely(chat.ChatReader):
+        @override
+        async def prefix_for(self) -> str:  # type: ignore[override]
+            return "?"
+
+    class Greedy(chat.ChatReader):
+        @override
+        def build_context(self, event, database):  # type: ignore[override]
+            return None
+
+    class Slow(chat.ChatReader):
+        @override
+        async def build_context(self, event):  # type: ignore[override]
+            return super().build_context(event)
+
+    with pytest.raises(
+        errors.CommandError,
+        match=r"Slow\.build_context: write it without async",
+    ):
+        Slow(room.registry, room.rest)
+    with pytest.raises(
+        errors.CommandError, match=r"Lonely\.prefix_for: it takes too few.*py,"
+    ):
+        Lonely(room.registry, room.rest)
+    with pytest.raises(
+        errors.CommandError, match=r"Greedy\.build_context: .*'database'"
+    ):
+        Greedy(room.registry, room.rest)
+
+
 @pytest.mark.parametrize("answer", [LookupError("database"), ""])
 async def test_a_broken_prefix_for_is_logged_and_a_mention_still_works(
     room, play, caplog, answer

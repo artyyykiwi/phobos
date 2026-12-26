@@ -24,7 +24,7 @@ def hook(
     raise `errors.CheckFailedError` before the `yield`.
 
     Raises:
-        errors.CommandError: The function has no `yield`, or no `async`.
+        errors.CommandError: The function has no `yield` or no `async`.
     """
     if not inspect.isasyncgenfunction(function):
         raise errors.CommandError(

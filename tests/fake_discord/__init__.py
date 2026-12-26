@@ -18,11 +18,13 @@ from fake_discord.senders import PING
 from fake_discord.senders import FakeSender
 from fake_discord.voice import SILENCE
 from fake_discord.voice import FakeVoice
+from fake_discord.waiting import TICK
 from fake_discord.waiting import until
 
 __all__ = [
     "PING",
     "SILENCE",
+    "TICK",
     "FakeCaller",
     "FakeConnection",
     "FakeGateway",

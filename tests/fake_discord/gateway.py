@@ -4,7 +4,6 @@ import asyncio
 import collections
 import contextlib
 import enum
-import select
 import types
 from typing import Any, Final, Self
 import zlib
@@ -46,6 +45,20 @@ class Frame(msgspec.Struct, frozen=True):
     payload: Any = msgspec.field(default=None, name="d")
 
 
+class _DeadEnd(asyncio.Protocol):
+    """Takes what arrives, and shows it to nobody."""
+
+    def __init__(self, before: asyncio.Protocol) -> None:
+        self._before = before
+        self.has_data = False
+
+    def data_received(self, data: bytes) -> None:
+        self.has_data = True
+
+    def connection_lost(self, error: Exception | None) -> None:
+        self._before.connection_lost(error)
+
+
 class FakeConnection:
     """One connection, seen from Discord's side."""
 
@@ -67,6 +80,7 @@ class FakeConnection:
         self.path = request.path
         self.query = dict(request.query)
         self.opened_at = asyncio.get_running_loop().time()
+        self._dead_end: _DeadEnd | None = None
         self.received: list[Frame] = []
         self.close_code: int | None = None
         """The code that the client sent. `None` if it sent none."""
@@ -133,14 +147,13 @@ class FakeConnection:
     @property
     def has_unread(self) -> bool:
         """Whether something came after `stop_reading`."""
-        assert self._request.transport is not None
-        socket = self._request.transport.get_extra_info("socket")
-        return bool(select.select([socket], [], [], 0)[0])
+        return self._dead_end is not None and self._dead_end.has_data
 
     def stop_reading(self) -> None:
         """Makes the line dead, and the client does not know it yet."""
         assert self._request.transport is not None
-        self._request.transport.pause_reading()
+        self._dead_end = _DeadEnd(self._request.protocol)
+        self._request.transport.set_protocol(self._dead_end)
 
     def drop(self) -> None:
         """Cuts the line without a word."""
@@ -176,7 +189,7 @@ class FakeConnection:
         """
         beats = steps = 0
         while steps < 15:
-            await asyncio.sleep(interval / 10)
+            await asyncio.sleep(interval / 10 + waiting.TICK)
             before, beats = beats, len(self.payloads(Opcode.HEARTBEAT))
             steps = steps + 1 if beats == before else 0
         with contextlib.suppress(ConnectionError):

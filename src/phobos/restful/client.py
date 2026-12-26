@@ -1,6 +1,7 @@
 """The calls that a bot makes with its token."""
 
 from collections.abc import AsyncGenerator, Sequence
+import datetime
 import secrets
 from typing import Final, override
 import urllib.parse
@@ -12,7 +13,7 @@ from phobos import models
 from phobos import permissions as permissions_lib
 from phobos.restful import answers
 from phobos.restful import calls
-from phobos.restful import pages
+from phobos.restful import history as history_lib
 from phobos.restful import routes
 from phobos.restful import uploads
 from phobos.restful import values
@@ -35,9 +36,6 @@ from phobos.restful.methods import threads
 from phobos.restful.methods import users
 from phobos.restful.methods import voice
 from phobos.restful.methods import webhooks
-
-_PAGE: Final = 100
-"""The most messages that Discord returns at once."""
 
 _ANSWERED: Final = 40_060
 """Discord's code for an interaction that has an answer already."""
@@ -105,8 +103,10 @@ class RESTClient(
         message: str | layouts.Message,
         *,
         reply_to: int | None = None,
+        stickers: Sequence[int] = (),
+        tts: bool = False,
     ) -> models.Message:
-        """Sends text, embeds, files, a poll or a layout.
+        """Sends text, embeds, files, a poll, a layout or stickers.
 
         Args:
             channel_id: The channel.
@@ -115,14 +115,21 @@ class RESTClient(
                 is a reply, but its author gets no ping. If that message
                 is gone, this one arrives without it. The bot needs the
                 permission READ_MESSAGE_HISTORY for a reply.
+            stickers: The IDs of up to three stickers of the server. The
+                text may be empty then. A layout cannot have any.
+            tts: Whether Discord reads the text out loud to everyone who
+                has the channel open. The bot needs the permission
+                SEND_TTS_MESSAGES.
 
         Raises:
             errors.InvalidMessageError: Discord would refuse it, so
                 nothing was sent.
         """
-        message = uploads.prepare(message)
+        message = uploads.prepare(message, stickers=stickers)
         payload = msgspec.structs.replace(
-            layouts.MessagePayload.new(message, reply_to=reply_to),
+            layouts.MessagePayload.new(
+                message, reply_to=reply_to, stickers=stickers, tts=tts
+            ),
             # Discord knows this number for some minutes. If a message
             # comes again after a lost answer, it is not posted twice.
             nonce=secrets.token_urlsafe(16),
@@ -262,6 +269,7 @@ class RESTClient(
         name: str,
         message: str | layouts.Message,
         *,
+        stickers: Sequence[int] = (),
         applied_tags: models.Maybe[Sequence[int]] = msgspec.UNSET,
         auto_archive_duration: models.Maybe[
             models.ThreadAutoArchiveDuration
@@ -277,6 +285,8 @@ class RESTClient(
             channel_id: The forum.
             name: The title, up to 100 characters.
             message: The first message.
+            stickers: The IDs of up to three stickers of the server. The
+                text may be empty then.
             applied_tags: The IDs of up to five labels. Some forums want
                 at least one.
             auto_archive_duration: When it leaves the list, if nobody
@@ -289,10 +299,10 @@ class RESTClient(
             errors.InvalidMessageError: Discord would refuse the
                 message, so nothing was sent.
         """
-        message = uploads.prepare(message)
+        message = uploads.prepare(message, stickers=stickers)
         data = values.given(
             name=name,
-            message=layouts.MessagePayload.new(message),
+            message=layouts.MessagePayload.new(message, stickers=stickers),
             applied_tags=values.snowflakes(applied_tags),
             auto_archive_duration=auto_archive_duration,
             rate_limit_per_user=rate_limit_per_user,
@@ -309,33 +319,53 @@ class RESTClient(
         return self._read(raw, models.Channel)
 
     def history(
-        self, channel_id: int, *, most: int | None = None
+        self,
+        channel_id: int,
+        *,
+        before: int | datetime.datetime | None = None,
+        after: int | datetime.datetime | None = None,
+        most: int | None = None,
     ) -> AsyncGenerator[models.Message]:
         """Reads old messages, from the newest to the oldest.
 
-        It asks for the next page only when your loop gets there.
+        With `after`, it reads from the oldest to the newest instead,
+        also when `before` is there too. It asks for the next page only
+        when your loop gets there.
 
         Args:
             channel_id: The channel.
+            before: Only messages that are older than this ID or time.
+            after: Only messages that are newer than this ID. With a
+                time, the messages of that moment come too.
             most: How many messages to read. Without it, all of them.
+
+        Raises:
+            ValueError: A time has no time zone.
         """
+        return history_lib.walk(
+            lambda query: self._read_messages(channel_id, query),
+            before=before,
+            after=after,
+            most=most,
+        )
 
-        async def read(
-            before: models.Maybe[int], limit: int
-        ) -> list[models.Message]:
-            query = values.given(limit=limit, before=before)
-            return await self._ask(
-                list[models.Message],
-                "GET",
-                f"/channels/{channel_id:d}/messages",
-                query=query,
-            )
+    async def messages_around(
+        self, channel_id: int, message_id: int, *, most: int = 50
+    ) -> list[models.Message]:
+        """Returns a message and its neighbours, the newest first.
 
-        return pages.walk(
-            read,
-            lambda messages: messages,
-            lambda message: message.id,
-            size=_PAGE,
+        Args:
+            channel_id: The channel.
+            message_id: The message in the middle. If it is gone, its
+                neighbours come without it.
+            most: How many messages to return, up to 100.
+
+        Raises:
+            ValueError: `most` is not from 1 to 100.
+        """
+        return await history_lib.look_around(
+            lambda query: self._read_messages(channel_id, query),
+            message_id,
             most=most,
         )
 
@@ -458,3 +488,13 @@ class RESTClient(
             )
         )
         return self._read(raw, models.Message)
+
+    async def _read_messages(
+        self, channel_id: int, query: calls.Query
+    ) -> list[models.Message]:
+        return await self._ask(
+            list[models.Message],
+            "GET",
+            f"/channels/{channel_id:d}/messages",
+            query=query,
+        )

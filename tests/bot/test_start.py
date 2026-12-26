@@ -292,6 +292,27 @@ async def test_a_handler_that_hears_only_the_bot_itself_is_a_warning(
         assert is_warned == (wanted == intents.UNPRIVILEGED)
 
 
+@pytest.mark.parametrize("wanted", [Wanted(0), Wanted.GUILD_MEMBERS])
+@pytest.mark.parametrize(
+    "kind", [events.ApplicationAuthorized, events.LobbyMessageEvent]
+)
+async def test_a_handler_for_what_only_a_web_server_hears_is_a_warning(
+    room, caplog, kind, wanted
+) -> None:
+    app = room.make_bot(intents=wanted)
+
+    @app.listen(kind)
+    async def on_change(event) -> None: ...
+
+    with caplog.at_level(logging.WARNING):
+        async with room.running(app):
+            pass
+
+    (line,) = complaints(caplog)
+    assert line.startswith(f"on_change hears {kind.__name__} only with an")
+    assert "endpoint.WebhookEventEndpoint" in line
+
+
 async def test_a_cache_fits_a_bot_with_the_usual_intents(room, caplog) -> None:
     app = room.make_bot()
     memory = cache.Cache()

@@ -65,13 +65,19 @@ RENAMED: dict[str, dict[str, str]] = {
     "Member.timeout": {"communication_disabled_until": "until"},
 }
 
+IN_PRIVATE: dict[str, str] = {
+    "reply_to": "There is nothing to reply to.",
+    "stickers": "They belong to a server.",
+    "tts": "`Channel.send` has it.",
+}
+
 # Options of `RESTClient` that the method does not have, and why.
 LEFT_OUT: dict[str, dict[str, str]] = {
     "Message.respond": {"reply_to": "That is `reply`."},
     "Member.fetch_guild": {"with_counts": "`Guild.fetch` has it."},
     "Message.fetch_guild": {"with_counts": "`Guild.fetch` has it."},
-    "MentionedUser.send": {"reply_to": "There is nothing to reply to."},
-    "Member.send": {"reply_to": "There is nothing to reply to."},
+    "MentionedUser.send": IN_PRIVATE,
+    "Member.send": IN_PRIVATE,
     "Member.move_to": dict.fromkeys(
         (
             "nick",

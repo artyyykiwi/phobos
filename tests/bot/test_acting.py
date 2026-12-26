@@ -252,6 +252,47 @@ async def test_an_interaction_over_http_can_act(room) -> None:
     assert seen(room.api) == [("DELETE", "/guilds/20/members/7", None)]
 
 
+async def test_a_webhook_event_can_act(room) -> None:
+    sender = fake_discord.FakeSender()
+    done = asyncio.Event()
+
+    async def welcome(event: events.Event) -> None:
+        assert isinstance(event, events.ApplicationAuthorized)
+        assert event.guild is not None
+        await event.guild.create_role(name="Mods")
+        done.set()
+
+    async with (
+        restful.RESTClient(TOKEN, url=room.api.url) as rest,
+        endpoint.WebhookEventEndpoint(
+            sender.public_key, welcome, rest=rest
+        ) as door,
+    ):
+        room.api.reply_next(ROLE)
+        body = json.dumps(
+            {
+                "version": 1,
+                "application_id": "2",
+                "type": 1,
+                "event": {
+                    "type": "APPLICATION_AUTHORIZED",
+                    "timestamp": "2026-12-26T00:00:00",
+                    "data": {
+                        "user": MEMBER["user"],
+                        "scopes": [],
+                        "guild": {"id": "20", "name": "Home"},
+                    },
+                },
+            }
+        ).encode()
+        now = "1798281600"
+        status, _ = await door.handle(body, sender.sign(body, now), now)
+        await asyncio.wait_for(done.wait(), 5)
+
+    assert status == 204
+    assert seen(room.api) == [("POST", "/guilds/20/roles", {"name": "Mods"})]
+
+
 async def test_objects_from_the_cache_can_act(room) -> None:
     app = room.make_bot(
         intents=intents.UNPRIVILEGED | intents.Intents.GUILD_MEMBERS

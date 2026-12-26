@@ -2,19 +2,21 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Sequence
 from typing import TYPE_CHECKING
 
 import msgspec
 
 from phobos.models.basics import servers
 from phobos.models.basics import snowflakes
+from phobos.models.basics import unique
 from phobos.models.guilds import member_actions
 
 if TYPE_CHECKING:
     from phobos.models.channels import channels as channels_lib
     from phobos.models.channels import threads
     from phobos.models.expressions import emojis as emojis_lib
+    from phobos.models.expressions import stickers as stickers_lib
     from phobos.models.guilds import members as members_lib
     from phobos.models.messages import messages as messages_lib
     from phobos.models.messages import polls
@@ -33,7 +35,11 @@ class MessageActions(servers.GuildPartActions):
     channel_id: snowflakes.Snowflake
 
     async def respond(
-        self, message: str | drafts.Draft
+        self,
+        message: str | drafts.Draft,
+        *,
+        stickers: Sequence[stickers_lib.StickerItem | int] = (),
+        tts: bool = False,
     ) -> messages_lib.Message:
         """Sends a new message into the same channel.
 
@@ -43,14 +49,30 @@ class MessageActions(servers.GuildPartActions):
 
         Args:
             message: Text or a `layouts.Message`.
+            stickers: Up to three stickers of the server, or their IDs.
+                The text may be empty then. A layout cannot have any.
+            tts: Whether Discord reads the text out loud to everyone who
+                has the channel open. The bot needs the permission
+                SEND_TTS_MESSAGES.
 
         Raises:
             errors.InvalidMessageError: Discord would refuse it, so
                 nothing was sent.
         """
-        return await self._client.send(self.channel_id, message)
+        return await self._client.send(
+            self.channel_id,
+            message,
+            stickers=unique.find_ids(stickers),
+            tts=tts,
+        )
 
-    async def reply(self, message: str | drafts.Draft) -> messages_lib.Message:
+    async def reply(
+        self,
+        message: str | drafts.Draft,
+        *,
+        stickers: Sequence[stickers_lib.StickerItem | int] = (),
+        tts: bool = False,
+    ) -> messages_lib.Message:
         """Replies to this message, without a ping for its author.
 
         If this message is gone, the new one arrives without it. The bot
@@ -58,13 +80,19 @@ class MessageActions(servers.GuildPartActions):
 
         Args:
             message: Text or a `layouts.Message`.
+            stickers: See `respond`.
+            tts: See `respond`.
 
         Raises:
             errors.InvalidMessageError: Discord would refuse it, so
                 nothing was sent.
         """
         return await self._client.send(
-            self.channel_id, message, reply_to=self.id
+            self.channel_id,
+            message,
+            reply_to=self.id,
+            stickers=unique.find_ids(stickers),
+            tts=tts,
         )
 
     async def edit(self, message: str | drafts.Draft) -> messages_lib.Message:

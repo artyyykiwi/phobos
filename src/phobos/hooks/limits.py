@@ -6,6 +6,7 @@ import contextlib
 import math
 import time
 
+from phobos import callables
 from phobos import errors
 from phobos import interactions
 
@@ -52,9 +53,11 @@ class Cooldown:
 
         Raises:
             ValueError: This would never allow a use, or never end.
+            errors.CommandError: `by` could not count anybody.
         """
         if uses < 1 or seconds <= 0:
             raise ValueError("A cooldown needs 1 use or more, and some time.")
+        _check_key(type(self).__name__, by)
         self._uses = uses
         self._seconds = seconds
         self._by = by
@@ -103,9 +106,11 @@ class Limit:
 
         Raises:
             ValueError: This would never allow a run.
+            errors.CommandError: `by` could not count anybody.
         """
         if count < 1:
             raise ValueError("A limit must allow 1 run or more.")
+        _check_key(type(self).__name__, by)
         self._count = count
         self._by = by
         self._running = collections.Counter[Hashable]()
@@ -127,3 +132,16 @@ class Limit:
             self._running[key] -= 1
             if not self._running[key]:
                 del self._running[key]
+
+
+def _check_key(owner: str, by: Key) -> None:
+    """Refuses a function that would count everybody alone, or fail.
+
+    Raises:
+        errors.CommandError: It is written the wrong way.
+    """
+    if problem := callables.find_plain_problem(by, "context"):
+        raise errors.CommandError(
+            f"{owner}: {getattr(by, '__name__', by)!r} cannot be by, because "
+            f"{problem}"
+        )

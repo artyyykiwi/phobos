@@ -155,7 +155,7 @@ def test_every_member_keeps_the_promise_of_its_group(group) -> None:
     # A group is a plain class, so no type checker compares its fields
     # with those of the events below it.
     promised = set(typing.get_type_hints(group))
-    for kind in events.KINDS.values():
+    for kind in (*events.KINDS.values(), *events.WEBHOOK_KINDS.values()):
         if issubclass(kind, group):
             missing = promised - set(kind.__struct_fields__)
             assert not missing, f"{kind.__name__} lacks {missing}"
@@ -167,7 +167,8 @@ def test_every_public_event_can_arrive() -> None:
         for _, kind in inspect.getmembers(events, inspect.isclass)
         if issubclass(kind, events.Event) and issubclass(kind, msgspec.Struct)
     }
-    assert public - set(events.KINDS.values()) == {events.UnknownEvent}
+    known = {*events.KINDS.values(), *events.WEBHOOK_KINDS.values()}
+    assert public - known == {events.UnknownEvent}
 
 
 # What people use. The data follows the examples in Discord's documentation.

@@ -1,5 +1,6 @@
 """People can test their commands without any network."""
 
+import asyncio
 import socket
 from typing import Annotated, override
 
@@ -20,13 +21,29 @@ from phobos import testing
 
 
 @pytest.fixture(autouse=True)
-def no_network(monkeypatch) -> None:
-    """Refuses every socket except those of the event loop itself."""
+async def no_network(monkeypatch) -> None:
+    """Refuses every connection.
 
-    def refuse(self, address) -> None:
-        raise AssertionError(f"Something wants to connect to {address}")
+    On Windows the event loop needs one for itself. But it runs already,
+    because this function is async.
+    """
 
+    def refuse(*values) -> None:
+        raise AssertionError(f"Something wants to connect to {values[-1]}")
+
+    loop = type(asyncio.get_running_loop())
+    monkeypatch.setattr(loop, "sock_connect", refuse)
     monkeypatch.setattr(socket.socket, "connect", refuse)
+
+
+async def test_no_test_here_can_use_the_network() -> None:
+    with pytest.raises(AssertionError, match="wants to connect"):
+        await asyncio.open_connection("127.0.0.1", 9)
+    with (
+        socket.socket() as line,
+        pytest.raises(AssertionError, match="wants to connect"),
+    ):
+        line.connect(("127.0.0.1", 9))
 
 
 @commands.command()

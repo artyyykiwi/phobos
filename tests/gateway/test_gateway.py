@@ -600,7 +600,7 @@ async def test_opcode_9_waits_and_starts_again(
 
     old, new = discord.connections
     assert old.close_code == 4000
-    assert new.opened_at - started >= 1
+    assert new.opened_at - started >= 1 - 2 * fake_discord.TICK
     assert len(new.payloads(Opcode.RESUME)) == may_resume
     assert new.path == ("/resume/" if may_resume else "/")
 
@@ -707,7 +707,7 @@ async def test_repeated_failures_wait_longer_each_time(discord):
     times = [connection.opened_at for connection in discord.connections]
     waits = [after - before for before, after in itertools.pairwise(times)]
     assert waits == sorted(waits)
-    assert waits[0] >= 0.75 * 0.05
+    assert waits[0] >= 0.75 * 0.05 - 2 * fake_discord.TICK
     assert waits[4] >= 0.75 * 0.05 * 2**4
 
 
@@ -735,10 +735,11 @@ async def test_a_session_without_an_address_resumes(discord):
 
 
 async def test_a_bot_without_network_waits_for_it(log):
-    async with asyncio.timeout(5), connect_to("ws://127.0.0.1:1"):
+    # Windows needs two seconds to see that nobody listens.
+    async with asyncio.timeout(25), connect_to("ws://127.0.0.1:1"):
         # Leaving in the middle of the next wait must work too.
         await fake_discord.until(
-            lambda: log.text.count("Could not connect") == 4
+            lambda: log.text.count("Could not connect") == 4, seconds=20
         )
 
     assert "Cannot connect to host 127.0.0.1:1" in log.text
@@ -982,7 +983,7 @@ async def test_sending_goes_on_as_soon_as_the_limit_allows(
         for number in range(14):  # IDENTIFY makes it three times five.
             await client.update_voice_state(number, 1)
         await fake_discord.until(lambda: len(asked(discord)) == 14)
-        assert clock.time() - started >= 2 * 0.2
+        assert clock.time() - started >= 2 * (0.2 - 2 * fake_discord.TICK)
 
     assert asked(discord) == list(range(14))
     assert len(discord.connections) == 1

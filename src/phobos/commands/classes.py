@@ -159,7 +159,9 @@ class Command(base.RunnableCommand):
     def validate(self) -> None:
         super().validate()
         owner = self.describe()
-        hooks_lib.check_methods(owner, self, ("suggest",))
+        hooks_lib.check_methods(
+            owner, self, ("suggest",), called_by="find_choices"
+        )
         rules.check_texts(owner, self.name, getattr(self, "description", ""))
         hooks_lib.check_list(owner, "aliases", self.aliases)
         for alias in self.aliases:

@@ -1,10 +1,11 @@
 """Finds checks, hooks and methods that could not work."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 import difflib
 import inspect
 from typing import Final
 
+from phobos import callables
 from phobos import errors
 from phobos.hooks import around
 from phobos.hooks import checks as checks_lib
@@ -63,19 +64,31 @@ def check_methods(
     names: Sequence[str],
     *,
     error: type[errors.PhobosError] = errors.CommandError,
+    called_by: str | None = None,
 ) -> None:
-    """Refuses methods without `async`.
+    """Refuses methods without `async`, or with other parameters.
 
     Args:
         owner: The name of the class.
         usable: The object with the methods.
         names: Which methods Phobos waits for.
-        error: What to raise if one of them is an ordinary method.
+        error: What to raise if one of them could not work.
+        called_by: The method that calls them. If somebody replaced it,
+            only they know what it passes in.
     """
+    is_ours = called_by is None or callables.is_from_phobos(
+        getattr(usable, called_by)
+    )
     for name in names:
         if not inspect.iscoroutinefunction(getattr(usable, name)):
             raise error(
                 f"{owner}.{name}: write it with async def, so it can wait."
+            )
+        problem = callables.find_method_problem(usable, name)
+        if problem and is_ours:
+            raise error(
+                f"{owner}.{name}: {problem} What else it needs belongs into "
+                "the class, such as options, or into __init__."
             )
 
 
@@ -100,10 +113,18 @@ def check_surroundings(
     owner: str,
     checks: Sequence[checks_lib.Check],
     hooks: Sequence[around.Hook],
+    *,
+    is_enabled: Callable[[int], bool] | None = None,
 ) -> None:
     """Refuses checks and hooks that could not work.
 
     Python itself would notice only when somebody uses the command.
+
+    Args:
+        owner: Who gets the blame, such as the name of the class.
+        checks: What runs before the work.
+        hooks: What runs around it.
+        is_enabled: What says if it works in a server.
 
     Raises:
         errors.CommandError: One of them is written the wrong way, or
@@ -112,31 +133,33 @@ def check_surroundings(
     check_list(owner, "checks", checks)
     check_list(owner, "hooks", hooks)
     for check in checks:
-        if not _is_async(check):
+        if not callables.is_async(check):
             raise errors.CommandError(
                 f"{owner}: {_describe(check)} cannot be a check. A check is "
                 "an async def that takes the context, or an object such as "
                 "Cooldown(2, seconds=60). A hook belongs into hooks."
             )
+        if problem := callables.find_problem(check, "context"):
+            raise errors.CommandError(
+                f"{owner}: {_describe(check)} cannot be a check, because "
+                f"{problem}"
+            )
     for hook in hooks:
-        if isinstance(hook, type) or _is_async(hook) or _is_bare(hook):
+        if isinstance(hook, type) or not callables.can_open(hook):
             raise errors.CommandError(
                 f"{owner}: {_describe(hook)} cannot be a hook. A hook has "
                 "@hooks.hook above it, or it is an object such as Limit(1). "
                 "A check belongs into checks."
             )
-
-
-def _is_async(value: object) -> bool:
-    """Whether this is an `async def`, or an object that acts so."""
-    # A class is no check. People may forget the brackets after it.
-    call = None if isinstance(value, type) else type(value).__call__
-    return any(map(inspect.iscoroutinefunction, (value, call)))
-
-
-def _is_bare(value: object) -> bool:
-    """Whether somebody forgot `@hooks.hook` above the function."""
-    return inspect.isasyncgenfunction(value)
+        if problem := callables.find_problem(hook, "context"):
+            raise errors.CommandError(
+                f"{owner}: {_describe(hook)} cannot be a hook, because "
+                f"{problem}"
+            )
+    if is_enabled is not None and (
+        problem := callables.find_plain_problem(is_enabled, "guild_id")
+    ):
+        raise errors.CommandError(f"{owner}.is_enabled: {problem}")
 
 
 def _describe(value: object) -> str:

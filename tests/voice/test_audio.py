@@ -46,10 +46,19 @@ def pitch(samples: numpy.ndarray) -> int:
 
 def is_open(path: pathlib.Path) -> bool:
     """Whether this process still holds the file."""
-    links = pathlib.Path("/proc/self/fd").iterdir()
-    with contextlib.suppress(FileNotFoundError):
-        return any(os.path.realpath(link) == str(path) for link in links)
-    return is_open(path)  # A file was closed while we looked.
+    if sys.platform == "win32":
+        try:
+            path.rename(path)
+        except PermissionError:  # Windows moves no file that is open.
+            return True
+        return False
+    wanted = path.stat()
+    for number in map(int, os.listdir("/dev/fd")):
+        # Another thread may close one while we look.
+        with contextlib.suppress(OSError):
+            if os.path.samestat(os.fstat(number), wanted):
+                return True
+    return False
 
 
 @pytest.fixture
@@ -131,15 +140,25 @@ async def test_songs_that_were_joined_play_to_the_end(tmp_path, form):
     assert abs(pitch(samples[:-9_600]) - 880) <= 1
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="Windows allows no colon in a name"
+)
 async def test_a_name_may_look_like_a_web_address(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     tones.write_sound(tmp_path / "Artist: Title.wav")
 
     assert [frame async for frame in audio.open_file("Artist: Title.wav")]
-    with pytest.raises(FileNotFoundError):
+
+
+async def test_a_web_address_opens_no_connection():
+    # Windows says that there can be no such name.
+    with pytest.raises((FileNotFoundError, ValueError)):
         await anext(audio.open_file("http://127.0.0.1:9/song.mp3"))
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="Windows has no pipes with a path"
+)
 async def test_a_slow_disk_does_not_stop_the_event_loop(tmp_path):
     song = tones.write_sound(tmp_path / "song.wav", seconds=0.2)
     pipe = tmp_path / "pipe"
@@ -188,7 +207,7 @@ async def test_what_cannot_be_played_is_explained(tmp_path):
     text, picture = tmp_path / "text.mp3", tmp_path / "picture.gif"
     empty, broken = tmp_path / "empty.ogg", tmp_path / "broken.mp3"
     silent = tones.write_sound(tmp_path / "silent.wav", seconds=0)
-    text.write_text("This is no sound. " * 100)
+    text.write_text("This is no sound. " * 100, encoding="utf-8")
     picture.write_bytes(GIF)
     empty.touch()
     broken.write_bytes(b"\xff\xfb\x94\x64".ljust(384, b"\xff") * 20)
@@ -212,7 +231,7 @@ def test_a_missing_package_names_the_extra():
     program = "import sys; sys.modules['av'] = None; import phobos.audio"
     result = subprocess.run(
         [sys.executable, "-c", program],
-        env={"PYTHONPATH": "src"},
+        env=os.environ | {"PYTHONPATH": "src"},
         check=False,
         capture_output=True,
         text=True,

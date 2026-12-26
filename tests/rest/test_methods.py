@@ -520,8 +520,9 @@ def test_only_methods_with_safe_mentions_take_a_message() -> None:
                 getattr(hint, "__value__", hint)
             ):
                 takes_text.add(name)
-        for option in ("embeds", "components", "allowed_mentions", "tts"):
+        for option in ("embeds", "components", "allowed_mentions"):
             assert option not in hints, name
+        assert "tts" not in hints or name in takes_text
 
     assert takes_text == {
         "create_answer",

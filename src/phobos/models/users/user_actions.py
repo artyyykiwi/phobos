@@ -37,7 +37,7 @@ class UserActions(connected.Connected):
             message: Text or a `layouts.Message`.
         """
         channel = await self.open_direct_message()
-        return await channel.send(message)
+        return await self._client.send(channel.id, message)
 
     async def open_direct_message(self) -> channels_lib.Channel:
         """Returns the channel for direct messages with this person.

@@ -6,14 +6,20 @@ import contextlib
 import logging
 import math
 import signal
+import sys
 import threading
 import time
 from typing import Any, Final
 
 _log = logging.getLogger(__name__)
 
-_SIGNALS: Final = (signal.SIGINT, signal.SIGTERM)
-"""Ctrl+C, and what servers and Docker send."""
+if sys.platform == "win32":
+    # There, nobody can send SIGTERM. A program that wants to end
+    # another one sends Ctrl+Break.
+    _SIGNALS: Final = (signal.SIGINT, signal.SIGTERM, signal.SIGBREAK)
+else:
+    _SIGNALS: Final = (signal.SIGINT, signal.SIGTERM)
+    """Ctrl+C, and what servers and Docker send."""
 
 _ONE_PRESS: Final = 1.0
 """The seconds in which all signals mean the same request.
