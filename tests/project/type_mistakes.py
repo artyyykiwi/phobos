@@ -24,6 +24,7 @@ from phobos import models
 from phobos import options
 from phobos import permissions
 from phobos import restful
+from phobos import settings
 from phobos import sharding
 from phobos import shared
 from phobos import tasks
@@ -583,6 +584,16 @@ async def use_timers() -> None:
     tasks.Timer(tasks.Every(HOUR), Reports.good_morning)  # wrong
     tasks.every(3600)  # wrong
 
+
+class Config(models.Model, frozen=True, kw_only=True):
+    """The settings of a bot."""
+
+    token: models.Secret
+
+
+config = settings.load("bot.toml", Config)
+assert_type(config, Config)
+token = config.tokken  # wrong
 
 memory = cache.Cache(members=True)
 assert_type(memory.guilds[1].name, str)

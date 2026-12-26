@@ -141,6 +141,7 @@ async with restful.WebhookClient(url) as hook:
 | `sharding` | Splits a big bot between several connections, which look like one |
 | `voice` | Plays and hears sound in a voice channel |
 | `audio` | Turns a sound file into what `voice` plays |
+| `settings` | Reads a TOML file into a typed class, without showing the token |
 
 Three parts need more packages than the others. Add their extras when you install Phobos:
 

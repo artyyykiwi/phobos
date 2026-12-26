@@ -165,6 +165,21 @@ class NotCachedError(PhobosError):
     """A cache is asked for something that it does not keep."""
 
 
+class SettingsError(PhobosError):
+    """The settings cannot be read. The text says what is wrong."""
+
+    def __init__(self, path: str, problems: Sequence[str]) -> None:
+        """Keeps every problem, one text for each.
+
+        Args:
+            path: The file.
+            problems: What is wrong. A text must not show a value,
+                because it may be a token.
+        """
+        super().__init__(f"{path}: {' '.join(problems)}")
+        self.problems = tuple(problems)
+
+
 def did_you_mean(written: str, known: Iterable[str]) -> str:
     """Returns ` Did you mean ...?`, or nothing if no name is close.
 
