@@ -2,7 +2,7 @@
 
 An async Discord framework for Python 3.12, 3.13 and 3.14. It is one package, and every part also works alone: only the gateway, only REST, only voice, or only the events.
 
-**Phobos is being written and cannot do anything yet.** It is not on PyPI, and the `phobos` package there is a different project.
+**Phobos is being written, and most parts are still missing.** It is not on PyPI, and the `phobos` package there is a different project.
 
 ## Work on Phobos
 

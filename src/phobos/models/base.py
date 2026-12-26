@@ -54,7 +54,7 @@ def decode[T](raw: bytes | msgspec.Raw, kind: type[T]) -> T:
         return msgspec.json.decode(
             raw, type=kind, dec_hook=_read_custom, strict=False
         )
-    except msgspec.MsgspecError as error:
+    except (msgspec.MsgspecError, RecursionError) as error:
         raise errors.DecodeError(
             f"This is not a valid {kind.__name__}: {error}"
         ) from None

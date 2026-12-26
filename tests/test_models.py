@@ -155,6 +155,11 @@ def test_broken_json_is_a_decode_error() -> None:
         models.decode(b"{", models.Message)
 
 
+def test_json_that_is_nested_too_deep_is_a_decode_error() -> None:
+    with pytest.raises(errors.DecodeError, match="Message"):
+        models.decode(b"[" * 100_000 + b"]" * 100_000, models.Message)
+
+
 def test_objects_cannot_change() -> None:
     user = models.User(id=models.Snowflake(1), username="ada")
 

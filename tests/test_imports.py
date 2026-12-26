@@ -1,6 +1,9 @@
 """Every part must load alone, with only the packages it needs."""
 
+from collections.abc import Iterator
+from concurrent import futures
 import importlib.resources
+import os
 import pathlib
 import subprocess
 import sys
@@ -19,6 +22,10 @@ MAY_LOAD = {
     "nacl": {"endpoint", "voice"},
     "numpy": set(),
 }
+
+# pytest changes the real one for every test. A process that starts at
+# that moment in another thread would fail.
+ENVIRONMENT = dict(os.environ)
 
 # Runs in the fresh process. Prints one loaded module per line.
 PROBE = """
@@ -46,6 +53,7 @@ def load_alone(module: str) -> set[str]:
     result = subprocess.run(
         [sys.executable, "-c", PROBE, module],
         cwd=SOURCE,
+        env=ENVIRONMENT,
         check=True,
         stdout=subprocess.PIPE,
         text=True,
@@ -54,9 +62,17 @@ def load_alone(module: str) -> set[str]:
     return set(result.stdout.split())
 
 
+@pytest.fixture(scope="module")
+def processes() -> Iterator[dict[str, futures.Future[set[str]]]]:
+    """Starts a few processes at once, because each one takes a moment."""
+    pool = futures.ThreadPoolExecutor(4)
+    yield {name: pool.submit(load_alone, name) for name in find_modules()}
+    pool.shutdown(cancel_futures=True)
+
+
 @pytest.mark.parametrize("module", find_modules())
-def test_module_loads_alone(module: str) -> None:
-    loaded = load_alone(module)
+def test_module_loads_alone(processes, module: str) -> None:
+    loaded = processes[module].result()
 
     assert module in loaded
     part = module.removeprefix("phobos").removeprefix(".").split(".")[0]

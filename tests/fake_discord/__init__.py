@@ -1,0 +1,21 @@
+"""A small Discord on this computer, for tests.
+
+It speaks the real protocol over real sockets. It shares no code with
+`phobos`, so a mistake there cannot hide here.
+"""
+
+from fake_discord.gateway import FakeConnection
+from fake_discord.gateway import FakeGateway
+from fake_discord.gateway import FakeSession
+from fake_discord.gateway import Frame
+from fake_discord.gateway import Opcode
+from fake_discord.waiting import until
+
+__all__ = [
+    "FakeConnection",
+    "FakeGateway",
+    "FakeSession",
+    "Frame",
+    "Opcode",
+    "until",
+]
