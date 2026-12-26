@@ -7,6 +7,7 @@ from typing import Any, Final, TypeGuard, override
 import msgspec
 
 from phobos import errors
+from phobos import hooks as hooks_lib
 from phobos import interactions
 from phobos import models
 from phobos import options as options_lib
@@ -158,9 +159,9 @@ class Command(base.RunnableCommand):
     def validate(self) -> None:
         super().validate()
         owner = self.describe()
-        rules.check_methods(owner, self, ("suggest",))
+        hooks_lib.check_methods(owner, self, ("suggest",))
         rules.check_texts(owner, self.name, getattr(self, "description", ""))
-        rules.check_list(owner, "aliases", self.aliases)
+        hooks_lib.check_list(owner, "aliases", self.aliases)
         for alias in self.aliases:
             rules.check_name(owner, alias)
         if not self.slash and not self.chat:
@@ -189,13 +190,9 @@ class Command(base.RunnableCommand):
 
 def _find_options(owner: type[Command]) -> dict[str, options_lib.Option[Any]]:
     """Returns the options in a class, inherited ones too."""
-    found: dict[str, options_lib.Option[Any]] = {}
-    for kind in reversed(owner.__mro__):
-        for name, value in vars(kind).items():
-            if _is_option(value):
-                found[name] = value
-            else:
-                found.pop(name, None)  # A subclass took it away.
+    found: dict[str, options_lib.Option[Any]] = options_lib.find_in_class(
+        owner, options_lib.Option
+    )
     for name in found:
         if hasattr(Command, name) or name in _TAKEN:
             raise errors.CommandError(
@@ -207,10 +204,6 @@ def _find_options(owner: type[Command]) -> dict[str, options_lib.Option[Any]]:
         return options_lib.arrange(found)
     except ValueError as error:
         raise errors.CommandError(f"{owner.__name__}: {error}") from None
-
-
-def _is_option(value: object) -> TypeGuard[options_lib.Option[Any]]:
-    return isinstance(value, options_lib.Option)
 
 
 def _has_choices(

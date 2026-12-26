@@ -63,7 +63,7 @@ class CommandHolder(abc.ABC):
         return self._adding(functions.command(name, description, **settings))
 
     def user_command(
-        self, name: str, **settings: Unpack[functions.BaseSettings]
+        self, name: str, **settings: Unpack[hooks_lib.BaseSettings]
     ) -> Callable[
         [clicks.ClickFunction[models.User]], clicks.FunctionUserCommand
     ]:
@@ -80,7 +80,7 @@ class CommandHolder(abc.ABC):
         return self._adding(clicks.user_command(name, **settings))
 
     def message_command(
-        self, name: str, **settings: Unpack[functions.BaseSettings]
+        self, name: str, **settings: Unpack[hooks_lib.BaseSettings]
     ) -> Callable[
         [clicks.ClickFunction[models.Message]], clicks.FunctionMessageCommand
     ]:

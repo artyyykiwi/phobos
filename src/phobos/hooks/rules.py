@@ -1,0 +1,131 @@
+"""Finds checks, hooks and methods that could not work."""
+
+from collections.abc import Sequence
+import difflib
+import inspect
+from typing import Final
+
+from phobos import errors
+from phobos.hooks import around
+from phobos.hooks import checks as checks_lib
+
+_GUARDS: Final = ("checks", "hooks", "ephemeral")
+"""Without these, a command could do or show too much."""
+
+_ALIKE: Final = 0.85
+"""`check` is so close to `checks`, but `books` is not to `hooks`."""
+
+
+def check_spelling(owner: str, usable: object) -> None:
+    """Refuses `check = [...]`, because its checks would never run.
+
+    Python takes any name in a class, so nobody else notices.
+
+    Args:
+        owner: The name of the class.
+        usable: The object with the attributes.
+
+    Raises:
+        errors.CommandError: An attribute looks like a typing mistake.
+    """
+    for place in (usable, *type(usable).__mro__):
+        for name, value in vars(place).items():
+            if name in _GUARDS or name.startswith("_"):
+                continue
+            # A method or an option with this name is no mistake.
+            if isinstance(value, list | tuple | bool) and (
+                close := difflib.get_close_matches(
+                    name, _GUARDS, n=1, cutoff=_ALIKE
+                )
+            ):
+                raise errors.CommandError(
+                    f"{owner}: Phobos does not know {name!r}. Did you mean "
+                    f"{close[0]}? If not, choose another name."
+                )
+
+
+def check_methods(
+    owner: str,
+    usable: object,
+    names: Sequence[str],
+    *,
+    error: type[errors.PhobosError] = errors.CommandError,
+) -> None:
+    """Refuses methods without `async`.
+
+    Args:
+        owner: The name of the class.
+        usable: The object with the methods.
+        names: Which methods Phobos waits for.
+        error: What to raise if one of them is an ordinary method.
+    """
+    for name in names:
+        if not inspect.iscoroutinefunction(getattr(usable, name)):
+            raise error(
+                f"{owner}.{name}: write it with async def, so it can wait."
+            )
+
+
+def check_list(owner: str, name: str, value: object) -> None:
+    """Refuses one thing in the place of a list.
+
+    Args:
+        owner: Who gets the blame, such as the name of the class.
+        name: What the list is called.
+        value: What somebody wrote there.
+
+    Raises:
+        errors.CommandError: This is no list. Text is none either.
+    """
+    if isinstance(value, str) or not isinstance(value, Sequence):
+        raise errors.CommandError(
+            f"{owner}: {name} must be a list. Put [ ] around it."
+        )
+
+
+def check_surroundings(
+    owner: str,
+    checks: Sequence[checks_lib.Check],
+    hooks: Sequence[around.Hook],
+) -> None:
+    """Refuses checks and hooks that could not work.
+
+    Python itself would notice only when somebody uses the command.
+
+    Raises:
+        errors.CommandError: One of them is written the wrong way, or
+            stands in the wrong list.
+    """
+    check_list(owner, "checks", checks)
+    check_list(owner, "hooks", hooks)
+    for check in checks:
+        if not _is_async(check):
+            raise errors.CommandError(
+                f"{owner}: {_describe(check)} cannot be a check. A check is "
+                "an async def that takes the context, or an object such as "
+                "Cooldown(2, seconds=60). A hook belongs into hooks."
+            )
+    for hook in hooks:
+        if isinstance(hook, type) or _is_async(hook) or _is_bare(hook):
+            raise errors.CommandError(
+                f"{owner}: {_describe(hook)} cannot be a hook. A hook has "
+                "@hooks.hook above it, or it is an object such as Limit(1). "
+                "A check belongs into checks."
+            )
+
+
+def _is_async(value: object) -> bool:
+    """Whether this is an `async def`, or an object that acts so."""
+    # A class is no check. People may forget the brackets after it.
+    call = None if isinstance(value, type) else type(value).__call__
+    return any(map(inspect.iscoroutinefunction, (value, call)))
+
+
+def _is_bare(value: object) -> bool:
+    """Whether somebody forgot `@hooks.hook` above the function."""
+    return inspect.isasyncgenfunction(value)
+
+
+def _describe(value: object) -> str:
+    """Returns the name of a function, or of the class of an object."""
+    return str(getattr(value, "__name__", type(value).__name__))

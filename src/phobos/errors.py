@@ -131,6 +131,10 @@ class CommandError(PhobosError):
     """A command, a check or a hook is written the wrong way."""
 
 
+class ComponentError(PhobosError):
+    """A button, a menu or a form is written or used the wrong way."""
+
+
 class TaskCancelledError(PhobosError):
     """Code waited for a task, and somebody else cancelled that task."""
 

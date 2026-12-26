@@ -1,24 +1,17 @@
 """Keeps commands, and finds them by what people write or click."""
 
-from collections.abc import Callable, Mapping, Sequence
-
-import msgspec
+from collections.abc import Callable, Mapping
 
 from phobos import errors
 from phobos import hooks as hooks_lib
 from phobos import models
 from phobos.commands import base
-from phobos.commands import rules
 
 
-class Placed(msgspec.Struct, frozen=True, kw_only=True, eq=False):
+class Placed(hooks_lib.Surroundings, frozen=True, kw_only=True, eq=False):
     """A command on a shelf, with what its plugin puts around it."""
 
     command: base.AnyCommand
-    checks: Sequence[hooks_lib.Check] = ()
-    hooks: Sequence[hooks_lib.Hook] = ()
-    is_enabled: Callable[[int], bool] | None = None
-    """Whether it works in a server. Without it, it works everywhere."""
 
 
 class Shelf:
@@ -59,7 +52,7 @@ class Shelf:
                 "or make a command of a function with commands.command."
             )
         command.validate()
-        rules.check_surroundings(
+        hooks_lib.check_surroundings(
             command.describe(), placed.checks, placed.hooks
         )
         keys = command.list_keys()

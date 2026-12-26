@@ -1,7 +1,7 @@
 """Commands that are made of functions."""
 
 from collections.abc import Callable, Coroutine, Mapping, Sequence
-from typing import Any, Concatenate, Self, TypedDict, Unpack, cast, override
+from typing import Any, Concatenate, Unpack, cast, override
 
 import msgspec
 
@@ -9,9 +9,7 @@ from phobos import errors
 from phobos import hooks as hooks_lib
 from phobos import interactions
 from phobos import options as options_lib
-from phobos import shared as shared_lib
 from phobos import signatures
-from phobos.commands import base
 from phobos.commands import classes
 
 type CommandFunction = Callable[
@@ -19,32 +17,13 @@ type CommandFunction = Callable[
 ]
 """An `async def` that takes the context, options and shared values."""
 
-type ErrorFunction = Callable[
-    Concatenate[interactions.Context, Exception, ...],
-    Coroutine[Any, Any, object],
-]
-"""An `async def` that takes the context, an error and shared values."""
-
 type SuggestFunction = Callable[
     Concatenate[str, str, ...], Coroutine[Any, Any, classes.Suggestions]
 ]
 """An `async def` that takes an option's name, and what is written."""
 
 
-class BaseSettings(TypedDict, total=False):
-    """What every decorator for a command can set."""
-
-    ephemeral: bool
-    """Whether only the person who asked sees the answers."""
-
-    checks: Sequence[hooks_lib.Check]
-    """They run in this order, right before the command."""
-
-    hooks: Sequence[hooks_lib.Hook]
-    """They run around the checks and the command, the first outside."""
-
-
-class CommandSettings(BaseSettings, total=False):
+class CommandSettings(hooks_lib.BaseSettings, total=False):
     """What `command` can set."""
 
     options: Mapping[str, options_lib.Option[Any]]
@@ -60,80 +39,10 @@ class CommandSettings(BaseSettings, total=False):
     """Whether `!name` works, if the bot has a prefix."""
 
 
-class FunctionBased(base.RunnableCommand):
-    """What all commands made of functions share."""
-
-    def __init__(
-        self, name: str, function_name: str, settings: BaseSettings
-    ) -> None:
-        """Keeps the settings.
-
-        Args:
-            name: What people write or click.
-            function_name: What programmers call it.
-            settings: What the decorator got.
-        """
-        self.name = name
-        self.ephemeral = settings.get("ephemeral", False)
-        self.checks = settings.get("checks", ())
-        self.hooks = settings.get("hooks", ())
-        self._function_name = function_name
-        self._error_handler: signatures.SharedFunction | None = None
-        self._values = shared_lib.Values()
-
-    @override
-    def describe(self) -> str:
-        return self._function_name
-
-    def handles_errors[F: ErrorFunction](self, function: F) -> F:
-        """Marks the function that gets the errors of this command.
-
-        It gets no refused checks. If it raises the error again, the
-        handler of the bot takes over.
-
-        Args:
-            function: An `async def`. After the context and the error,
-                it can ask for shared values.
-
-        Raises:
-            errors.SignatureError: Phobos could not call the function.
-        """
-        self._error_handler = signatures.SharedFunction(
-            function, given=(interactions.Context, Exception)
-        )
-        return function
-
-    @override
-    async def on_error(
-        self, context: interactions.Context, error: Exception
-    ) -> None:
-        if self._error_handler is None:
-            raise error
-        await self._error_handler.call(self._values, context, error)
-
-    @override
-    def list_missing(self, path: str, values: shared_lib.Values) -> list[str]:
-        sentences = [
-            sentence
-            for needs in self.list_needs()
-            for sentence in values.list_missing(path, needs)
-        ]
-        return super().list_missing(path, values) + sentences
-
-    def list_needs(self) -> list[Mapping[str, type]]:
-        """Returns the shared values that each function asks for."""
-        handler = self._error_handler
-        return [] if handler is None else [handler.needs]
-
-    @override
-    def prepare(self, values: shared_lib.Values) -> Self:
-        use = super().prepare(values)
-        use._values = values
-        return use
-
-
-class FunctionCommand(FunctionBased, classes.Command):
+class FunctionCommand(hooks_lib.FunctionBased, classes.Command):
     """A command made of a function. `commands.command` makes one."""
+
+    known_settings = CommandSettings.__optional_keys__
 
     def __init__(
         self,
@@ -158,9 +67,8 @@ class FunctionCommand(FunctionBased, classes.Command):
         """
         signature = signatures.read(function, options=settings.get("options"))
         own_name = signature.name.rpartition(".")[2]
-        super().__init__(
-            own_name if name is None else name, signature.name, settings
-        )
+        super().__init__(signature.name, settings)
+        self.name = own_name if name is None else name
         self.description = (
             signature.summary if description is None else description
         )

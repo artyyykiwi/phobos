@@ -1,5 +1,6 @@
 """Calls a function that asks for shared values."""
 
+from collections.abc import Mapping
 from typing import Any
 
 from phobos import errors
@@ -12,7 +13,11 @@ class SharedFunction:
     """A function that takes some values, and shared ones after them."""
 
     def __init__(
-        self, function: functions.Function, *, given: tuple[type, ...]
+        self,
+        function: functions.Function,
+        *,
+        given: tuple[type, ...],
+        named: Mapping[str, object] = {},
     ) -> None:
         """Reads the function once, so a call costs nothing extra.
 
@@ -20,12 +25,15 @@ class SharedFunction:
             function: An `async def`.
             given: The types of the values that every call passes in.
                 Only the last one is compared with the function.
+            named: The types of the values that come by their name.
 
         Raises:
             errors.SignatureError: Phobos could not call the function,
-                or its last parameter has another type.
+                or a parameter has another type.
         """
-        signature = reading.read_handler(function, given=len(given))
+        signature = reading.read_handler(
+            function, given=len(given), named=named
+        )
         if not signature.accepts(given[-1]):
             names = " or ".join(kind.__name__ for kind in signature.takes)
             raise errors.SignatureError(
@@ -36,7 +44,9 @@ class SharedFunction:
         self.needs = signature.shared
         self._function = function
 
-    async def call(self, values: shared_lib.Values, *given: object) -> Any:  # noqa: ANN401
+    async def call(
+        self, values: shared_lib.Values, /, *given: object, **named: object
+    ) -> Any:  # noqa: ANN401
         """Calls the function, and closes what was opened for it."""
         async with values.open(self.needs) as opened:
-            return await self._function(*given, **opened)
+            return await self._function(*given, **named, **opened)

@@ -2,6 +2,7 @@
 
 from phobos.options.arranging import arrange
 from phobos.options.arranging import check_name
+from phobos.options.arranging import find_in_class
 from phobos.options.asking import Choices
 from phobos.options.asking import attachment
 from phobos.options.asking import boolean
@@ -31,6 +32,7 @@ __all__ = [
     "channel",
     "check_name",
     "choices_from",
+    "find_in_class",
     "integer",
     "number",
     "role",

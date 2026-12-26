@@ -399,6 +399,49 @@ def test_checks_and_hooks_cannot_change_places(
     assert registry.payload() == []
 
 
+@pytest.mark.parametrize(
+    ("attributes", "text"),
+    [
+        ({"check": [hooks.guild_only]}, "'check'. Did you mean checks"),
+        ({"hook": (hooks.Limit(1),)}, "'hook'. Did you mean hooks"),
+        ({"ephemral": True}, "'ephemral'. Did you mean ephemeral"),
+    ],
+)
+def test_a_class_with_a_typing_mistake_is_refused(
+    registry, attributes, text
+) -> None:
+    async def run(self, context: interactions.Context) -> None: ...
+
+    texts = {"name": "ban", "description": "Ban"}
+    base = type("Base", (commands.Command,), {**texts, "run": run})
+    wrong = type("Ban", (base,), attributes)
+    # The mistake can stand in a class above, or in `__init__`.
+    late = base()
+    vars(late).update(attributes)
+
+    for command in (wrong(), type("Child", (wrong,), {})(), late):
+        with pytest.raises(errors.CommandError, match=text):
+            registry.add(command)
+    assert registry.payload() == []
+
+
+def test_a_class_can_have_attributes_of_its_own(registry) -> None:
+    class Library(commands.Command):
+        name = "library"
+        description = "Shows a book"
+        books = ("Dune", "Emma")
+        hook = "A captain has one."
+        _checks = (hooks.guild_only,)
+        checks = _checks
+
+        async def run(self, context: interactions.Context) -> None: ...
+
+        def check(self) -> bool:
+            return True
+
+    registry.add(Library())
+
+
 # What Phobos lets through, Discord takes.
 
 
@@ -427,3 +470,27 @@ def test_random_commands_that_phobos_takes_are_fine_for_discord() -> None:
         assert list(problems) == []
         taken += 1
     assert taken > 100
+
+
+@pytest.mark.parametrize(
+    "decorate",
+    [
+        commands.command,
+        commands.user_command,
+        commands.message_command,
+        commands.Group("mod", "Moderation").command,
+    ],
+)
+def test_a_setting_that_does_not_exist_is_refused(decorate) -> None:
+    # Without this, a command would run without its check.
+    async def ban(context: interactions.Context) -> None: ...
+
+    async def click(context: interactions.Context, target) -> None: ...
+
+    is_click = "message" in str(decorate) or "user" in str(decorate)
+    with pytest.raises(errors.CommandError) as caught:
+        decorate("ban", check=[1])(click if is_click else ban)
+
+    assert "there is no setting 'check'. Did you mean checks?" in str(
+        caught.value
+    )

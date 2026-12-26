@@ -30,9 +30,18 @@ PICTURE_DESCRIPTION: Final = 1_024
 
 ROWS: Final = 5
 ROW_PARTS: Final = 5
-BUTTON_DATA: Final = 100
+PART_DATA: Final = 100
+"""For the `custom_id` of a button or a menu."""
+
 BUTTON_LABEL: Final = 80
 BUTTON_LINK: Final = 512
+
+MENU_OPTIONS: Final = 25
+MENU_PLACEHOLDER: Final = 150
+MENU_PICKS: Final = 25
+OPTION_LABEL: Final = 100
+OPTION_VALUE: Final = 100
+OPTION_DESCRIPTION: Final = 100
 
 POLL_QUESTION: Final = 300
 POLL_ANSWERS: Final = 10

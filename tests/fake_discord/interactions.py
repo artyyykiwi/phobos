@@ -1,12 +1,14 @@
 """People who use commands, buttons and chat, and Discord's rules."""
 
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 import dataclasses
 import itertools
 import re
 import time
 import typing
 from typing import Any
+
+from fake_discord import components as components_lib
 
 if typing.TYPE_CHECKING:
     from fake_discord import rest
@@ -126,6 +128,65 @@ class FakePerson:
         data = {"custom_id": custom_id, "component_type": 2}
         return self._send(COMPONENT, data, message=message)
 
+    def press(self, label: str, message: Json) -> Json:
+        """Clicks the button with this text, if it is not grey."""
+        for part in components_lib.list_parts(message["components"]):
+            if part["type"] == 2 and part.get("label") == label:
+                assert not part.get("disabled"), f"{label!r} is grey"
+                return self.click(part["custom_id"], message)
+        raise AssertionError(f"The message has no button {label!r}")
+
+    def pick(self, message: Json, *picked: object) -> Json:
+        """Picks from the only menu of a message.
+
+        Args:
+            message: The message with the menu.
+            *picked: The texts that the person sees, or the data of
+                people, roles and channels.
+        """
+        (menu,) = [
+            part
+            for part in components_lib.list_parts(message["components"])
+            if part["type"] in components_lib.MENUS
+        ]
+        kind = menu["type"]
+        data = {"custom_id": menu["custom_id"], "component_type": kind}
+        answer, resolved = _choose(menu, picked)
+        if kind != components_lib.TEXT_MENU:
+            data["resolved"] = resolved
+        return self._send(COMPONENT, data | answer, message=message)
+
+    def fill(self, **values: object) -> Json:
+        """Fills in the form that is open, and sends it.
+
+        Args:
+            **values: What the person enters, by the `custom_id` of the
+                field. The app refuses what does not fit.
+        """
+        form = self.answer
+        assert form["type"] == 9, "No form is open"
+        data = form["data"]
+        parts, resolved = [], {}
+        for number, part in enumerate(data["components"]):
+            sent = {"type": part["type"], "id": number * 2 + 1}
+            if field := part.get("component"):
+                name = field["custom_id"]
+                answer, found = _enter(field, values.pop(name, None))
+                sent["component"] = {
+                    "type": field["type"],
+                    "id": number * 2 + 2,
+                    "custom_id": name,
+                } | answer
+                for kind, objects in found.items():
+                    resolved.setdefault(kind, {}).update(objects)
+            parts.append(sent)
+        assert not values, f"The form has no {set(values)}"
+        sent = {"custom_id": data["custom_id"], "components": parts}
+        if resolved:
+            sent["resolved"] = resolved
+        before = self._discord.interactions[self.tokens[-1]]
+        return self._send(FORM, sent, message=before.message)
+
     def write(self, text: str, *, files: Sequence[str] = ()) -> Json:
         """Writes a message into the channel.
 
@@ -224,6 +285,50 @@ class FakePerson:
             if command["name"] == name and command["type"] in kinds:
                 return command
         raise AssertionError(f"Discord shows no {name!r}")
+
+
+def _choose(menu: Json, picked: Iterable[object]) -> tuple[Json, Json]:
+    """Returns the values of a menu, and the objects behind them."""
+    picked = list(picked)
+    low, high = menu.get("min_values", 1), menu.get("max_values", 1)
+    assert low <= len(picked) <= high, f"Pick {low} to {high}"
+    if menu["type"] == components_lib.TEXT_MENU:
+        known = {one["label"]: one["value"] for one in menu["options"]}
+        return {"values": [known[label] for label in picked]}, {}
+    resolved: Json = {}
+    for one in picked:
+        kind = components_lib.MENUS[menu["type"]]
+        if kind == "mentionables":
+            kind = "users" if "username" in one else "roles"
+        resolved.setdefault(kind, {})[one["id"]] = one
+    return {"values": [one["id"] for one in picked]}, resolved
+
+
+def _enter(field: Json, value: Any) -> tuple[Json, Json]:
+    """Returns what the app sends for one field of a form."""
+    kind = field["type"]
+    empty = value in (None, "", [])
+    if kind == components_lib.CHECKBOX:
+        return {"value": bool(value)}, {}
+    assert not (empty and field.get("required", True)), "It is required"
+    if kind == components_lib.TEXT_INPUT:
+        text = value or ""
+        low, high = field.get("min_length", 0), field.get("max_length", 4000)
+        assert empty or low <= len(text) <= high, "The length does not fit"
+        return {"value": text}, {}
+    if kind == components_lib.UPLOAD:
+        names = value or []
+        assert empty or field.get("min_values", 1) <= len(names)
+        assert len(names) <= field.get("max_values", 1), "Too many files"
+        files = {
+            str(7000 + number): {"id": str(7000 + number), "filename": name}
+            for number, name in enumerate(names)
+        }
+        return {"values": list(files)}, {"attachments": files}
+    assert kind in components_lib.MENUS, f"Nobody taught me type {kind}"
+    if empty:
+        return {"values": []}, {}
+    return _choose(field, value if isinstance(value, list) else [value])
 
 
 def find_problems(commands: list[Json]) -> Iterator[tuple[str, str]]:

@@ -4,11 +4,11 @@ import abc
 from collections.abc import Callable, Coroutine, Mapping
 from typing import Any, Concatenate, Unpack, override
 
+from phobos import hooks as hooks_lib
 from phobos import interactions
 from phobos import models
 from phobos import signatures
 from phobos.commands import base
-from phobos.commands import functions
 from phobos.commands import rules
 
 type ClickFunction[T] = Callable[
@@ -72,14 +72,14 @@ class MessageCommand(ClickCommand[models.Message]):
         return resolved.messages
 
 
-class FunctionClickCommand[T](functions.FunctionBased, ClickCommand[T]):
+class FunctionClickCommand[T](hooks_lib.FunctionBased, ClickCommand[T]):
     """What both kinds of right clicks share when they are functions."""
 
     def __init__(
         self,
         function: ClickFunction[T],
         name: str,
-        settings: functions.BaseSettings,
+        settings: hooks_lib.BaseSettings,
         *,
         target_type: type[T],
     ) -> None:
@@ -92,7 +92,8 @@ class FunctionClickCommand[T](functions.FunctionBased, ClickCommand[T]):
         self._function = signatures.SharedFunction(
             function, given=(interactions.Context, target_type)
         )
-        super().__init__(name, self._function.name, settings)
+        super().__init__(self._function.name, settings)
+        self.name = name
 
     @override
     async def run(self, context: interactions.Context, target: T, /) -> None:
@@ -114,7 +115,7 @@ class FunctionMessageCommand(
 
 
 def user_command(
-    name: str, **settings: Unpack[functions.BaseSettings]
+    name: str, **settings: Unpack[hooks_lib.BaseSettings]
 ) -> Callable[[ClickFunction[models.User]], FunctionUserCommand]:
     """Makes a command for a right click on a person.
 
@@ -139,7 +140,7 @@ def user_command(
 
 
 def message_command(
-    name: str, **settings: Unpack[functions.BaseSettings]
+    name: str, **settings: Unpack[hooks_lib.BaseSettings]
 ) -> Callable[[ClickFunction[models.Message]], FunctionMessageCommand]:
     """Makes a command for a right click on a message.
 

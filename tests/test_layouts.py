@@ -547,8 +547,123 @@ def test_two_buttons_cannot_have_the_same_data() -> None:
 
     for message in (classic, layout):
         assert problems(message) == (
-            "button data: 2 buttons have 'a', but each needs its own",
+            "custom_id: button 'Read' and button 'Read' have the same, but "
+            "each needs its own",
         )
+
+
+def test_the_problem_with_twins_does_not_show_their_data() -> None:
+    menu = models.UserSelect(custom_id="private", placeholder="Who?")
+    twins = layouts.layout(
+        layouts.row(menu), layouts.row(button("private", "Ada"))
+    )
+
+    assert problems(twins) == (
+        "custom_id: menu 'Who?' and button 'Ada' have the same, but each "
+        "needs its own",
+    )
+
+
+def menu(**changes) -> models.StringSelect:
+    option = models.SelectOption(label="Red", value="r")
+    changes = {"custom_id": "color", "options": (option,)} | changes
+    return models.StringSelect(**changes)
+
+
+MENUS = [
+    menu(),
+    models.UserSelect(custom_id="x"),
+    models.RoleSelect(custom_id="x"),
+    models.MentionableSelect(custom_id="x"),
+    models.ChannelSelect(custom_id="x"),
+]
+
+
+@pytest.mark.parametrize("part", MENUS)
+def test_a_menu_stands_alone_in_a_row(part) -> None:
+    alone = "layouts.row: a menu must stand alone in its row"
+    other = models.UserSelect(custom_id="other")
+
+    layouts.check(layouts.layout(layouts.box(layouts.row(part))))
+    layouts.check(layouts.Message(components=[layouts.row(part)]))
+    for wrong in ((part, button()), (button(), part), (part, other)):
+        row = layouts.row(*wrong)
+        assert problems(layouts.layout(row)) == (alone,)
+    for wrong in (
+        layouts.layout(part),
+        layouts.layout(layouts.box(part)),
+        layouts.layout(layouts.section("x", beside=part)),
+        layouts.Message(content="x", components=[part]),
+    ):
+        (problem,) = problems(wrong)
+        assert problem.startswith("a menu cannot stand in ")
+        assert problem.endswith("only in layouts.row")
+
+
+@pytest.mark.parametrize(
+    ("part", "expected"),
+    [
+        (
+            menu(custom_id="x" * 101, placeholder="x" * 151),
+            [
+                "menu data: 101 characters, the limit is 100",
+                "menu placeholder: 151 characters, the limit is 150",
+            ],
+        ),
+        (menu(custom_id=""), ["menu data: it cannot be empty"]),
+        (menu(options=()), ["menu options: it cannot be empty"]),
+        (menu(min_values=0), ["menu picks: 0 needs required=False too"]),
+        *(
+            (
+                menu(min_values=low, max_values=high),
+                [
+                    f"menu picks: {low} to {high}, but the most is 25, and "
+                    "the first number cannot be larger"
+                ],
+            )
+            for low, high in ((2, 1), (1, 26), (-1, 1))
+        ),
+        (
+            menu(
+                options=[
+                    models.SelectOption(
+                        label="x" * 101, value="x" * 101, description="x" * 101
+                    ),
+                    models.SelectOption(),
+                ]
+            ),
+            [
+                "menu option 1 label: 101 characters, the limit is 100",
+                "menu option 1 value: 101 characters, the limit is 100",
+                "menu option 1 description: 101 characters, the limit is 100",
+                "menu option 2 label: it cannot be empty",
+                "menu option 2 value: it cannot be empty",
+            ],
+        ),
+        (
+            menu(options=[models.SelectOption(label="x", value="x")] * 2),
+            ["menu options: two have the same value, but each needs its own"],
+        ),
+    ],
+)
+def test_the_limits_of_a_menu(part, expected) -> None:
+    assert list(problems(layouts.layout(layouts.row(part)))) == expected
+
+
+def test_a_menu_has_up_to_25_options() -> None:
+    options = [
+        models.SelectOption(label=str(number), value=str(number))
+        for number in range(26)
+    ]
+
+    for part in (
+        menu(options=options[1:], min_values=25, max_values=25),
+        menu(min_values=0, required=False),
+    ):
+        layouts.check(layouts.layout(layouts.row(part)))
+    assert problems(layouts.layout(layouts.row(menu(options=options)))) == (
+        "menu options: 26, the limit is 25",
+    )
 
 
 def test_an_unknown_part_is_sent_as_it_is() -> None:

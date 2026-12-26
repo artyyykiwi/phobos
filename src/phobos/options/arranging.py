@@ -1,4 +1,4 @@
-"""Discord's rules for all options of one command."""
+"""Finds the options of one command, and checks them together."""
 
 from collections.abc import Mapping
 import re
@@ -11,6 +11,23 @@ _MOST_OPTIONS = 25
 # Discord allows letters and digits of every alphabet. Hindi and Thai
 # also need their vowel signs, which Python does not count as letters.
 _NAME: Final = re.compile(r"[-\w\u02bc\u0900-\u097f\u0e00-\u0e7f]{1,32}")
+
+
+def find_in_class[T](owner: type, kind: type[T]) -> dict[str, T]:
+    """Returns what a class asks for, with the inherited things first.
+
+    Args:
+        owner: The class.
+        kind: What to look for, such as `Option`.
+    """
+    found: dict[str, T] = {}
+    for parent in reversed(owner.__mro__):
+        for name, value in vars(parent).items():
+            if isinstance(value, kind):
+                found[name] = value
+            else:
+                found.pop(name, None)  # A subclass took it away.
+    return found
 
 
 def check_name(name: str) -> None:

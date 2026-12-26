@@ -94,7 +94,10 @@ def read(
 
 
 def read_handler(
-    function: functions.Function, *, given: int = 1
+    function: functions.Function,
+    *,
+    given: int = 1,
+    named: Mapping[str, object] = {},
 ) -> HandlerSignature:
     """Reads a function that takes no options, only shared values.
 
@@ -103,6 +106,7 @@ def read_handler(
         given: How many values come before the shared ones. An event
             handler gets one, and a right click gives two. Only the type
             of the last one is read.
+        named: The types of more values that come by their name.
 
     Raises:
         errors.SignatureError: Phobos could not call this function. The
@@ -110,10 +114,25 @@ def read_handler(
     """
     opened = functions.OpenFunction(function)
     before, after = opened.split(given)
+    names = [parameter.name for parameter in after]
+    for name in named:
+        if name not in names:
+            raise opened.error(
+                f"it needs a parameter {name!r} for what Phobos passes in."
+                f"{errors.did_you_mean(name, names)}"
+            )
     needs: dict[str, type] = {}
     for parameter in after:
         hint = opened.read_hint(parameter)
-        if hint is not None and hint.is_shared:
+        if parameter.name in named:
+            opened.check_kind(parameter)
+            wanted = named[parameter.name]
+            if hint is not None and hint.base != wanted:
+                raise opened.error(
+                    f"{parameter.name!r} gets {hints.describe(wanted)}, but "
+                    f"its type is {hints.describe(hint.base)}. Change it."
+                )
+        elif hint is not None and hint.is_shared:
             needs[parameter.name] = opened.read_shared(parameter, hint)
         elif functions.is_required(parameter):
             raise opened.error(

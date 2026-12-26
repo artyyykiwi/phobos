@@ -7,6 +7,7 @@ import aiohttp
 import pytest
 
 import fake_discord
+from fake_discord import components
 from fake_discord import interactions
 from fake_discord import rest as fake_rest
 from phobos import errors
@@ -229,6 +230,91 @@ def test_the_fake_takes_only_answers_that_fit(kind, answer, code):
     assert (problem and problem[1]) == code
     used.at -= 3.1
     assert used.find_problem(answer) == (404, 10062, "Unknown interaction")
+
+
+def field(kind=4, **changes):
+    """Returns a question with a field that Discord accepts."""
+    more = {
+        3: {"options": [{"label": "a", "value": "a"}]},
+        4: {"style": 1},
+        21: {"options": [{"label": n, "value": n} for n in "ab"]},
+    }
+    inside = {"type": kind, "custom_id": f"x{kind}"} | more.get(kind, {})
+    label = changes.pop("label", "Why?")
+    return {"type": 18, "label": label, "component": inside | changes}
+
+
+def form(*parts, **changes):
+    known = {"custom_id": "x", "title": "Form", "components": parts}
+    return known | changes
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        form(),
+        form(*(field(custom_id=str(n)) for n in range(6))),
+        form(field(), title=""),
+        form(field(), title="x" * 46),
+        form(field(), custom_id=""),
+        form(field(), custom_id="x" * 101),
+        form(field(), field()),
+        form(field(label="")),
+        form(field(label="x" * 46)),
+        form(field()["component"]),
+        form({"type": 1, "components": [field()["component"]]}),
+        form(field(2)),
+        form(field(5, disabled=True)),
+        form(field(4, min_length=5, max_length=4)),
+        form(field(4, max_length=4001)),
+        form(field(4, placeholder="x" * 101)),
+        form(field(4, label="Old") | {"label": "x" * 46}),
+        form(field(3, options=[])),
+        form(field(19, max_values=11)),
+        form(field(19, file_types=["png"])),
+        form(field(19, file_types=[".pdf", ".pdf"])),
+        form(field(19, file_types=[f".{n}" for n in range(11)])),
+        form(field(21, options=[{"label": "a", "value": "a"}])),
+    ],
+)
+def test_the_fake_refuses_forms_that_discord_refuses(wrong):
+    assert list(components.find_form_problems(wrong))
+
+
+def test_the_fake_takes_good_forms():
+    kinds = (3, 4, 5, 19, 23)
+    note = {"type": 10, "content": "Read this first"}
+
+    files = field(19, file_types=["image", ".pdf"])
+
+    for good in (
+        form(*map(field, kinds)),
+        form(note, field(21), field(28), files),
+    ):
+        assert list(components.find_form_problems(good)) == []
+
+
+def test_the_fake_refuses_rows_that_discord_refuses():
+    button = {"type": 2, "style": 1, "label": "x", "custom_id": "a"}
+    menu = {"type": 5, "custom_id": "b"}
+
+    def problems(*parts: dict) -> list:
+        row = {"type": 1, "components": list(parts)}
+        return list(components.find_message_problems([row]))
+
+    assert problems(button) == problems(menu) == []
+    for wrong in (
+        [],
+        [button, menu],
+        [button, button],
+        [button | {"custom_id": "x" * 101}],
+        [button | {"label": "x" * 81}],
+        [menu | {"min_values": 0}],
+        [menu | {"max_values": 26}],
+        [menu | {"placeholder": "x" * 151}],
+        [button | {"custom_id": str(n)} for n in range(6)],
+    ):
+        assert problems(*wrong)
 
 
 async def test_the_fake_turns_a_follow_up_after_thinking_into_an_edit():

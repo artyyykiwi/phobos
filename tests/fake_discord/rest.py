@@ -16,6 +16,7 @@ from typing import Any, Self
 from aiohttp import web
 import msgspec
 
+from fake_discord import components as components_lib
 from fake_discord import interactions as interactions_lib
 
 TOKEN = "fake-token"
@@ -534,6 +535,10 @@ class FakeREST:
             message["attachments"] = self._attach(call, data, [])
         if kind == 5:
             message["flags"] |= interactions_lib.LOADING
+        if kind == 9:
+            for problem in components_lib.find_form_problems(data):
+                raise bad_form(*problem)
+            message = None  # There is nothing that an edit could change.
         if known and known.message and kind in {6, 7}:
             changes = message if kind == 7 else {}
             message = known.message | changes | {"id": known.message["id"]}
@@ -749,6 +754,9 @@ def check_message(call: Call, data: Json) -> None:
         raise bad_form("components.0.type", "Value must be one of (1,).")
     if len(data.get("content") or "") > 2000:
         raise bad_form("content", "Must be 2000 or fewer in length.")
+    parts = data.get("components") or []
+    for problem in components_lib.find_message_problems(parts):
+        raise bad_form(*problem)
     names = ("content", "embeds", "components", "poll", "attachments")
     if not call.files and not any(data.get(name) for name in names):
         raise RefusedError(400, 50006, "Cannot send an empty message")

@@ -18,10 +18,12 @@ import pytest
 import fake_discord
 from fake_discord import rest as fake_rest
 from phobos import commands
+from phobos import components
 from phobos import endpoint
 from phobos import errors
 from phobos import events
 from phobos import interactions
+from phobos import layouts
 from phobos import models
 from phobos import restful
 from phobos.endpoint import interactions as endpoint_interactions
@@ -188,6 +190,45 @@ async def test_a_wrong_signature_is_refused_and_a_right_one_is_answered(
 
     assert ada.answer["message"]["content"] == "You rolled 6"
     assert not api.public
+
+
+async def test_commands_and_buttons_share_one_endpoint(discord) -> None:
+    @components.button("again", "Again", components.Empty)
+    async def again(
+        context: interactions.Context, state: components.Empty
+    ) -> None:
+        await context.update("Again")
+
+    @commands.command()
+    async def ask(context: interactions.Context) -> None:
+        """Ask."""
+        row = layouts.row(again.build(components.Empty()))
+        await context.respond("Once", components=[row])
+
+    async with (
+        fake_discord.FakeREST() as api,
+        restful.RESTClient(fake_rest.TOKEN, url=api.url) as rest,
+    ):
+        slash = commands.CommandRegistry(rest)
+        slash.add(ask)
+        clicks = components.ComponentRegistry(rest)
+        clicks.add(again)
+        await rest.set_commands(9, slash.payload())
+        ada = fake_discord.FakePerson(api)
+
+        async def handle(event: events.InteractionCreate) -> None:
+            await slash.handle(event)
+            await clicks.handle(event)
+
+        door = endpoint.InteractionEndpoint(discord.public_key, handle)
+        async with door, serve(door) as url:
+            await discord.send(url, ada.use("ask"))
+            await fake_discord.until(lambda: api.answers)
+            event = ada.press("Again", ada.answer["message"])
+            await discord.send(url, event)
+            await fake_discord.until(lambda: ada.tokens[-1] in api.answers)
+
+    assert ada.answer["message"]["content"] == "Again"
 
 
 # Who may come in.

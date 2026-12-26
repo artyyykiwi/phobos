@@ -1,22 +1,19 @@
 """Knows all commands of a bot, and runs them."""
 
-from collections.abc import Callable, Coroutine, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 import functools
 import logging
-from typing import Any, Final, TypeGuard, override
+from typing import Any, Final, TypeGuard, Unpack, override
 
 from phobos import errors
 from phobos import events
 from phobos import hooks as hooks_lib
 from phobos import interactions
 from phobos import models
-from phobos import shared as shared_lib
-from phobos import signatures
 from phobos.commands import base
 from phobos.commands import classes
 from phobos.commands import clicks
 from phobos.commands import finding
-from phobos.commands import functions
 from phobos.commands import groups
 from phobos.commands import reading
 from phobos.commands import rules
@@ -32,7 +29,7 @@ _LIMITS: Final = {
 """How many commands of each kind one bot can have."""
 
 
-class CommandRegistry(groups.CommandHolder):
+class CommandRegistry(groups.CommandHolder, hooks_lib.Registry):
     """All commands of a bot, in any style.
 
     It answers whatever `handle` gets, from the gateway or from a web
@@ -42,33 +39,18 @@ class CommandRegistry(groups.CommandHolder):
     def __init__(
         self,
         rest: interactions.AnswerCalls,
-        *,
-        shared: shared_lib.Values | None = None,
-        checks: Sequence[hooks_lib.Check] = (),
-        hooks: Sequence[hooks_lib.Hook] = (),
-        supervisor: interactions.Supervisor | None = None,
+        **settings: Unpack[hooks_lib.RegistrySettings],
     ) -> None:
         """Starts without commands.
 
         Args:
             rest: What sends the answers, such as a `RESTClient`.
-            shared: What functions can ask for. Without it, the registry
-                has its own.
-            checks: They run before the checks of every command.
-            hooks: They run around the hooks of every command.
-            supervisor: What deals with errors. Without it, the registry
-                has its own.
+            **settings: See `hooks.RegistrySettings`.
 
         Raises:
             errors.CommandError: A check or a hook could not work.
         """
-        rules.check_surroundings(type(self).__name__, checks, hooks)
-        self.shared = shared_lib.Values() if shared is None else shared
-        self._rest = rest
-        self._checks = checks
-        self._hooks = hooks
-        self._supervisor = supervisor or interactions.Supervisor()
-        self._error_handler: signatures.SharedFunction | None = None
+        super().__init__(rest, **settings)
         self._shelf = shelves.Shelf(_LIMITS)
 
     @override
@@ -106,28 +88,6 @@ class CommandRegistry(groups.CommandHolder):
             )
         )
 
-    def handles_errors[F: functions.ErrorFunction](self, function: F) -> F:
-        """Marks the function that gets every error nobody else handled.
-
-        Without one, the log gets the error, and the person reads one
-        short sentence. A later function replaces the first one.
-
-        Args:
-            function: An `async def`. After the context and the error,
-                it can ask for shared values.
-
-        Raises:
-            errors.SignatureError: Phobos could not call the function.
-        """
-        handler = signatures.SharedFunction(
-            function, given=(interactions.Context, Exception)
-        )
-        self._error_handler = handler
-        self._supervisor.error_handler = functools.partial(
-            handler.call, self.shared
-        )
-        return function
-
     def payload(self) -> list[models.ApplicationCommand]:
         """Returns what `rest.set_commands` uploads.
 
@@ -146,6 +106,7 @@ class CommandRegistry(groups.CommandHolder):
                 found.append(model)
         return found
 
+    @override
     def list_missing(self) -> list[str]:
         """Returns one sentence for each thing that is not there yet.
 
@@ -162,9 +123,7 @@ class CommandRegistry(groups.CommandHolder):
                 self.shared,
             )
         ]
-        if (handler := self._error_handler) is not None:
-            sentences += self.shared.list_missing(handler.name, handler.needs)
-        return sentences
+        return sentences + super().list_missing()
 
     def find(
         self, words: Sequence[str]
@@ -232,7 +191,11 @@ class CommandRegistry(groups.CommandHolder):
         use = found.command.prepare(self.shared)
         use.fill_in(values)
         await self._supervise(
-            found, use, context, functools.partial(use.run, context)
+            use,
+            found,
+            context,
+            functools.partial(use.run, context),
+            name=found.name,
         )
 
     async def handle(self, event: events.InteractionCreate) -> None:
@@ -281,30 +244,11 @@ class CommandRegistry(groups.CommandHolder):
             raise errors.BadValueError(reading.OUTDATED)
         use = found.command.prepare(self.shared)
         await self._supervise(
-            found, use, context, functools.partial(use.run, context, target)
-        )
-
-    async def _supervise(
-        self,
-        found: finding.FoundCommand[Any],
-        use: base.RunnableCommand,
-        context: interactions.Context,
-        work: Callable[[], Coroutine[Any, Any, None]],
-    ) -> None:
-        """Does the work inside the hooks, and deals with its errors.
-
-        Args:
-            found: What people asked for.
-            use: The copy of the command for this use.
-            context: Who wants it.
-            work: What the command itself does.
-        """
-        context.is_private = use.ephemeral
-        await self._supervisor.run(
-            functools.partial(found.surround, context, work),
+            use,
+            found,
             context,
+            functools.partial(use.run, context, target),
             name=found.name,
-            on_error=use.on_error,
         )
 
     async def _suggest(self, event: events.InteractionCreate) -> None:

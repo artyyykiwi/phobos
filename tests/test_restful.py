@@ -399,7 +399,8 @@ async def test_an_answer_can_be_deleted_also_twice(discord, rest) -> None:
 
 async def test_every_kind_of_first_answer(discord, rest) -> None:
     file = layouts.File(name="a.txt", data=b"1")
-    form = {"title": "Report", "custom_id": "x", "components": []}
+    parts = [{"type": 10, "content": "Why?"}]
+    form = {"title": "Report", "custom_id": "x", "components": parts}
     tokens = [models.Secret(f"t{number}") for number in range(5)]
 
     await rest.create_answer(1, tokens[0], 6)

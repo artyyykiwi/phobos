@@ -15,6 +15,19 @@ from phobos import layouts
 from phobos import models
 
 
+class FormPayload(models.Model, frozen=True, kw_only=True):
+    """A form as Discord's JSON. `components.Form.build` makes one."""
+
+    custom_id: str
+    """Comes back with the form. 1 to 100 characters."""
+
+    title: str
+    """1 to 45 characters."""
+
+    components: tuple[models.Component, ...]
+    """1 to 5, such as a `models.Label` with a field in it."""
+
+
 class AnswerCalls(Protocol):
     """The calls that answer an interaction.
 
@@ -26,7 +39,9 @@ class AnswerCalls(Protocol):
         interaction_id: int,
         token: models.Secret,
         kind: int,
-        data: layouts.Message | Mapping[str, object] | None = None,
+        data: (
+            layouts.Message | FormPayload | Mapping[str, object] | None
+        ) = None,
         *,
         private: bool = False,
     ) -> None:
@@ -76,6 +91,8 @@ class AnswerKind(enum.IntEnum):
     """Changes the message with the button."""
 
     SUGGESTIONS = 8
+    FORM = 9
+    """Opens a form. Another form cannot do this."""
 
 
 class _Stage(enum.Enum):
@@ -157,6 +174,29 @@ class Answers:
                 self._thinks_privately = private
                 await self._begin(AnswerKind.THINKING, private=private)
 
+    async def open(self, form: FormPayload) -> None:
+        """Opens a form.
+
+        Raises:
+            errors.ComponentError: It is too late, or the person comes
+                from a form.
+        """
+        if self._event.type is models.InteractionType.MODAL_SUBMIT:
+            raise errors.ComponentError(
+                "Discord cannot open a form from another form. Answer with a "
+                "button, and open the next form from there."
+            )
+        async with self._lock:
+            if self._stage is not _Stage.NEW:
+                raise errors.ComponentError(
+                    "A form must be the first answer, and there is one "
+                    "already. Either this code answered before, or it took "
+                    "more than two seconds, and then Phobos asked Discord for "
+                    "more time. Open the form first. Slow work can wait until "
+                    "the person sends it."
+                )
+            await self._begin(AnswerKind.FORM, form)
+
     @property
     def _has_message(self) -> bool:
         """Whether there is a message with the button."""
@@ -199,7 +239,7 @@ class Answers:
     async def _begin(
         self,
         kind: AnswerKind,
-        message: layouts.Message | None = None,
+        data: layouts.Message | FormPayload | None = None,
         *,
         private: bool = False,
     ) -> None:
@@ -214,7 +254,7 @@ class Answers:
                 self._event.id,
                 self._event.token,
                 kind,
-                message,
+                data,
                 private=private,
             )
         except (errors.UnreachableError, errors.ServerError):

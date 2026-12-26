@@ -32,17 +32,24 @@ class _Rule(msgspec.Struct, frozen=True, kw_only=True):
     places: tuple[str, ...]
 
 
+_MENU: Final = _Rule(name="a menu", places=(_ROW,))
+
 _RULES: Final[dict[type[models.Component], _Rule]] = {
     models.ActionRow: _Rule(name=_ROW, places=(CLASSIC, LAYOUT, _BOX)),
     models.Button: _Rule(name="a button", places=(_ROW, _BESIDE)),
+    models.ChannelSelect: _MENU,
     models.Container: _Rule(name=_BOX, places=(LAYOUT,)),
     models.MediaGallery: _Rule(name="a gallery", places=(LAYOUT, _BOX)),
+    models.MentionableSelect: _MENU,
+    models.RoleSelect: _MENU,
     models.Section: _Rule(name=_SECTION, places=(LAYOUT, _BOX)),
     models.Separator: _Rule(name="layouts.separator", places=(LAYOUT, _BOX)),
+    models.StringSelect: _MENU,
     models.TextDisplay: _Rule(
         name="layouts.text", places=(LAYOUT, _BOX, _SECTION)
     ),
     models.Thumbnail: _Rule(name="a small picture", places=(_BESIDE,)),
+    models.UserSelect: _MENU,
 }
 """A part that is not here may stand everywhere, because it is new."""
 

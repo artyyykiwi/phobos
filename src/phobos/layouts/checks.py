@@ -159,16 +159,21 @@ def _check_parts(message: messages.Message) -> Iterator[str]:
 
 
 def _check_twins(parts: Sequence[models.Component]) -> Iterator[str]:
-    """Checks that no two buttons have the same data."""
-    counts = collections.Counter(
-        part.custom_id
-        for part in parts
-        if isinstance(part, models.Button) and part.custom_id
-    )
-    for data, count in counts.items():
-        if count > 1:
+    """Checks that no two buttons or menus have the same data."""
+    # The data can be private, so the problem names what people see.
+    names = collections.defaultdict[str, list[str]](list)
+    for part in parts:
+        match part:
+            case models.Button(custom_id=str(data)) if data:
+                names[data].append(f"button {part.label or ''!r}")
+            case models.SelectMenu(custom_id=data) if data:
+                names[data].append(f"menu {part.placeholder or ''!r}")
+            case _:
+                pass
+    for twins in names.values():
+        if len(twins) > 1:
             yield (
-                f"button data: {count} buttons have {data!r}, but each "
+                f"custom_id: {' and '.join(twins)} have the same, but each "
                 "needs its own"
             )
 
@@ -180,6 +185,9 @@ def _check_part(part: models.Component) -> Iterator[str]:
             yield from _count(
                 "parts in a row", part.components, limits.ROW_PARTS
             )
+            menus = [_is_menu(child) for child in part.components]
+            if any(menus) and len(menus) > 1:
+                yield "layouts.row: a menu must stand alone in its row"
         case models.Container():
             yield from _need("layouts.box", part.components)
         case models.Section():
@@ -191,6 +199,8 @@ def _check_part(part: models.Component) -> Iterator[str]:
             yield from _need("layouts.text", part.content)
         case models.Button():
             yield from _check_button(part)
+        case models.SelectMenu():
+            yield from _check_menu(part)
         case models.Thumbnail():
             yield from _check_picture(part)
         case models.MediaGallery():
@@ -209,9 +219,49 @@ def _check_button(button: models.Button) -> Iterator[str]:
         yield from _need("button data", button.custom_id)
     if button.style == models.ButtonStyle.LINK:
         yield from _need("button link", button.url)
-    yield from _measure("button data", button.custom_id, limits.BUTTON_DATA)
+    yield from _measure("button data", button.custom_id, limits.PART_DATA)
     yield from _measure("button label", button.label, limits.BUTTON_LABEL)
     yield from _measure("button link", button.url, limits.BUTTON_LINK)
+
+
+def _is_menu(part: models.Component) -> bool:
+    return isinstance(part, models.SelectMenu)
+
+
+def _check_menu(menu: models.SelectMenu) -> Iterator[str]:
+    yield from _need("menu data", menu.custom_id)
+    yield from _measure("menu data", menu.custom_id, limits.PART_DATA)
+    yield from _measure(
+        "menu placeholder", menu.placeholder, limits.MENU_PLACEHOLDER
+    )
+    low, high = menu.min_values, menu.max_values
+    if not (0 <= low <= high and 1 <= high <= limits.MENU_PICKS):
+        yield (
+            f"menu picks: {low} to {high}, but the most is "
+            f"{limits.MENU_PICKS}, and the first number cannot be larger"
+        )
+    if low == 0 and menu.required:
+        yield "menu picks: 0 needs required=False too"
+    if isinstance(menu, models.StringSelect):
+        yield from _check_options(menu.options)
+
+
+def _check_options(options: Sequence[models.SelectOption]) -> Iterator[str]:
+    yield from _need("menu options", options)
+    yield from _count("menu options", options, limits.MENU_OPTIONS)
+    for number, option in enumerate(options, 1):
+        name = f"menu option {number}"
+        yield from _need(f"{name} label", option.label)
+        yield from _measure(f"{name} label", option.label, limits.OPTION_LABEL)
+        yield from _need(f"{name} value", option.value)
+        yield from _measure(f"{name} value", option.value, limits.OPTION_VALUE)
+        yield from _measure(
+            f"{name} description",
+            option.description,
+            limits.OPTION_DESCRIPTION,
+        )
+    if len({option.value for option in options}) < len(options):
+        yield "menu options: two have the same value, but each needs its own"
 
 
 def _check_picture(

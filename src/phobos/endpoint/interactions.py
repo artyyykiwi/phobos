@@ -58,9 +58,10 @@ class InteractionEndpoint:
         Args:
             public_key: The public key of your application, from its
                 page in the developer portal.
-            handler: What deals with an interaction. `registry.handle`
-                ignores buttons and forms, so a bot that has some needs
-                an `async def` that looks at `event.type` first.
+            handler: What deals with an interaction. One registry can
+                do it with its `handle`. A bot with commands and buttons
+                needs an `async def` that calls `handle` of both. Each
+                one ignores what belongs to the other.
 
         Raises:
             ValueError: This cannot be a public key.

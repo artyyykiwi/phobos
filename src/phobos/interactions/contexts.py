@@ -9,6 +9,7 @@ from typing import Any, Final, override
 
 import msgspec
 
+from phobos import errors
 from phobos import events
 from phobos import layouts
 from phobos import models
@@ -103,6 +104,31 @@ class Context(abc.ABC):
         await self.change(_build(message, components))
         self.is_answered = True
 
+    async def open_form(self, form: answers.FormPayload) -> None:
+        """Opens a form in front of the person.
+
+        It must be the first answer. So do this before slow work, and
+        do that when the person sends the form. A form that comes from
+        a button or a menu can `update` its message then.
+
+        A kind of context that can open one overrides this.
+
+        Args:
+            form: What `build` of your `components.Form` returns.
+
+        Raises:
+            errors.CheckFailedError: There is no form in a chat message.
+                The person reads what to do instead.
+            errors.ComponentError: There is an answer already, or Phobos
+                asked for more time. That happens after two seconds. Or
+                the person comes from another form.
+        """
+        del form
+        raise errors.CheckFailedError(
+            "A chat message cannot open a form, so please use the slash "
+            "command instead."
+        )
+
     async def explain(self, text: str) -> None:
         """Says why something did not work. Phobos calls this.
 
@@ -185,6 +211,11 @@ class InteractionContext(Context):
     @override
     async def change(self, message: layouts.Message) -> None:
         await self._answers.change(message, private=self.is_private)
+
+    @override
+    async def open_form(self, form: answers.FormPayload) -> None:
+        await self._answers.open(form)
+        self.is_answered = True
 
     @override
     async def fetch_permissions(self) -> permissions_lib.Permissions:

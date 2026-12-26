@@ -4,13 +4,15 @@
 about each line that ends with `# wrong`, and about nothing else.
 """
 
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator, Sequence
 import contextlib
+import datetime
 from typing import Annotated, Protocol, assert_type, override
 
 from phobos import cache
 from phobos import chat
 from phobos import commands
+from phobos import components
 from phobos import endpoint
 from phobos import errors
 from phobos import events
@@ -24,6 +26,7 @@ from phobos import permissions
 from phobos import restful
 from phobos import sharding
 from phobos import shared
+from phobos import tasks
 
 type Context = interactions.Context
 
@@ -367,6 +370,182 @@ async def use_commands(rest: restful.RESTClient) -> None:
     hooks.Needs(permissions.Permissions.BAN_MEMBERS)
     hooks.Needs("BAN_MEMBERS")  # wrong
     raise errors.CheckFailedError("No.")
+
+
+class Target(models.Model, frozen=True, kw_only=True):
+    """What a button carries."""
+
+    user_id: models.Snowflake
+
+
+TARGET = Target(user_id=models.Snowflake(1))
+
+
+class Explain(components.Button[Target]):
+    """Opens a form."""
+
+    name = "explain"
+    label = "Explain"
+    state_type = Target
+
+    @override
+    async def click(self, context: Context, state: Target) -> None:
+        """Uses the state."""
+        assert_type(state.user_id, models.Snowflake)
+        await context.open_form(Reason.build(state))
+        await context.open_form(Reason)  # wrong
+        await context.open_form(Explain.build(state))  # wrong
+
+
+class OtherState(components.Button[Target]):
+    """The two places must agree."""
+
+    state_type = components.Empty  # wrong
+
+    @override
+    async def click(self, context: Context, state: Roll) -> None:  # wrong
+        """Takes another state."""
+
+
+class Color(components.Menu[Target]):
+    """Asks for a colour."""
+
+    choices = ("Red", "Blue")
+    kind = components.MenuKind.TEXT
+    state_type = Target
+
+    @override
+    async def pick(
+        self, context: Context, state: Target, values: Sequence[str]
+    ) -> None:
+        """Uses what someone picked."""
+        assert_type(self.users[0], models.User)
+        assert_type(self.channels[0].name, str | None)
+
+
+class Reason(components.Form[Target]):
+    """Asks for text."""
+
+    title = "Why?"
+    state_type = Target
+    why = components.TextField("Why?", long=True)
+    color = components.ChoiceField("Colour", choices=["Red"], required=False)
+    sure = components.CheckField("Sure?")
+    files = components.FileField("Files", max_files=2)
+    wrong = components.TextField("Why?", True)  # wrong
+    open = components.ChoiceField("Colour")  # wrong
+
+    @override
+    async def submit(self, context: Context, state: Target) -> None:
+        """Uses what someone entered."""
+        assert_type(self.why, str)
+        assert_type(self.color, str)
+        assert_type(self.sure, bool)
+        assert_type(self.files, Sequence[models.Attachment])
+        assert_type(Reason.why, components.TextField)
+
+
+class Book(components.Pages):
+    """Pages."""
+
+    name = "book"
+
+    @override
+    async def count(self) -> int:
+        """Returns one."""
+        return 1
+
+    @override
+    async def show(self, number: int) -> int:  # wrong
+        """Returns no page."""
+        return number
+
+
+Explain.build(components.Empty())  # wrong
+Color.build(TARGET, choices=["a"])
+Color.build(TARGET, choices=[1])  # wrong
+
+
+@components.button("again", "Again", Target)
+async def again(
+    context: Context, state: Target, database: shared.Shared[Database]
+) -> None:
+    """Asks for its state, and for a shared value."""
+
+
+@components.button("empty", "Empty", components.Empty)  # wrong
+async def another_state(context: Context, state: Target) -> None:
+    """The decorator promises another state."""
+
+
+@components.button("sync", "Sync", Target)  # wrong
+def not_async_button(context: Context, state: Target) -> None:
+    """This has no `async`."""
+
+
+@components.button("x", "X", Target, check=[hooks.guild_only])  # wrong
+async def typo(context: Context, state: Target) -> None:
+    """There is only `checks`."""
+
+
+@components.form(
+    "why", "Why?", Target, fields={"why": components.TextField("Why?")}
+)
+async def why(context: Context, state: Target, why: str) -> None:
+    """Takes the answer."""
+
+
+assert_type(again.build(TARGET), models.Button)
+again.build(components.Empty())  # wrong
+why.build(components.Empty())  # wrong
+
+
+def register(rest: restful.RESTClient) -> None:
+    """Adds every kind of component."""
+    clicks = components.ComponentRegistry(rest, checks=[hooks.guild_only])
+    clicks.add(Explain())
+    clicks.add(again, checks=[hooks.guild_only])
+    clicks.add(why)
+    clicks.add(Explain)  # wrong
+    clicks.add(Roll())  # wrong
+    components.ComponentRegistry(rest, check=[hooks.guild_only])  # wrong
+
+
+HOUR = datetime.timedelta(hours=1)
+
+
+@tasks.every(HOUR)
+async def tidy() -> None:
+    """Needs nothing."""
+
+
+@tasks.every(HOUR)  # wrong
+def not_async_timer() -> None:
+    """This has no `async`."""
+
+
+@tasks.every(HOUR)  # wrong
+async def two_values(first: int, second: int) -> None:
+    """Nobody can fill them in."""
+
+
+class Reports:
+    """Marked methods stay methods."""
+
+    @tasks.daily(datetime.time(9, tzinfo=datetime.UTC))
+    async def good_morning(self) -> int:
+        """Returns something, which nobody reads."""
+        return 5
+
+
+async def use_timers() -> None:
+    """Calls marked functions like others."""
+    await tidy()
+    assert_type(await Reports().good_morning(), int)
+    await Reports().good_morning(5)  # wrong
+    tasks.Timer(tasks.Every(HOUR), Reports().good_morning)
+    tasks.Timer(tasks.Every(HOUR), Reports.good_morning)  # wrong
+    tasks.every(3600)  # wrong
 
 
 memory = cache.Cache(members=True)

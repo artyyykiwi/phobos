@@ -591,6 +591,41 @@ def test_a_right_click_gives_two_values() -> None:
         signatures.read_handler(untyped, given=3)
 
 
+async def test_values_can_come_by_their_name() -> None:
+    async def submit(
+        context, *, reason: str, number: shared.Shared[int], untyped
+    ) -> str:
+        return f"{context} {reason} {number} {untyped}"
+
+    async def number(context, reason: int) -> None: ...
+
+    async def missing(context, resons: str = "") -> None: ...
+
+    async def hidden(context, reason: "only_for_types.X") -> None: ...
+
+    async def by_position(context, reason: str, /) -> None: ...
+
+    values = shared.Values()
+    values.put(int, 5)
+    named = {"reason": str, "untyped": str}
+
+    function = signatures.SharedFunction(submit, given=(str,), named=named)
+
+    assert function.needs == {"number": int}
+    text = await function.call(values, "me", reason="spam", untyped="x")
+    assert text == "me spam 5 x"
+    for wrong, expected in [
+        (number, "number: 'reason' gets str, but its type is int"),
+        (missing, "missing: it needs a parameter 'reason'.*mean resons"),
+        (hidden, "'only_for_types'"),
+        (by_position, "by_position: 'reason' .*/"),
+    ]:
+        with pytest.raises(errors.SignatureError, match=expected):
+            signatures.SharedFunction(
+                wrong, given=(str,), named={"reason": str}
+            )
+
+
 async def literal_event(x: Literal["a"]) -> None: ...
 async def number_event(x: 5) -> None: ...
 async def hidden_alias(x: "Hidden | int | str") -> None: ...

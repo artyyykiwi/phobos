@@ -1,4 +1,7 @@
-"""Code around commands: checks, limits and your own hooks."""
+"""Code around commands and buttons: checks, limits and your own hooks.
+
+It also holds what `commands` and `components` have in common.
+"""
 
 from phobos.hooks.around import Hook
 from phobos.hooks.around import hook
@@ -12,17 +15,39 @@ from phobos.hooks.limits import by_channel
 from phobos.hooks.limits import by_server
 from phobos.hooks.limits import by_user
 from phobos.hooks.limits import everyone
+from phobos.hooks.registries import Registry
+from phobos.hooks.registries import RegistrySettings
+from phobos.hooks.rules import check_list
+from phobos.hooks.rules import check_methods
+from phobos.hooks.rules import check_surroundings
+from phobos.hooks.surroundings import Surroundings
+from phobos.hooks.usable import BaseSettings
+from phobos.hooks.usable import ErrorFunction
+from phobos.hooks.usable import FunctionBased
+from phobos.hooks.usable import Named
+from phobos.hooks.usable import Usable
 
 __all__ = [
+    "BaseSettings",
     "Check",
     "Cooldown",
+    "ErrorFunction",
+    "FunctionBased",
     "Hook",
     "Key",
     "Limit",
+    "Named",
     "Needs",
+    "Registry",
+    "RegistrySettings",
+    "Surroundings",
+    "Usable",
     "by_channel",
     "by_server",
     "by_user",
+    "check_list",
+    "check_methods",
+    "check_surroundings",
     "everyone",
     "guild_only",
     "hook",
