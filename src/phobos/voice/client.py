@@ -1,0 +1,182 @@
+"""A call, as the user sees it."""
+
+import asyncio
+from collections.abc import AsyncIterable, AsyncIterator
+import logging
+import types
+from typing import Self
+
+from phobos import errors
+from phobos import models
+from phobos.voice import connection
+from phobos.voice import packets
+from phobos.voice import sessions
+from phobos.voice import sockets
+from phobos.voice import threads
+from phobos.voice import tracks
+from phobos.voice import views
+
+_log = logging.getLogger(__name__)
+
+
+class VoiceClient:
+    """One call. It sends sound, and it hears the others.
+
+    All sound is end-to-end encrypted, and nothing leaves without it.
+    The call runs in its own thread, so your program may be busy for a
+    moment. When the call is over, every method raises an error. Then
+    join again, because Discord wants a new session.
+
+    Example:
+        async with VoiceClient(session) as call:
+            await call.wait_until_encrypted()
+            await call.play(audio.open_file("song.mp3"))
+    """
+
+    def __init__(self, session: sessions.VoiceSession) -> None:
+        """Prepares the call. Nothing connects before `async with`.
+
+        Args:
+            session: What `Handshake.feed` returned.
+        """
+        self._session = session
+        self._view = views.CallView()
+        self._tracks = asyncio.Queue[tracks.Track]()
+        self._track: tracks.Track | None = None
+        self._thread: threads.LoopThread | None = None
+        self._is_open = False
+
+    @property
+    def members(self) -> frozenset[models.Snowflake]:
+        """The people in the call, without the bot itself."""
+        return self._view.members
+
+    async def __aenter__(self) -> Self:
+        """Starts to connect in the background.
+
+        Raises:
+            errors.AlreadyUsedError: The client was used before.
+        """
+        if self._thread is not None:
+            raise errors.AlreadyUsedError(
+                "VoiceClient works for one `async with` only. Each call "
+                "needs a new session and a new client."
+            )
+        user = threads.Loop(asyncio.get_running_loop())
+        self._thread = threads.LoopThread(self._run(user))
+        self._is_open = True
+        return self
+
+    async def __aexit__(
+        self,
+        kind: type[BaseException] | None,
+        error: BaseException | None,
+        trace: types.TracebackType | None,
+    ) -> None:
+        """Leaves the call, and waits until its thread has ended."""
+        self._is_open = False
+        self._end(_not_connected())
+        if self._thread is not None:
+            await self._thread.stop()
+
+    def __aiter__(self) -> AsyncIterator[packets.Packet]:
+        """Listens to everyone, from now on.
+
+        Each loop hears everything that is said while it runs, and
+        nothing from before.
+
+        Raises:
+            errors.VoiceClosedError: The call is over. The loop raises
+                it, after the last sound.
+            errors.NotConnectedError: There is no `async with` around.
+        """
+        self._find_thread()
+        return self._view.listen()
+
+    async def wait_until_encrypted(self) -> None:
+        """Waits until the others can hear the bot.
+
+        While the bot is alone in the call, there is nobody to share the
+        keys with. So this can take forever, and `asyncio.timeout` sets
+        a limit.
+
+        Raises:
+            errors.VoiceClosedError: The call is over.
+            errors.NotConnectedError: There is no `async with` around.
+        """
+        self._find_thread()
+        await self._view.wait_until_encrypted()
+
+    async def play(self, source: AsyncIterable[bytes]) -> None:
+        """Plays a sound until it ends. Cancelling stops it.
+
+        It waits while there is no encryption, so a song goes on when
+        somebody comes back into an empty call.
+
+        Args:
+            source: Opus frames of 20 ms, with 48,000 samples a second.
+                `audio.open_file` makes them. They are read about one
+                second ahead. A generator is closed at the end.
+
+        Raises:
+            errors.VoiceClosedError: The call is over.
+            errors.AlreadyUsedError: Something else is still playing.
+            errors.NotConnectedError: There is no `async with` around.
+        """
+        voice = self._find_thread()
+        if self._view.error is not None:
+            raise self._view.error
+        if self._track is not None:
+            raise errors.AlreadyUsedError(
+                "This call plays something already. Wait for the first "
+                "`play`, or cancel its task."
+            )
+        user = threads.Loop(asyncio.get_running_loop())
+        self._track = tracks.Track(user=user, voice=voice)
+        voice.call(self._tracks.put_nowait, self._track)
+        try:
+            await self._track.play(source)
+        finally:
+            self._track = None
+
+    async def _run(self, user: threads.Loop) -> None:
+        """Works on the call. Only this runs in the other thread."""
+        reason: Exception = errors.VoiceClosedError(
+            "Its thread stopped. The output of your program says why."
+        )
+        try:
+            async with sockets.connect(self._session.url) as socket:
+                await connection.Connection(
+                    socket,
+                    self._session,
+                    tracks=self._tracks,
+                    view=self._view,
+                    user=user,
+                ).run()
+        except Exception as error:
+            # Only our own errors explain themselves.
+            is_known = isinstance(error, errors.PhobosError)
+            _log.error("%s", error, exc_info=not is_known)
+            reason = error
+        finally:
+            user.call(self._end, reason)
+
+    def _end(self, error: Exception) -> None:
+        """Gives an error to everything that waits for the call."""
+        self._view.end(error)
+        if self._track is not None:
+            self._track.end(error)
+
+    def _find_thread(self) -> threads.LoopThread:
+        """Returns the call's thread, if there is an `async with`."""
+        if self._thread is None or not self._is_open:
+            raise _not_connected()
+        return self._thread
+
+
+def _not_connected() -> errors.NotConnectedError:
+    """Explains how to use the client."""
+    return errors.NotConnectedError(
+        "VoiceClient is not connected. Use it inside "
+        "`async with VoiceClient(...) as call:`."
+    )

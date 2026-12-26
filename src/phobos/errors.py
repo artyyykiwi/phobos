@@ -35,6 +35,20 @@ class GatewayClosedError(PhobosError):
         self.code = code
 
 
+class VoiceClosedError(PhobosError):
+    """A call is over. Joining again gives a new `VoiceSession`."""
+
+    def __init__(self, reason: str, *, code: int | None = None) -> None:
+        """Keeps the code, so that nobody has to read the text.
+
+        Args:
+            reason: One sentence that says what happened.
+            code: Discord's close code, or `None` if it sent none.
+        """
+        super().__init__(f"The call is over. {reason}")
+        self.code = code
+
+
 class InvalidMessageError(PhobosError):
     """Discord would refuse this message, so nothing was sent."""
 

@@ -36,7 +36,9 @@ def log(caplog) -> Iterator[pytest.LogCaptureFixture]:
     """Collects every line, and checks that none shows the token."""
     caplog.set_level("DEBUG")
     yield caplog
-    assert "fake-token" not in caplog.text
+    # `caplog.text` is empty again by now.
+    lines = [caplog.handler.format(e) for e in caplog.get_records("call")]
+    assert not [line for line in lines if "fake-token" in line]
 
 
 @pytest.fixture(autouse=True)
