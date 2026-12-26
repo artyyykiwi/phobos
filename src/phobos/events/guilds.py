@@ -1,5 +1,7 @@
 """Servers and the people in them."""
 
+import datetime
+
 from phobos import models
 from phobos.events import base
 
@@ -7,8 +9,36 @@ from phobos.events import base
 class GuildCreate(models.Guild, base.Event, frozen=True, kw_only=True):
     """A server is there: after connecting, joining or an outage."""
 
-    member_count: int = 0
+    joined_at: datetime.datetime | None = None
+    """When the bot joined."""
+
+    large: bool | None = None
+    """Whether it has so many people that Discord leaves out those who
+    are offline.
+    """
+
+    member_count: int | None = None
+    """How many people are in it, online or not. None in an outage."""
+
     members: tuple[models.Member, ...] = ()
+    """Without the intent `GUILD_PRESENCES`, or with more than 75,000
+    people, only the bot and those who are in a voice channel.
+    """
+
+    presences: tuple[models.Presence, ...] = ()
+    """Who is online, and what they do. Discord leaves out the same
+    people as in `members`.
+    """
+
+    threads: tuple[models.Channel, ...] = ()
+    """The threads that the bot may see and that are not archived."""
+
+    voice_states: tuple[models.VoiceState, ...] = ()
+    """Who is in a voice channel. `guild_id` is None in them."""
+
+    stage_instances: tuple[models.StageInstance, ...] = ()
+    guild_scheduled_events: tuple[models.GuildScheduledEvent, ...] = ()
+    soundboard_sounds: tuple[models.SoundboardSound, ...] = ()
 
 
 class GuildUpdate(models.Guild, base.Event, frozen=True, kw_only=True):
@@ -28,7 +58,10 @@ class GuildDelete(models.Model, base.Event, frozen=True, kw_only=True):
 
 
 class MemberEvent(base.Event):
-    """Someone joined or left a server."""
+    """Someone joined or left a server.
+
+    These events need the privileged intent `GUILD_MEMBERS`.
+    """
 
     __slots__ = ()
 
@@ -37,13 +70,20 @@ class MemberEvent(base.Event):
 
 
 class GuildMemberAdd(models.Member, MemberEvent, frozen=True, kw_only=True):
-    """Someone joined a server."""
+    """Someone joined a server.
+
+    Discord may also send it for someone who is in the server already.
+    It needs the privileged intent `GUILD_MEMBERS`.
+    """
 
     guild_id: models.Snowflake
 
 
 class GuildMemberRemove(models.Model, MemberEvent, frozen=True, kw_only=True):
-    """Someone left a server, or was removed."""
+    """Someone left a server, or was removed.
+
+    It needs the privileged intent `GUILD_MEMBERS`.
+    """
 
     guild_id: models.Snowflake
     user: models.User | None = None

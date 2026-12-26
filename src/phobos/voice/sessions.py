@@ -119,6 +119,7 @@ class Handshake:
         if (
             state is None
             or state.channel_id is None
+            or not state.session_id
             or server is None
             or not server.endpoint
         ):

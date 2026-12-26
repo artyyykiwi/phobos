@@ -11,6 +11,8 @@ class Model(msgspec.Struct, frozen=True, kw_only=True):
     """The base of everything that travels as JSON.
 
     Nobody can change one. `msgspec.structs.replace` makes a new one.
+    A field without a word about None is None when Discord did not send
+    it.
     """
 
 
@@ -55,9 +57,13 @@ def decode[T](raw: bytes | msgspec.Raw, kind: type[T]) -> T:
             raw, type=kind, dec_hook=_read_custom, strict=False
         )
     except (msgspec.MsgspecError, RecursionError) as error:
-        raise errors.DecodeError(
-            f"This is not a valid {kind.__name__}: {error}"
-        ) from None
+        reason = str(error)
+    # Some tools print the variables of a function that failed, and the
+    # JSON may hold a token.
+    del raw
+    raise errors.DecodeError(
+        f"This is not a valid {_write_kind(kind)}: {reason}"
+    )
 
 
 def encode(value: object) -> bytes:
@@ -69,12 +75,18 @@ def convert[T](value: object, kind: type[T]) -> T:
     """Turns plain data, such as a `dict`, into one type.
 
     Raises:
-        msgspec.ValidationError: The data does not fit. `decode` turns
-            this into a `DecodeError` that also names the outer field.
+        msgspec.ValidationError: The data does not fit. In
+            `Custom.from_json`, make it a `ValueError`. Then msgspec
+            adds the outer fields to its text.
     """
     return msgspec.convert(
         value, type=kind, dec_hook=_read_custom, strict=False
     )
+
+
+def _write_kind(kind: object) -> str:
+    """Names a type for people. `User | None` has no name of its own."""
+    return kind.__name__ if isinstance(kind, type) else str(kind)
 
 
 def _read_custom(kind: type, value: Any) -> Any:  # noqa: ANN401

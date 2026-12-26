@@ -31,6 +31,8 @@ class Secret(base.Custom):
         """
         text = token if isinstance(token, str) else token.reveal()
         if not text or not text.isprintable() or " " in text:
+            # Some tools print the variables of a function that failed.
+            del token, text
             raise ValueError(
                 "The token is empty or has a space or a line break in it. "
                 "Check DISCORD_TOKEN."

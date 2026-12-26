@@ -219,7 +219,7 @@ class CommandRegistry(groups.CommandHolder):
         """Runs a slash command or a right click."""
         data = event.data
         context = interactions.InteractionContext(event, self._rest)
-        found = self._find(data.type, data.path)
+        found = self._find(_kind_of(data), data.path)
         try:
             if found is not None and _has_options(found):
                 values = reading.read_all(found.command.options, data)
@@ -232,7 +232,7 @@ class CommandRegistry(groups.CommandHolder):
             _log.warning(
                 "Discord has another form of %s than this bot. Upload the "
                 "commands with rest.set_commands.",
-                shelves.write_name(data.type, " ".join(data.path)),
+                shelves.write_name(_kind_of(data), " ".join(data.path)),
             )
             await self._supervisor.tell(context, str(refusal))
 
@@ -277,7 +277,7 @@ class CommandRegistry(groups.CommandHolder):
     async def _suggest(self, event: events.InteractionCreate) -> None:
         """Answers someone who types in an option."""
         data = event.data
-        found = self._find(data.type, data.path)
+        found = self._find(_kind_of(data), data.path)
         written = next((each for each in data.inputs if each.focused), None)
         if (
             found is None
@@ -354,6 +354,11 @@ class CommandRegistry(groups.CommandHolder):
                     is_enabled=is_enabled,
                 )
         return None
+
+
+def _kind_of(data: models.InteractionData) -> models.CommandType:
+    """Says how someone used a command. It was no chat message."""
+    return data.type or models.CommandType.CHAT_INPUT
 
 
 def _has_options(

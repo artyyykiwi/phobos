@@ -80,6 +80,10 @@ def test_two_events_in_any_order_make_a_session(order):
     assert "secret" not in repr(session)
 
 
+def test_a_state_without_a_session_starts_no_call():
+    assert sessions(state(session_id=""), server("one")) == [None, None]
+
+
 def test_events_about_others_change_nothing():
     others = [
         state(7, user_id="5"),

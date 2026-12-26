@@ -6,12 +6,14 @@ from typing import Final
 
 import msgspec
 
+from phobos import errors
 from phobos import models
 from phobos.events import base
 from phobos.events import channels
 from phobos.events import guilds
 from phobos.events import interactions
 from phobos.events import messages
+from phobos.events import presences
 from phobos.events import sessions
 from phobos.events import voice
 
@@ -63,4 +65,9 @@ def decode(name: str, raw: bytes | msgspec.Raw) -> base.Event:
         return base.UnknownEvent(name=name, data=bytes(raw))
     if bytes(raw) == b"null":
         raw = b"{}"  # Some events carry no data at all.
-    return models.decode(raw, kind)
+    try:
+        return models.decode(raw, kind)
+    except errors.DecodeError:
+        if kind is not guilds.GuildCreate:
+            raise
+    return models.decode(presences.drop_strange(bytes(raw)), kind)

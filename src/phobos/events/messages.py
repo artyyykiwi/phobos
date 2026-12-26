@@ -5,7 +5,11 @@ from phobos.events import base
 
 
 class MessageEvent(base.Event):
-    """Something happened to one message."""
+    """Something happened to one message.
+
+    These events need the intent `GUILD_MESSAGES`, or `DIRECT_MESSAGES`
+    for direct messages.
+    """
 
     __slots__ = ()
 
@@ -15,21 +19,25 @@ class MessageEvent(base.Event):
 
 
 class MessageCreate(models.Message, MessageEvent, frozen=True, kw_only=True):
-    """Someone wrote a message. It has every field of a message."""
+    """There is a new message. It has every field of a message.
 
-    guild_id: models.Snowflake | None = None
-    member: models.Member | None = None
+    The bot's own messages come too. Compare `author.id` to skip them.
+    """
 
 
 class MessageUpdate(models.Message, MessageEvent, frozen=True, kw_only=True):
-    """A message changed. These are its new contents."""
+    """A message changed. These are its new contents.
 
-    guild_id: models.Snowflake | None = None
-    member: models.Member | None = None
+    It also comes when nobody edited the text, such as for a new preview
+    or a pin. `edited_timestamp` says when the text last changed.
+    """
 
 
 class MessageDelete(models.Model, MessageEvent, frozen=True, kw_only=True):
-    """A message is gone. Only its IDs are left."""
+    """A message is gone. Only its IDs are left.
+
+    When many go at once, Discord sends `MESSAGE_DELETE_BULK` instead.
+    """
 
     id: models.Snowflake
     channel_id: models.Snowflake

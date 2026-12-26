@@ -10,6 +10,7 @@ The parts below work alone, without a bot around them. They are tested against a
 
 | Part | What it does |
 | --- | --- |
+| `models` | Every object that Discord sends, as a typed class with helpers such as `user.avatar_url` |
 | `gateway` | Connects, stays connected, and yields typed events |
 | `restful` | Sends messages and makes any other call, within Discord's limits |
 | `layouts` | Builds embeds, polls and layouts, and checks them before they leave |
@@ -41,3 +42,15 @@ Run the tests on every supported version of Python:
 ```bash
 (set -e; for version in 3.12 3.13 3.14; do uv run --isolated --all-extras --python $version pytest -q; done)
 ```
+
+### Check the models
+
+The classes in `phobos.models` are written by hand. A script compares them with Discord's documentation and its API description. It lists every missing field, wrong type and forgotten object:
+
+```bash
+git clone --depth 1 https://github.com/discord/discord-api-docs ../discord-api-docs
+git clone --depth 1 https://github.com/discord/discord-api-spec ../discord-api-spec
+uv run python tools/compare_models --docs ../discord-api-docs --api ../discord-api-spec
+```
+
+[`tools/discord_objects.toml`](tools/discord_objects.toml) says which class stands for which object. When Phobos differs on purpose, the reason is there too.

@@ -1,42 +1,71 @@
-"""What people do with commands, buttons and forms."""
+"""What people do with commands, buttons, menus and forms.
 
-from collections.abc import Iterable, Iterator, Mapping
+`events.InteractionCreate` has the whole interaction, and this file has
+what is in it.
+"""
+
+from collections.abc import Iterable, Iterator
 from typing import Any
 
 from phobos.models import base
-from phobos.models import channels as channels_lib
 from phobos.models import commands
+from phobos.models import components as components_lib
 from phobos.models import enums
-from phobos.models import guilds
-from phobos.models import messages as messages_lib
+from phobos.models import messages
 from phobos.models import snowflakes
-from phobos.models import users as users_lib
+from phobos.models import unique
 
 
-class InteractionType(enums.OpenEnum):
-    """What someone did."""
+class InteractionCallbackType(enums.OpenEnum):
+    """What a bot does with an interaction."""
 
-    PING = 1
-    """Nothing. Discord looks whether a web server is there."""
+    PONG = 1
+    """Tells Discord that the web server is there."""
 
-    APPLICATION_COMMAND = 2
-    MESSAGE_COMPONENT = 3
-    """They clicked a button, or picked from a menu."""
+    CHANNEL_MESSAGE_WITH_SOURCE = 4
+    """Answers with a message."""
 
-    APPLICATION_COMMAND_AUTOCOMPLETE = 4
-    """They type, and want suggestions."""
+    DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE = 5
+    """Asks for more time. People see that the bot is thinking."""
 
-    MODAL_SUBMIT = 5
-    """They sent a form."""
+    DEFERRED_UPDATE_MESSAGE = 6
+    """Asks for more time, and people see nothing.
+
+    Only for a button, a menu or a form.
+    """
+
+    UPDATE_MESSAGE = 7
+    """Changes the message with the button or the menu."""
+
+    APPLICATION_COMMAND_AUTOCOMPLETE_RESULT = 8
+    """Suggests values while someone types."""
+
+    MODAL = 9
+    """Opens a form. A form cannot open another one."""
+
+    PREMIUM_REQUIRED = 10
+    """Old. A button with the style `PREMIUM` does it better."""
+
+    LAUNCH_ACTIVITY = 12
+    """Opens the activity of the app."""
+
+    SOCIAL_LAYER_SKU_PURCHASE_ELIGIBILITY = 13
+    """Tells Discord whether someone may buy something in the game."""
 
 
+# In the next two classes, `value` takes anything. If Discord invents a
+# new kind of answer, the rest of the interaction must still arrive.
 class CommandInput(base.Model, frozen=True, kw_only=True):
     """One option of a command, as someone filled it in."""
 
     name: str
     type: commands.OptionType
     value: Any = None
-    """Text, a number, or yes or no. A person or a file is an ID."""
+    """Text, a number, or yes or no.
+
+    A person, a role, a channel or a file is an ID, as text. To find it
+    in `InteractionData.resolved`, use `Snowflake(value)`.
+    """
 
     options: tuple["CommandInput", ...] = ()
     """What is inside, if this is a group or one of its commands."""
@@ -48,31 +77,33 @@ class CommandInput(base.Model, frozen=True, kw_only=True):
 class FormPart(base.Model, frozen=True, kw_only=True):
     """A part of a form that someone sent."""
 
-    type: int = 0
+    type: components_lib.ComponentType | None = None
+    id: int | None = None
+    """The number of the part in the form."""
+
     custom_id: str = ""
     """The name of the field. A part around a field has none."""
 
     value: Any = None
-    """What the person wrote, or yes or no for a checkbox."""
+    """What the person entered.
+
+    Text for a `TextInput` or a `RadioGroup`, yes or no for a
+    `Checkbox`, and a number such as `0x57F287` for a `ColorPicker`.
+    None if they picked nothing, or if the field has `values`.
+    """
 
     values: tuple[str, ...] = ()
-    """What the person picked, if this is a list."""
+    """What the person picked from a list, or the IDs of their files.
+
+    To find what belongs to an ID in `InteractionData.resolved`, use
+    `Snowflake(value)`.
+    """
 
     component: "FormPart | None" = None
+    """The field, if this is a `Label`."""
+
     components: tuple["FormPart", ...] = ()
-
-
-class Resolved(base.Model, frozen=True, kw_only=True):
-    """The objects behind the IDs that someone picked."""
-
-    users: Mapping[snowflakes.Snowflake, users_lib.User] = {}
-    members: Mapping[snowflakes.Snowflake, users_lib.Member] = {}
-    """Without `user`, because that is in `users`."""
-
-    roles: Mapping[snowflakes.Snowflake, guilds.Role] = {}
-    channels: Mapping[snowflakes.Snowflake, channels_lib.Channel] = {}
-    messages: Mapping[snowflakes.Snowflake, messages_lib.Message] = {}
-    attachments: Mapping[snowflakes.Snowflake, messages_lib.Attachment] = {}
+    """The fields, if this is an old form with an `ActionRow`."""
 
 
 class InteractionData(base.Model, frozen=True, kw_only=True):
@@ -81,22 +112,53 @@ class InteractionData(base.Model, frozen=True, kw_only=True):
     Each kind of interaction fills only some of the fields.
     """
 
+    id: snowflakes.Snowflake | None = None
+    """The ID of the command.
+
+    For a button or a menu, it is only its number in the message.
+    """
+
     name: str = ""
     """The command. For a group, `path` has the whole name."""
 
-    type: commands.CommandType = commands.CommandType.CHAT_INPUT
+    type: commands.CommandType | None = None
+    """What kind of command it is. None for a button or a form."""
+
+    guild_id: snowflakes.Snowflake | None = None
+    """The server that the command belongs to.
+
+    None if the command works in every server.
+    """
+
+    version: snowflakes.Snowflake | None = None
+    """The version of the command, while someone types."""
+
     options: tuple[CommandInput, ...] = ()
+    """What people entered. `inputs` finds it in a group too.
+
+    While someone types, required ones can be missing.
+    """
+
     target_id: snowflakes.Snowflake | None = None
     """The person or the message under a right click."""
 
     custom_id: str = ""
     """The button, the menu or the form."""
 
+    component_type: components_lib.ComponentType | None = None
+    """Whether it was a button, or which kind of menu."""
+
     values: tuple[str, ...] = ()
-    """What someone picked from a menu."""
+    """What someone picked from a menu, always as text.
+
+    People, roles and channels are IDs. To find them in `resolved`, use
+    `Snowflake(value)`.
+    """
 
     components: tuple[FormPart, ...] = ()
-    resolved: Resolved = Resolved()
+    """The parts of a form. `fields` finds one by its name."""
+
+    resolved: messages.Resolved = messages.Resolved()
 
     @property
     def path(self) -> tuple[str, ...]:
@@ -136,3 +198,54 @@ def _flatten(parts: Iterable[FormPart]) -> Iterator[FormPart]:
         yield from _flatten(part.components)
         if part.component is not None:
             yield from _flatten([part.component])
+
+
+class InteractionCallback(unique.Unique, frozen=True, kw_only=True):
+    """What became of an interaction after the bot answered."""
+
+    type: commands.InteractionType | None = None
+    activity_instance_id: str | None = None
+    """The activity that someone opened or joined."""
+
+    response_message_id: snowflakes.Snowflake | None = None
+    """The message that the answer made."""
+
+    response_message_loading: bool = False
+    """Whether people see that the bot is thinking."""
+
+    response_message_ephemeral: bool = False
+    """Whether only one person can see the message."""
+
+    channel_id: snowflakes.Snowflake | None = None
+    guild_id: snowflakes.Snowflake | None = None
+
+
+class InteractionCallbackActivityInstance(
+    base.Model, frozen=True, kw_only=True
+):
+    """An activity that runs now, because the bot answered with it."""
+
+    id: str = ""
+    """This one is text, and not a number."""
+
+
+class InteractionCallbackResource(base.Model, frozen=True, kw_only=True):
+    """What an answer made or changed: a message or an activity."""
+
+    type: InteractionCallbackType | None = None
+    activity_instance: InteractionCallbackActivityInstance | None = None
+    """Only after `LAUNCH_ACTIVITY`."""
+
+    message: messages.Message | None = None
+    """Only after an answer with a message, or a change of one."""
+
+
+class InteractionCallbackResponse(base.Model, frozen=True, kw_only=True):
+    """What Discord sends back when a bot answers.
+
+    Only if the bot asked for it with `with_response`.
+    """
+
+    interaction: InteractionCallback | None = None
+    resource: InteractionCallbackResource | None = None
+    """None if the answer made nothing, such as a form."""

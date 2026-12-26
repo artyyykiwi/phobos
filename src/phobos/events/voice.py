@@ -4,14 +4,13 @@ from phobos import models
 from phobos.events import base
 
 
-class VoiceStateUpdate(models.Model, base.Event, frozen=True, kw_only=True):
-    """Someone joined, left or moved between voice channels."""
+class VoiceStateUpdate(
+    models.VoiceState, base.Event, frozen=True, kw_only=True
+):
+    """Someone joined, left or moved, or turned something on or off.
 
-    user_id: models.Snowflake
-    session_id: str
-    guild_id: models.Snowflake | None = None
-    channel_id: models.Snowflake | None = None
-    """Missing when the person left."""
+    `channel_id` is None when the person left.
+    """
 
 
 class VoiceServerUpdate(models.Model, base.Event, frozen=True, kw_only=True):
@@ -20,4 +19,4 @@ class VoiceServerUpdate(models.Model, base.Event, frozen=True, kw_only=True):
     guild_id: models.Snowflake
     token: models.Secret
     endpoint: str | None = None
-    """Missing while Discord looks for a server. More events follow."""
+    """None while Discord looks for a server. More events follow."""

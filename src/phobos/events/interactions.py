@@ -1,18 +1,19 @@
 """People use what the bot offers."""
 
+from collections.abc import Mapping
+
 from phobos import errors
 from phobos import models
 from phobos import permissions as permissions_lib
 from phobos.events import base
 
 
-class InteractionCreate(models.Model, base.Event, frozen=True, kw_only=True):
+class InteractionCreate(models.Unique, base.Event, frozen=True, kw_only=True):
     """Someone used a command, a button, a menu or a form.
 
     The bot has three seconds to answer.
     """
 
-    id: models.Snowflake
     application_id: models.Snowflake
     type: models.InteractionType
     token: models.Secret
@@ -34,8 +35,30 @@ class InteractionCreate(models.Model, base.Event, frozen=True, kw_only=True):
     message: models.Message | None = None
     """The message with the button or the menu."""
 
-    locale: str | None = None
-    """The language of the person, such as `en-US`."""
+    locale: models.Locale | None = None
+    """The language of the person."""
+
+    guild_locale: models.Locale | None = None
+    """The language of the server. Only a community can choose it."""
+
+    context: models.InteractionContextType | None = None
+    """Where the person did it."""
+
+    authorizing_integration_owners: Mapping[
+        models.ApplicationIntegrationType, models.Snowflake
+    ] = {}
+    """Who installed the app: `GUILD_INSTALL` leads to the server, or to
+    0 in a direct message. `USER_INSTALL` leads to a person.
+    """
+
+    entitlements: tuple[models.Entitlement, ...] = ()
+    """What the person or the server has bought in the app."""
+
+    attachment_size_limit: int | None = None
+    """How many bytes a file in an answer can have."""
+
+    version: int = 1
+    """Always 1."""
 
     app_permissions: permissions_lib.Permissions = permissions_lib.Permissions(
         0

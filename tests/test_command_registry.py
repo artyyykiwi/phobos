@@ -181,6 +181,24 @@ def test_slash_and_chat_can_be_turned_off(registry) -> None:
     assert registry.find(["three", "two"]) is not None
 
 
+async def test_an_interaction_never_runs_a_command_that_is_only_for_chat(
+    registry, calls
+) -> None:
+    ran = []
+
+    @registry.command("two", "Only chat", slash=False)
+    async def two(context: interactions.Context) -> None:
+        ran.append(context)
+
+    await registry.handle(used("two"))
+    # Discord always says what kind of command it is. If it ever does
+    # not, this must not look like a chat message.
+    await registry.handle(used("two", data={"id": "3", "name": "two"}))
+
+    assert ran == []
+    assert len(calls.answers) == 2
+
+
 def test_a_command_inherits_options_and_can_drop_or_replace_one() -> None:
     class Loud(Play):
         song = commands.string("Which")

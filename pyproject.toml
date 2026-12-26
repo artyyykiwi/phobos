@@ -25,13 +25,13 @@ packages = ["src/phobos"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 empty_parameter_set_mark = "fail_at_collect"  # Finding nothing is a mistake.
-pythonpath = ["src", "."]
+pythonpath = ["src", ".", "tools"]
 testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 79
 target-version = "py312"
-src = ["src", "tests", "examples"]
+src = ["src", "tests", "examples", "tools"]
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "N", "D", "UP", "B", "ANN", "ASYNC", "INP", "PL", "RUF", "T20", "TID"]
@@ -53,19 +53,20 @@ force-sort-within-sections = true
 
 [tool.ruff.lint.per-file-ignores]
 "examples/*" = ["T20"]  # Examples may print. The library may not.
+"tools/*" = ["T20"]  # Neither are these part of the package.
 "tests/*" = ["D", "PLR2004", "ANN", "W505", "ASYNC110"]
 
 [tool.mypy]
 strict = true
 python_version = "3.12"  # The oldest supported version.
-mypy_path = "src:examples"
-files = ["src", "examples"]
+mypy_path = "src:examples:tools"
+files = ["src", "examples", "tools"]
 
 [tool.pyright]
 typeCheckingMode = "strict"
 pythonVersion = "3.12"  # The oldest supported version.
-include = ["src", "examples"]
-extraPaths = ["src", "examples"]
+include = ["src", "examples", "tools"]
+extraPaths = ["src", "examples", "tools"]
 
 [tool.importlinter]
 root_packages = ["phobos"]

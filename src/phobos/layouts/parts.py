@@ -84,7 +84,10 @@ def separator(*, line: bool = True, large: bool = False) -> models.Separator:
         line: Draws a line in the middle.
         large: Leaves more space.
     """
-    return models.Separator(divider=line, spacing=2 if large else 1)
+    size = models.SeparatorSpacing
+    return models.Separator(
+        divider=line, spacing=size.LARGE if large else size.SMALL
+    )
 
 
 def row(*parts: models.Component) -> models.ActionRow:

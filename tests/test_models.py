@@ -2,6 +2,8 @@
 
 import datetime
 import pprint
+import traceback
+from typing import Any
 
 import msgspec
 import pytest
@@ -92,17 +94,13 @@ def test_an_unknown_number_keeps_its_value() -> None:
     assert b'"type":250' in models.encode(channel)
 
 
-def test_a_hidden_channel_says_so() -> None:
-    hidden = read(
-        {"id": "1", "type": 0, "name": "___hidden___"}, models.Channel
-    )
-    normal = read({"id": "1", "type": 0, "name": "general"}, models.Channel)
-
-    flagged = read({"id": "1", "type": 0, "flags": 1 << 17}, models.Channel)
+def test_only_the_flag_says_that_a_channel_is_hidden() -> None:
+    name = "___hidden___"  # Anyone may give a channel this name.
+    hidden = read({"id": "1", "name": name, "flags": 1 << 17}, models.Channel)
+    named = read({"id": "1", "name": name, "flags": 0}, models.Channel)
 
     assert hidden.is_hidden
-    assert flagged.is_hidden
-    assert not normal.is_hidden
+    assert not named.is_hidden
 
 
 def test_permissions_arrive_as_text() -> None:
@@ -150,6 +148,40 @@ def test_an_error_names_the_field_and_hides_the_value() -> None:
     assert caught.value.__cause__ is None
 
 
+def locals_of_phobos(error: BaseException) -> str:
+    """Returns what a tool shows that prints local variables."""
+    told = traceback.TracebackException.from_exception(
+        error, capture_locals=True
+    )
+    assert told.__context__ is None
+    return str([frame.locals for frame in told.stack if "src" in str(frame)])
+
+
+def test_an_error_does_not_keep_the_json_with_a_token() -> None:
+    raw = b'{"id": "1", "token": "real-token", "type": "broken"}'
+    with pytest.raises(errors.DecodeError) as caught:
+        models.decode(raw, models.Webhook)
+
+    shown = locals_of_phobos(caught.value)
+    assert "Webhook" in shown
+    assert "real-token" not in shown
+
+
+def test_a_refused_token_is_not_kept_either() -> None:
+    with pytest.raises(ValueError, match="DISCORD_TOKEN") as caught:
+        models.Secret.from_token("real-token\n")
+
+    shown = locals_of_phobos(caught.value)
+    assert "Secret" in shown
+    assert "real-token" not in shown
+
+
+def test_an_error_names_a_type_that_is_no_class() -> None:
+    kind: Any = models.User | None
+    with pytest.raises(errors.DecodeError, match="User"):
+        models.decode(b'{"id": "x"}', kind)
+
+
 def test_broken_json_is_a_decode_error() -> None:
     with pytest.raises(errors.DecodeError, match="Message"):
         models.decode(b"{", models.Message)
@@ -165,6 +197,30 @@ def test_objects_cannot_change() -> None:
 
     with pytest.raises(AttributeError):
         user.username = "eve"
+
+
+def test_two_messages_with_one_id_are_the_same_message() -> None:
+    before = read(MESSAGE, models.Message)
+    after = read(MESSAGE | {"content": "bye"}, models.Message)
+    event = read(MESSAGE | {"guild_id": "400"}, events.MessageCreate)
+    another = read(MESSAGE | {"id": "301"}, models.Message)
+
+    for same in (after, event):
+        assert (before == same, same == before) == (True, True)
+        assert (before != same, same != before) == (False, False)
+    assert (before == another, before != another) == (False, True)
+    assert before in (another, event)
+    assert len({before, after, event, another}) == 2
+
+
+def test_things_of_different_kinds_are_never_the_same() -> None:
+    # A server, its first channel and the role of everyone share an ID.
+    message = read(MESSAGE, models.Message)
+    app = models.Application(id=message.id)
+
+    for other in (app, message.id, None):
+        assert (message == other, other == message) == (False, False)
+        assert (message != other, other != message) == (True, True)
 
 
 def test_people_are_shown_by_the_best_name() -> None:
