@@ -9,12 +9,12 @@ from typing import Self
 from phobos import errors
 from phobos import models
 from phobos.voice import connection
-from phobos.voice import packets
 from phobos.voice import sessions
-from phobos.voice import sockets
 from phobos.voice import threads
-from phobos.voice import tracks
 from phobos.voice import views
+from phobos.voice.gateway import sockets
+from phobos.voice.sound import packets
+from phobos.voice.sound import tracks
 
 _log = logging.getLogger(__name__)
 

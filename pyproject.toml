@@ -47,7 +47,7 @@ only-include = ["src"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 empty_parameter_set_mark = "fail_at_collect"  # Finding nothing is a mistake.
-pythonpath = ["src", ".", "tools"]
+pythonpath = ["src", ".", "tests", "tools"]
 testpaths = ["tests"]
 
 [tool.ruff]

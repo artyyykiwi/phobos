@@ -8,19 +8,19 @@ from typing import Final, NoReturn
 
 from phobos import errors
 from phobos import models
-from phobos.voice import ciphers
-from phobos.voice import frames
-from phobos.voice import groups
-from phobos.voice import heartbeats
-from phobos.voice import lines
-from phobos.voice import packets
-from phobos.voice import players
 from phobos.voice import sessions
-from phobos.voice import sockets
-from phobos.voice import speakers
 from phobos.voice import threads
-from phobos.voice import tracks as tracks_lib
 from phobos.voice import views
+from phobos.voice.encryption import ciphers
+from phobos.voice.encryption import groups
+from phobos.voice.gateway import frames
+from phobos.voice.gateway import heartbeats
+from phobos.voice.gateway import sockets
+from phobos.voice.sound import lines
+from phobos.voice.sound import packets
+from phobos.voice.sound import players
+from phobos.voice.sound import speakers
+from phobos.voice.sound import tracks as tracks_lib
 
 _log = logging.getLogger(__name__)
 

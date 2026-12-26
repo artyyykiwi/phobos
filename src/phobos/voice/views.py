@@ -8,7 +8,7 @@ from typing import Final, Self
 import weakref
 
 from phobos import models
-from phobos.voice import packets
+from phobos.voice.sound import packets
 
 _log = logging.getLogger(__name__)
 
