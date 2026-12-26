@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 510" role="img" aria-label="The parts of Phobos in ten layers, from top to bottom. An arrow on the left points down: a part may import only what is below it. First layer: testing, bot, settings. Second: plugins, sharding, cache. Third: chat. Fourth: commands, components. Fifth: hooks. Sixth: gateway, restful, voice, listeners, interactions, endpoint. Seventh: signatures, layouts. Eighth: events, options. Ninth: models, shared. Tenth and last: errors, logs, intents, permissions, tasks, audio.">
+  <path class="line" d="M20 34V494"/>
+  <path class="head" d="M20 502l-5-10h10z"/>
+  <g class="bot">
+    <rect class="box" x="40" y="34" width="312" height="32" rx="6"/>
+    <rect class="box" x="40" y="78" width="312" height="32" rx="6"/>
+    <rect class="box" x="40" y="122" width="312" height="32" rx="6"/>
+    <rect class="box" x="40" y="166" width="312" height="32" rx="6"/>
+    <rect class="box" x="40" y="210" width="312" height="32" rx="6"/>
+    <rect class="box" x="40" y="254" width="312" height="50" rx="6"/>
+    <rect class="box" x="40" y="316" width="312" height="32" rx="6"/>
+    <rect class="box" x="40" y="360" width="312" height="32" rx="6"/>
+    <rect class="box" x="40" y="404" width="312" height="32" rx="6"/>
+    <rect class="box" x="40" y="448" width="312" height="50" rx="6"/>
+  </g>
+  <text class="small" x="8" y="22">imports only point down</text>
+  <g text-anchor="middle">
+    <text class="code" x="196" y="55">testing · bot · settings</text>
+    <text class="code" x="196" y="99">plugins · sharding · cache</text>
+    <text class="code" x="196" y="143">chat</text>
+    <text class="code" x="196" y="187">commands · components</text>
+    <text class="code" x="196" y="231">hooks</text>
+    <text class="code" x="196" y="275">gateway · restful · voice</text>
+    <text class="code" x="196" y="293">listeners · interactions · endpoint</text>
+    <text class="code" x="196" y="337">signatures · layouts</text>
+    <text class="code" x="196" y="381">events · options</text>
+    <text class="code" x="196" y="425">models · shared</text>
+    <text class="code" x="196" y="469">errors · logs · intents</text>
+    <text class="code" x="196" y="487">permissions · tasks · audio</text>
+  </g>
+</svg>

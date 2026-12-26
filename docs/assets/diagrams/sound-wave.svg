@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 246" role="img" aria-label="One swing of the air as a curve. It starts in the middle, goes up, comes back, goes down, and comes back again. Twelve points on the curve are measurements with the same time between them. The program writes a number for each one: 0, 2,000, 3,464 and 4,000 at the highest point. Later come numbers below zero, such as minus 2,000, and minus 4,000 at the lowest point. At the right end, one more point is at 0 again, and there the next swing begins.">
+  <path class="time" d="M16 116H344"/>
+  <path class="line" d="M30 116C54 79 78 44 105 44C132 44 156 79 180 116C204 153 228 188 255 188C282 188 306 153 330 116"/>
+  <g class="bot">
+    <circle class="head" cx="30" cy="116" r="4"/>
+    <circle class="head" cx="55" cy="80" r="4"/>
+    <circle class="head" cx="80" cy="54" r="4"/>
+    <circle class="head" cx="105" cy="44" r="4"/>
+    <circle class="head" cx="130" cy="54" r="4"/>
+    <circle class="head" cx="155" cy="80" r="4"/>
+    <circle class="head" cx="180" cy="116" r="4"/>
+    <circle class="head" cx="205" cy="152" r="4"/>
+    <circle class="head" cx="230" cy="178" r="4"/>
+    <circle class="head" cx="255" cy="188" r="4"/>
+    <circle class="head" cx="280" cy="178" r="4"/>
+    <circle class="head" cx="305" cy="152" r="4"/>
+    <circle class="head" cx="330" cy="116" r="4"/>
+  </g>
+  <g text-anchor="middle">
+    <text class="code" x="30" y="138">0</text>
+    <text class="code" x="27" y="78">2,000</text>
+    <text class="code" x="50" y="46">3,464</text>
+    <text class="code" x="105" y="30">4,000</text>
+    <text class="code" x="235" y="149">−2,000</text>
+    <text class="code" x="255" y="212">−4,000</text>
+    <text class="code" x="330" y="138">0</text>
+    <text class="small" x="180" y="234">time goes to the right</text>
+  </g>
+</svg>

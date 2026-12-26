@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 194" role="img" aria-label="Three bars that show how big one piece of 20 milliseconds is. As plain numbers it has 3,840 bytes, and the bar is as wide as the picture. With Opus at 96 kilobits a second it has 240 bytes, a sixteenth of that. With Opus at 12 kilobits a second it has 30 bytes, and the bar is only a thin line.">
+  <text class="name" x="8" y="22">one piece as numbers</text>
+  <g text-anchor="end"><text class="code" x="352" y="22">3,840 bytes</text></g>
+  <g>
+    <rect class="box" x="8" y="30" width="344" height="24" rx="4"/>
+  </g>
+  <text class="name" x="8" y="88">Opus at 96 kbit/s</text>
+  <g text-anchor="end"><text class="code" x="352" y="88">240 bytes</text></g>
+  <g class="bot">
+    <rect class="box" x="8" y="96" width="22" height="24" rx="4"/>
+  </g>
+  <text class="name" x="8" y="154">Opus at 12 kbit/s</text>
+  <g text-anchor="end"><text class="code" x="352" y="154">30 bytes</text></g>
+  <g class="bot">
+    <rect class="box" x="8" y="162" width="3" height="24" rx="1"/>
+  </g>
+</svg>

@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 348" role="img" aria-label="How Discord splits what happens between the three shards of a bot. The servers with the numbers 6 and 9 go to shard 0, because 6 and 9 divided by 3 leave 0. The servers 7 and 10 leave 1 and go to shard 1. The servers 8 and 11 leave 2 and go to shard 2. All direct messages go to shard 0. The three shards run in your program, and together they bring one stream of events to your code.">
+  <g class="discord">
+    <rect class="frame" x="8" y="8" width="344" height="176" rx="6"/>
+    <rect class="box" x="16" y="44" width="104" height="32" rx="6"/>
+    <rect class="box" x="16" y="82" width="104" height="32" rx="6"/>
+    <rect class="box" x="16" y="120" width="104" height="48" rx="6"/>
+    <rect class="box" x="128" y="44" width="104" height="32" rx="6"/>
+    <rect class="box" x="128" y="82" width="104" height="32" rx="6"/>
+    <rect class="box" x="240" y="44" width="104" height="32" rx="6"/>
+    <rect class="box" x="240" y="82" width="104" height="32" rx="6"/>
+    <path class="line" d="M68 174V206M180 120V206M292 120V206"/>
+    <path class="head" d="M68 214l-5-10h10zM180 214l-5-10h10zM292 214l-5-10h10z"/>
+  </g>
+  <g class="bot">
+    <rect class="box" x="16" y="220" width="104" height="32" rx="6"/>
+    <rect class="box" x="128" y="220" width="104" height="32" rx="6"/>
+    <rect class="box" x="240" y="220" width="104" height="32" rx="6"/>
+    <path class="line" d="M68 258V282M180 258V282M292 258V282"/>
+    <path class="head" d="M68 290l-5-10h10zM180 290l-5-10h10zM292 290l-5-10h10z"/>
+    <rect class="box" x="16" y="296" width="328" height="44" rx="6"/>
+  </g>
+  <g text-anchor="middle">
+    <text class="name" x="180" y="32">What happens on Discord</text>
+    <text class="code" x="68" y="64">6 % 3 = 0</text>
+    <text class="code" x="68" y="102">9 % 3 = 0</text>
+    <text class="small" x="68" y="141">all direct</text>
+    <text class="small" x="68" y="158">messages</text>
+    <text class="code" x="180" y="64">7 % 3 = 1</text>
+    <text class="code" x="180" y="102">10 % 3 = 1</text>
+    <text class="code" x="292" y="64">8 % 3 = 2</text>
+    <text class="code" x="292" y="102">11 % 3 = 2</text>
+    <text class="name" x="68" y="241">Shard 0</text>
+    <text class="name" x="180" y="241">Shard 1</text>
+    <text class="name" x="292" y="241">Shard 2</text>
+    <text class="name" x="180" y="323">Your code</text>
+  </g>
+</svg>

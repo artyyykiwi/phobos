@@ -542,6 +542,21 @@ class FakeREST:
     def _me(self, call: Call) -> web.Response:
         return web.json_response(bot())
 
+    def _show_gateway(self, call: Call) -> web.Response:
+        limit = {
+            "total": 1000,
+            "remaining": 999,
+            "reset_after": 14_400_000,
+            "max_concurrency": 2,
+        }
+        return web.json_response(
+            {
+                "url": "wss://gateway.discord.gg",
+                "shards": 2,
+                "session_start_limit": limit,
+            }
+        )
+
     def _run_webhook(self, call: Call, owner: str, token: str) -> web.Response:
         if token in self.answers:
             first = self.answers[token]["message"]
@@ -782,6 +797,7 @@ ROUTES: list[tuple[str, str, Any]] = [
     ("PUT", r"/guilds/\d+/bans/\d+", FakeREST._ban),
     ("POST", r"/guilds/\d+/stickers", FakeREST._ban),
     ("GET", r"/users/@me", FakeREST._me),
+    ("GET", r"/gateway/bot", FakeREST._show_gateway),
     ("POST", r"/webhooks/(\d+)/([^/]+)", FakeREST._run_webhook),
     ("GET", r"/webhooks/(\d+)/([^/]+)", FakeREST._show_webhook),
     ("PATCH", r"/webhooks/(\d+)/([^/]+)", FakeREST._change_webhook),

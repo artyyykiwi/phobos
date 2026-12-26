@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 370" role="img" aria-label="One packet of sound, from its first byte to its last. It starts with a header of 12 bytes that everybody can read: 2 bytes say what it is, 2 bytes are its number, 4 bytes are its moment, and 4 bytes say who speaks. Then comes what the first lock closes. Discord can open that one. Inside is a second lock, which only the people in the call can open. It holds 20 milliseconds of sound as Opus, about 300 bytes. Behind the sound stand a seal of 8 bytes, a counter of 1 byte or more, a size of 1 byte, and a mark of 2 bytes. The packet ends with the seal of the first lock, 16 bytes, and its counter, 4 bytes.">
+  <rect class="box" x="8" y="30" width="56" height="48" rx="6"/>
+  <rect class="box" x="64" y="30" width="76" height="48" rx="6"/>
+  <rect class="box" x="140" y="30" width="106" height="48" rx="6"/>
+  <rect class="box" x="246" y="30" width="106" height="48" rx="6"/>
+  <g class="discord">
+    <rect class="frame" x="8" y="92" width="344" height="212" rx="6"/>
+    <rect class="box" x="8" y="314" width="172" height="48" rx="6"/>
+    <rect class="box" x="180" y="314" width="172" height="48" rx="6"/>
+  </g>
+  <g class="person">
+    <rect class="frame" x="18" y="122" width="324" height="172" rx="6"/>
+    <rect class="box" x="28" y="236" width="80" height="48" rx="6"/>
+    <rect class="box" x="108" y="236" width="80" height="48" rx="6"/>
+    <rect class="box" x="188" y="236" width="72" height="48" rx="6"/>
+    <rect class="box" x="260" y="236" width="72" height="48" rx="6"/>
+  </g>
+  <g class="bot">
+    <rect class="box" x="28" y="154" width="304" height="74" rx="6"/>
+  </g>
+  <g text-anchor="middle">
+    <text class="small" x="180" y="22">the header: everybody can read it</text>
+    <text class="name" x="36" y="51">what</text>
+    <text class="code" x="36" y="68">80 78</text>
+    <text class="name" x="102" y="51">number</text>
+    <text class="code" x="102" y="68">00 01</text>
+    <text class="name" x="193" y="51">moment</text>
+    <text class="code" x="193" y="68">00 00 03 c0</text>
+    <text class="name" x="299" y="51">who</text>
+    <text class="code" x="299" y="68">00 00 00 64</text>
+    <text class="small" x="180" y="112">first lock: Discord can open it</text>
+    <text class="small" x="180" y="143">second lock: only the people in the call</text>
+    <text class="name" x="180" y="187">20 ms of sound</text>
+    <text class="small" x="180" y="206">Opus, about 300 bytes</text>
+    <text class="name" x="68" y="257">seal</text>
+    <text class="code" x="68" y="274">8 bytes</text>
+    <text class="name" x="148" y="257">counter</text>
+    <text class="code" x="148" y="274">1+ bytes</text>
+    <text class="name" x="224" y="257">size</text>
+    <text class="code" x="224" y="274">1 byte</text>
+    <text class="name" x="296" y="257">mark</text>
+    <text class="code" x="296" y="274">2 bytes</text>
+    <text class="name" x="94" y="335">seal</text>
+    <text class="code" x="94" y="352">16 bytes</text>
+    <text class="name" x="266" y="335">counter</text>
+    <text class="code" x="266" y="352">4 bytes</text>
+  </g>
+</svg>

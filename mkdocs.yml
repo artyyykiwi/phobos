@@ -138,6 +138,23 @@ nav:
           - guides/intents.md
           - guides/security.md
           - guides/typing.md
+  - How Discord works:
+      - how-it-works/index.md
+      - how-it-works/gateway.md
+      - how-it-works/sessions.md
+      - how-it-works/sharding.md
+      - how-it-works/rest.md
+      - how-it-works/interactions.md
+      - how-it-works/ids-and-permissions.md
+      - Voice from zero:
+          - how-it-works/voice/start.md
+          - how-it-works/voice/sound.md
+          - how-it-works/voice/joining.md
+          - how-it-works/voice/packets.md
+          - how-it-works/voice/locks.md
+          - how-it-works/voice/listening.md
+          - how-it-works/voice/build-one.md
+      - how-it-works/phobos-inside.md
   - Reference:
       - reference/index.md
       - The bot:
@@ -190,7 +207,12 @@ nav:
           - reference/models/expressions.md
           - reference/models/games.md
           - reference/models/basics.md
-  - Coming from discord.py: coming-from-discordpy.md
+  - Help:
+      - troubleshooting.md
+      - faq.md
+      - glossary.md
+      - coming-from-discordpy.md
+      - coming-from-hikari.md
   - Project:
       - contributing.md
       - changelog.md

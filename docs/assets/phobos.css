@@ -44,6 +44,11 @@
   color: var(--md-default-fg-color--light);
 }
 
+/* Names stand at the start of a row. They break only at a space. */
+.md-typeset td:first-child code {
+  word-break: normal;
+}
+
 /* The reference. Its templates are in docs/templates/python. */
 
 .doc-heading > code {
@@ -117,4 +122,89 @@
 
 .doc-inherited {
   line-height: 2;
+}
+
+/* The drawings in docs/assets/diagrams. A page includes the file itself
+   and not a picture of it, so it gets the colors of the theme. */
+
+.md-typeset .diagram {
+  max-width: 22rem;
+  width: 100%;
+}
+
+.diagram svg {
+  display: block;
+  font-family: var(--md-text-font-family);
+  font-size: 14px;
+  width: 100%;
+}
+
+.diagram text {
+  fill: var(--md-default-fg-color);
+}
+
+.diagram .name {
+  font-weight: 700;
+}
+
+.diagram .small {
+  fill: var(--md-default-fg-color--light);
+  font-size: 13px;
+}
+
+.diagram .code {
+  font-family: var(--md-code-font-family);
+  font-size: 13px;
+}
+
+/* Each color stands for somebody, on every drawing. */
+.diagram {
+  --ink: var(--md-default-fg-color--light);
+}
+
+.diagram .bot {
+  --ink: var(--md-primary-fg-color);
+}
+
+.diagram .discord {
+  --ink: var(--md-accent-fg-color);
+}
+
+.diagram .person {
+  --ink: var(--md-code-hl-function-color);
+}
+
+.diagram .problem {
+  --ink: var(--md-code-hl-number-color);
+}
+
+.diagram .box {
+  fill: var(--ink);
+  fill-opacity: 0.12;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+
+.diagram .frame {
+  fill: none;
+  stroke: var(--ink);
+  stroke-dasharray: 5 4;
+  stroke-width: 1.5;
+}
+
+.diagram .line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.diagram .time {
+  fill: none;
+  stroke: var(--ink);
+  stroke-dasharray: 2 4;
+  stroke-width: 1.5;
+}
+
+.diagram .head {
+  fill: var(--ink);
 }

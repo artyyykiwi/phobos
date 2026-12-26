@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 236" role="img" aria-label="Moon stands on the left, and the voice server on the right. Inside of Moon, three jobs run at the same time. The heart says every 41 seconds that Moon is still here. The ears wait for messages: who comes, who goes, and which keys are new. The song sends one packet every 20 milliseconds.">
+  <g class="bot">
+    <rect class="frame" x="8" y="8" width="136" height="220" rx="6"/>
+    <rect class="box" x="18" y="44" width="116" height="48" rx="6"/>
+    <rect class="box" x="18" y="106" width="116" height="48" rx="6"/>
+    <rect class="box" x="18" y="168" width="116" height="48" rx="6"/>
+    <path class="line" d="M150 76H226"/>
+    <path class="head" d="M234 76l-10-5v10z"/>
+    <path class="line" d="M150 200H226"/>
+    <path class="head" d="M234 200l-10-5v10z"/>
+  </g>
+  <g class="discord">
+    <rect class="box" x="240" y="8" width="112" height="220" rx="6"/>
+    <path class="line" d="M158 138H234"/>
+    <path class="head" d="M150 138l10-5v10z"/>
+  </g>
+  <g text-anchor="middle">
+    <text class="name" x="76" y="30">Moon</text>
+    <text class="name" x="76" y="65">heart</text>
+    <text class="small" x="76" y="82">every 41 s</text>
+    <text class="name" x="76" y="127">ears</text>
+    <text class="small" x="76" y="144">all the time</text>
+    <text class="name" x="76" y="189">song</text>
+    <text class="small" x="76" y="206">every 20 ms</text>
+    <text class="small" x="192" y="67">still here</text>
+    <text class="small" x="192" y="129">who is there</text>
+    <text class="small" x="192" y="191">one packet</text>
+    <text class="name" x="296" y="115">Voice server</text>
+    <text class="small" x="296" y="132">for this call</text>
+  </g>
+</svg>

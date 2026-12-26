@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 338" role="img" aria-label="The way of a command, from top to bottom. Ada uses the command roll in her Discord app. Discord makes an interaction with an ID and a token, and sends it to your bot. Ada waits for an answer, and your code runs. Within three seconds, your bot sends the first answer to Discord with a REST call. Discord shows the message to Ada.">
+  <g class="person">
+    <path class="time" d="M52 40V126"/>
+    <path class="time" d="M52 186V330"/>
+    <rect class="box" x="8" y="8" width="88" height="32" rx="6"/>
+    <path class="line" d="M58 92H166"/>
+    <path class="head" d="M174 92l-10-5v10z"/>
+    <rect class="box" x="8" y="132" width="112" height="48" rx="6"/>
+  </g>
+  <g class="discord">
+    <path class="time" d="M180 40V330"/>
+    <rect class="box" x="136" y="8" width="88" height="32" rx="6"/>
+    <path class="line" d="M186 146H294"/>
+    <path class="head" d="M302 146l-10-5v10z"/>
+    <path class="line" d="M174 306H66"/>
+    <path class="head" d="M58 306l10-5v10z"/>
+  </g>
+  <g class="bot">
+    <path class="time" d="M308 40V160"/>
+    <path class="time" d="M308 204V330"/>
+    <rect class="box" x="264" y="8" width="88" height="32" rx="6"/>
+    <rect class="box" x="264" y="166" width="88" height="32" rx="6"/>
+    <path class="line" d="M302 252H194"/>
+    <path class="head" d="M186 252l10-5v10z"/>
+  </g>
+  <g text-anchor="middle">
+    <text class="name" x="52" y="29">Ada</text>
+    <text class="name" x="180" y="29">Discord</text>
+    <text class="name" x="308" y="29">Your bot</text>
+    <text class="name" x="116" y="66">/roll</text>
+    <text class="small" x="116" y="83">in her app</text>
+    <text class="name" x="244" y="120">Interaction</text>
+    <text class="small" x="244" y="137">ID and token</text>
+    <text class="name" x="64" y="153">Ada waits</text>
+    <text class="small" x="64" y="170">for an answer</text>
+    <text x="308" y="187">your code</text>
+    <text class="name" x="244" y="226">First answer</text>
+    <text class="small" x="244" y="243">within 3 s</text>
+    <text class="name" x="116" y="280">Message</text>
+    <text class="small" x="116" y="297">Ada reads it</text>
+  </g>
+</svg>

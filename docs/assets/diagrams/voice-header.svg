@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 148" role="img" aria-label="One packet. It starts with the 12 bytes of the header. The first two bytes, 80 and 78, say what it is: sound in the form of Opus. The next two, 00 and 01, are the number of the packet: 1. The next four, 00 00 03 c0, are the moment: 960. The last four, 00 00 00 64, say who speaks: 100. Behind the header come 20 milliseconds of sound, locked twice.">
+  <g class="bot">
+    <rect class="box" x="9" y="34" width="27" height="32" rx="6"/>
+    <rect class="box" x="36" y="34" width="27" height="32" rx="6"/>
+    <rect class="box" x="69" y="34" width="27" height="32" rx="6"/>
+    <rect class="box" x="96" y="34" width="27" height="32" rx="6"/>
+    <rect class="box" x="129" y="34" width="27" height="32" rx="6"/>
+    <rect class="box" x="156" y="34" width="27" height="32" rx="6"/>
+    <rect class="box" x="183" y="34" width="27" height="32" rx="6"/>
+    <rect class="box" x="210" y="34" width="27" height="32" rx="6"/>
+    <rect class="box" x="243" y="34" width="27" height="32" rx="6"/>
+    <rect class="box" x="270" y="34" width="27" height="32" rx="6"/>
+    <rect class="box" x="297" y="34" width="27" height="32" rx="6"/>
+    <rect class="box" x="324" y="34" width="27" height="32" rx="6"/>
+  </g>
+  <g class="person">
+    <rect class="box" x="9" y="100" width="342" height="40" rx="6"/>
+  </g>
+  <g text-anchor="middle">
+    <text class="code" x="22" y="55">80</text>
+    <text class="code" x="49" y="55">78</text>
+    <text class="name" x="36" y="24">what</text>
+    <text class="code" x="36" y="86">Opus</text>
+    <text class="code" x="82" y="55">00</text>
+    <text class="code" x="109" y="55">01</text>
+    <text class="name" x="96" y="24">number</text>
+    <text class="code" x="96" y="86">1</text>
+    <text class="code" x="142" y="55">00</text>
+    <text class="code" x="169" y="55">00</text>
+    <text class="code" x="196" y="55">03</text>
+    <text class="code" x="223" y="55">c0</text>
+    <text class="name" x="183" y="24">moment</text>
+    <text class="code" x="183" y="86">960</text>
+    <text class="code" x="256" y="55">00</text>
+    <text class="code" x="283" y="55">00</text>
+    <text class="code" x="310" y="55">00</text>
+    <text class="code" x="337" y="55">64</text>
+    <text class="name" x="297" y="24">who</text>
+    <text class="code" x="297" y="86">100</text>
+    <text x="180" y="125">20 ms of sound, locked twice</text>
+  </g>
+</svg>

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 304" role="img" aria-label="Time goes from top to bottom. Ada is on the left, Discord is in the middle, and Moon is on the right. First, Ada sends an open padlock to Discord. Its real name is key package. Second, Discord says to Moon: let Ada in. This is a proposal. Third, Moon sends a new secret to Discord, locked with Ada's padlock. This is a commit. Fourth, Discord passes the locked parcel on to Ada. This is a welcome. At the end, Ada and Moon have the secret. Discord has carried everything and cannot open it.">
+  <path class="time" d="M60 46V242M180 46V242M300 46V242"/>
+  <g class="person">
+    <rect class="box" x="8" y="8" width="104" height="32" rx="6"/>
+    <path class="line" d="M66 94H166"/>
+    <path class="head" d="M174 94l-10-5v10z"/>
+    <rect class="box" x="8" y="248" width="104" height="48" rx="6"/>
+  </g>
+  <g class="discord">
+    <rect class="box" x="128" y="8" width="104" height="32" rx="6"/>
+    <path class="line" d="M186 134H286"/>
+    <path class="head" d="M294 134l-10-5v10z"/>
+    <path class="line" d="M74 228H174"/>
+    <path class="head" d="M66 228l10-5v10z"/>
+    <rect class="box" x="128" y="248" width="104" height="48" rx="6"/>
+  </g>
+  <g class="bot">
+    <rect class="box" x="248" y="8" width="104" height="32" rx="6"/>
+    <path class="line" d="M194 188H294"/>
+    <path class="head" d="M186 188l10-5v10z"/>
+    <rect class="box" x="248" y="248" width="104" height="48" rx="6"/>
+  </g>
+  <g text-anchor="middle">
+    <text class="name" x="60" y="29">Ada</text>
+    <text class="name" x="180" y="29">Discord</text>
+    <text class="name" x="300" y="29">Moon</text>
+    <text class="name" x="120" y="68">open padlock</text>
+    <text class="small" x="120" y="85">key package</text>
+    <text class="name" x="240" y="108">let Ada in</text>
+    <text class="small" x="240" y="125">proposal</text>
+    <text class="name" x="240" y="162">new secret</text>
+    <text class="small" x="240" y="179">commit</text>
+    <text class="name" x="120" y="202">for Ada only</text>
+    <text class="small" x="120" y="219">welcome</text>
+    <text class="name" x="60" y="269">Ada</text>
+    <text class="small" x="60" y="286">has the secret</text>
+    <text class="name" x="180" y="269">Discord</text>
+    <text class="small" x="180" y="286">cannot open it</text>
+    <text class="name" x="300" y="269">Moon</text>
+    <text class="small" x="300" y="286">has the secret</text>
+  </g>
+</svg>

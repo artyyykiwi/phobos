@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 530" role="img" aria-label="The life of a connection, from top to bottom. Your bot opens a WebSocket. Discord sends Hello, which says how often to send a heartbeat. The bot sends Identify with the token and the intents. Discord sends Ready with the session and a list of servers, and then Guild Create for each server. After that, three things happen again and again until the connection breaks: Discord sends an event with a number, the bot sends a heartbeat with the last number, and Discord answers the heartbeat.">
+  <g class="bot">
+    <path class="time" d="M64 40V530"/>
+    <rect class="box" x="8" y="8" width="112" height="32" rx="6"/>
+    <path class="line" d="M70 92H282"/>
+    <path class="head" d="M290 92l-10-5v10z"/>
+    <path class="line" d="M70 200H282"/>
+    <path class="head" d="M290 200l-10-5v10z"/>
+    <path class="line" d="M70 454H282"/>
+    <path class="head" d="M290 454l-10-5v10z"/>
+  </g>
+  <g class="discord">
+    <path class="time" d="M296 40V530"/>
+    <rect class="box" x="240" y="8" width="112" height="32" rx="6"/>
+    <path class="line" d="M290 146H78"/>
+    <path class="head" d="M70 146l10-5v10z"/>
+    <path class="line" d="M290 254H78"/>
+    <path class="head" d="M70 254l10-5v10z"/>
+    <path class="line" d="M290 308H78"/>
+    <path class="head" d="M70 308l10-5v10z"/>
+    <path class="line" d="M290 400H78"/>
+    <path class="head" d="M70 400l10-5v10z"/>
+    <path class="line" d="M290 508H78"/>
+    <path class="head" d="M70 508l10-5v10z"/>
+  </g>
+  <rect class="frame" x="8" y="326" width="344" height="196" rx="6"/>
+  <g text-anchor="middle">
+    <text class="name" x="64" y="29">Your bot</text>
+    <text class="name" x="296" y="29">Discord</text>
+    <text class="name" x="180" y="66">Connect</text>
+    <text class="small" x="180" y="83">open a WebSocket</text>
+    <text class="name" x="180" y="120">Hello</text>
+    <text class="small" x="180" y="137">how often to send a heartbeat</text>
+    <text class="name" x="180" y="174">Identify</text>
+    <text class="small" x="180" y="191">the token and the intents</text>
+    <text class="name" x="180" y="228">Ready</text>
+    <text class="small" x="180" y="245">the session, a list of servers</text>
+    <text class="name" x="180" y="282">Guild Create</text>
+    <text class="small" x="180" y="299">once for each server</text>
+    <text class="small" x="180" y="346">again and again, until it breaks</text>
+    <text class="name" x="180" y="374">An event</text>
+    <text class="small" x="180" y="391">with a number, such as 42</text>
+    <text class="name" x="180" y="428">Heartbeat</text>
+    <text class="small" x="180" y="445">the last number, so 42</text>
+    <text class="name" x="180" y="482">Heartbeat ACK</text>
+    <text class="small" x="180" y="499">Discord has got the heartbeat</text>
+  </g>
+</svg>

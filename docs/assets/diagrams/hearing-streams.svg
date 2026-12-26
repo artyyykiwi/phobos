@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 392" role="img" aria-label="Ada and Ben speak at the same time. In this call, Ada is 101, and Ben is 102. Their packets go to the voice server. It mixes nothing and sends all packets to Moon, one after another: 101, 102, 101, 102. Moon looks at who has sent each packet and sorts them again, into one file for Ada and one for Ben.">
+  <g class="person">
+    <rect class="box" x="8" y="8" width="160" height="48" rx="6"/>
+    <rect class="box" x="192" y="8" width="160" height="48" rx="6"/>
+    <path class="line" d="M88 62V88"/>
+    <path class="head" d="M88 96l-5-10h10z"/>
+    <path class="line" d="M272 62V88"/>
+    <path class="head" d="M272 96l-5-10h10z"/>
+  </g>
+  <g class="discord">
+    <rect class="box" x="8" y="102" width="344" height="48" rx="6"/>
+    <path class="line" d="M180 156V230"/>
+    <path class="head" d="M180 238l-5-10h10z"/>
+  </g>
+  <g class="person">
+    <rect class="box" x="192" y="164" width="48" height="24" rx="6"/>
+    <rect class="box" x="248" y="164" width="48" height="24" rx="6"/>
+    <rect class="box" x="192" y="196" width="48" height="24" rx="6"/>
+    <rect class="box" x="248" y="196" width="48" height="24" rx="6"/>
+  </g>
+  <g class="bot">
+    <rect class="box" x="8" y="244" width="344" height="48" rx="6"/>
+    <path class="line" d="M88 298V330"/>
+    <path class="head" d="M88 338l-5-10h10z"/>
+    <path class="line" d="M272 298V330"/>
+    <path class="head" d="M272 338l-5-10h10z"/>
+    <rect class="box" x="8" y="344" width="160" height="40" rx="6"/>
+    <rect class="box" x="192" y="344" width="160" height="40" rx="6"/>
+  </g>
+  <g text-anchor="middle">
+    <text class="name" x="88" y="29">Ada</text>
+    <text class="code" x="88" y="46">101</text>
+    <text class="name" x="272" y="29">Ben</text>
+    <text class="code" x="272" y="46">102</text>
+    <text class="name" x="180" y="123">The voice server</text>
+    <text class="small" x="180" y="140">passes on, mixes nothing</text>
+    <text class="code" x="216" y="181">101</text>
+    <text class="code" x="272" y="181">102</text>
+    <text class="code" x="216" y="213">101</text>
+    <text class="code" x="272" y="213">102</text>
+    <text class="name" x="180" y="265">Moon</text>
+    <text class="small" x="180" y="282">looks at who has sent each packet</text>
+    <text class="small" x="90" y="194">all packets on</text>
+    <text class="small" x="90" y="211">one line</text>
+    <text class="small" x="88" y="368">Ada's file</text>
+    <text class="small" x="272" y="368">Ben's file</text>
+  </g>
+</svg>

@@ -2,7 +2,9 @@
 
 import ast
 import asyncio
+import functools
 import inspect
+import json
 import os
 import re
 import socket
@@ -10,6 +12,7 @@ import subprocess
 import sys
 import tomllib
 
+import aiohttp
 from aiohttp import web
 import pytest
 
@@ -17,6 +20,7 @@ import fake_discord
 from phobos import bot
 from phobos import gateway
 from phobos import restful
+from phobos import sharding
 from project import page_code
 from project import pages
 
@@ -88,7 +92,9 @@ this is not Python
 ```
 ''',
 )
-LANGUAGES = {"python", "toml", "bash", "powershell", "text", "ini", "docker"}
+LANGUAGES = {"python", "toml", "json", "bash", "powershell", "text"}
+LANGUAGES |= {"ini", "docker"}
+_connect = aiohttp.ClientSession.ws_connect
 PATHS = os.pathsep.join(str(pages.ROOT / name) for name in ("src", "tests"))
 PROGRAMS = [
     pytest.param(page, program, id=program.block.place)
@@ -206,6 +212,11 @@ def find_broken_rules(page) -> list[str]:
                 tomllib.loads(block.code)
             except tomllib.TOMLDecodeError as error:
                 problems.append(f"{block.place}: {error}")
+        if block.language == "json" and block.unchecked is None:
+            try:
+                json.loads(block.code)
+            except json.JSONDecodeError as error:
+                problems.append(f"{block.place}: {error}")
     return problems
 
 
@@ -228,6 +239,7 @@ def test_every_block_follows_the_rules(page) -> None:
         ('```python title="bot"\nprint()\n```', "name of a file"),
         ("```python\nint([])  # type: ignore\n```", "types right"),
         ("```toml\nname = Phobos\n```", "Invalid value"),
+        ("```json\n{name: 1}\n```", "Expecting property name"),
     ],
 )
 def test_a_block_that_breaks_a_rule_is_found(text, problem) -> None:
@@ -246,9 +258,16 @@ async def small_discord(monkeypatch):
     ):
         for client, url in (
             (gateway.GatewayClient, discord.url),
+            (sharding.ShardedGateway, discord.url),
             (restful.RESTClient, api.url),
         ):
             monkeypatch.setitem(client.__init__.__kwdefaults__, "url", url)
+        # A program without Phobos writes Discord's address itself.
+        monkeypatch.setattr(
+            aiohttp.ClientSession,
+            "ws_connect",
+            functools.partialmethod(connect_here, discord.url),
+        )
         monkeypatch.setenv("DISCORD_TOKEN", discord.token)
         monkeypatch.setenv("WEBHOOK_URL", api.webhook_url)
         monkeypatch.setattr(socket, "getaddrinfo", only_this_computer)
@@ -274,6 +293,13 @@ def folder(monkeypatch, tmp_path):
             del sys.modules[name]
 
 
+def connect_here(http, home, url, **options):
+    """Opens a web socket to this computer and not to Discord."""
+    return _connect(
+        http, url.replace("wss://gateway.discord.gg", home), **options
+    )
+
+
 def only_this_computer(host, *_, **__):
     raise AssertionError(f"A page must not call {host} in a test.")
 
@@ -291,22 +317,28 @@ def run(small_discord, monkeypatch, folder):
                 path = folder / block.title
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(block.code, encoding="utf-8")
-        started = []
+        loop = asyncio.get_running_loop()
+
+        def wait_for(work):
+            work = run_until_connected(small_discord, work)
+            return asyncio.run_coroutine_threadsafe(work, loop).result()
+
         monkeypatch.setattr(
             bot.Bot,
             "run",
-            lambda app, prepare=None: started.append(app.start(prepare)),
+            lambda app, prepare=None: wait_for(app.start(prepare)),
         )
-        monkeypatch.setattr(asyncio, "run", started.append)
+        monkeypatch.setattr(asyncio, "run", wait_for)
         monkeypatch.setattr(web, "run_app", lambda *_, **__: None)
         # Every program gets an `app` of its own.
         monkeypatch.delitem(sys.modules, "project.prelude", raising=False)
         file = str(folder / program.path)
         names = {"__name__": "__main__", "__file__": file}
 
-        exec(compile(program.code, program.block.place, "exec"), names)
-        for work in started:
-            await run_until_connected(small_discord, work)
+        # It has a thread of its own. So it can wait for one answer and
+        # go on, while the small Discord works here.
+        code = compile(program.code, program.block.place, "exec")
+        await asyncio.to_thread(exec, code, names)
         for name, function in names.items():
             if name.startswith("test_") and inspect.isfunction(function):
                 await run_test(function)
@@ -314,7 +346,7 @@ def run(small_discord, monkeypatch, folder):
     return run
 
 
-async def run_until_connected(discord, work) -> None:
+async def run_until_connected(discord, work) -> object:
     """Runs a program until it hears events, or until it is done."""
     count = len(discord.sessions)
     task = asyncio.ensure_future(work)
@@ -322,8 +354,7 @@ async def run_until_connected(discord, work) -> None:
         await fake_discord.until(
             lambda: task.done() or len(discord.sessions) > count
         )
-        if task.done():
-            task.result()
+        return task.result() if task.done() else None
     finally:
         task.cancel()
         await asyncio.wait([task])
@@ -366,3 +397,31 @@ async def test_a_test_on_a_page_can_be_a_plain_function(run) -> None:
     page = pages.Page("tests.md", f"```python\n{code}\n```\n")
 
     await run(page, page_code.build(page)[0])
+
+
+async def test_the_tiny_gateway_client_stays_connected(
+    small_discord, monkeypatch, capsys
+) -> None:
+    """The page says that this program does all that Discord wants."""
+    (program,) = [
+        program
+        for page in PAGES
+        for program in page_code.build(page)
+        if program.block.title == "tiny_gateway.py"
+    ]
+    started = []
+    monkeypatch.setattr(asyncio, "run", started.append)
+    small_discord.heartbeat_interval = 0.1
+
+    exec(program.code, {"__name__": "__main__"})
+    task = asyncio.ensure_future(started[0])
+    await small_discord.send("GUILD_CREATE", {"id": "10"})
+    beats = functools.partial(
+        small_discord.connection.payloads, fake_discord.Opcode.HEARTBEAT
+    )
+    await fake_discord.until(lambda: beats().count(2) >= 5)
+    await small_discord.connection.close(4000)
+    await task
+
+    assert len(small_discord.connections) == 1
+    assert "Discord: 0 GUILD_CREATE 2\n" in capsys.readouterr().out

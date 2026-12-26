@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 236" role="img" aria-label="Moon stands on the left, and two of Discord's computers stand on the right. Three connections lead from Moon to the right. The first one goes to the gateway: it brings the ticket. The second one goes to the voice server and is called the voice gateway: it brings addresses and keys. The third one goes to the same voice server and is called the sound line: it carries only sound.">
+  <g class="bot">
+    <rect class="box" x="8" y="8" width="72" height="220" rx="6"/>
+  </g>
+  <g class="discord">
+    <rect class="box" x="240" y="8" width="112" height="64" rx="6"/>
+    <rect class="box" x="240" y="92" width="112" height="136" rx="6"/>
+  </g>
+  <path class="line" d="M94 50H226"/>
+  <path class="head" d="M86 50l10-5v10z"/>
+  <path class="head" d="M234 50l-10-5v10z"/>
+  <path class="line" d="M94 134H226"/>
+  <path class="head" d="M86 134l10-5v10z"/>
+  <path class="head" d="M234 134l-10-5v10z"/>
+  <path class="line" d="M94 206H226"/>
+  <path class="head" d="M86 206l10-5v10z"/>
+  <path class="head" d="M234 206l-10-5v10z"/>
+  <g text-anchor="middle">
+    <text class="name" x="44" y="123">Moon</text>
+    <text class="name" x="160" y="24">gateway</text>
+    <text class="small" x="160" y="41">the ticket</text>
+    <text class="name" x="160" y="108">voice gateway</text>
+    <text class="small" x="160" y="125">address and keys</text>
+    <text class="name" x="160" y="180">sound line</text>
+    <text class="small" x="160" y="197">only sound</text>
+    <text class="name" x="296" y="37">Discord</text>
+    <text class="small" x="296" y="54">for everything</text>
+    <text class="name" x="296" y="156">Voice server</text>
+    <text class="small" x="296" y="173">for this call</text>
+  </g>
+</svg>

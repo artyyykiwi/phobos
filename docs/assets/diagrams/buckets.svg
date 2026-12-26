@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 358" role="img" aria-label="Three calls start at the top: send to the channel general, send to the channel music, and read a server. Each one has a bucket with five places. The bucket for general is full, so its call has to wait. The bucket for music has three free places, and the one for the server has four, so these calls go on. Then they need a place in the limit for the whole bot, which is 50 calls in one second. After that they reach Discord.">
+  <g class="bot">
+    <rect class="box" x="8" y="8" width="104" height="48" rx="6"/>
+    <rect class="box" x="128" y="8" width="104" height="48" rx="6"/>
+    <rect class="box" x="248" y="8" width="104" height="48" rx="6"/>
+    <path class="line" d="M60 62V80"/>
+    <path class="head" d="M60 88l-5-10h10z"/>
+    <path class="line" d="M180 62V80"/>
+    <path class="head" d="M180 88l-5-10h10z"/>
+    <path class="line" d="M300 62V80"/>
+    <path class="head" d="M300 88l-5-10h10z"/>
+    <rect class="box" x="137" y="112" width="14" height="14" rx="6"/>
+    <rect class="box" x="155" y="112" width="14" height="14" rx="6"/>
+    <rect class="box" x="257" y="112" width="14" height="14" rx="6"/>
+    <path class="line" d="M180 172V202"/>
+    <path class="head" d="M180 210l-5-10h10z"/>
+    <path class="line" d="M300 172V202"/>
+    <path class="head" d="M300 210l-5-10h10z"/>
+    <rect class="box" x="8" y="216" width="344" height="48" rx="6"/>
+    <path class="line" d="M180 270V304"/>
+    <path class="head" d="M180 312l-5-10h10z"/>
+  </g>
+  <g class="problem">
+    <rect class="box" x="17" y="112" width="14" height="14" rx="6"/>
+    <rect class="box" x="35" y="112" width="14" height="14" rx="6"/>
+    <rect class="box" x="53" y="112" width="14" height="14" rx="6"/>
+    <rect class="box" x="71" y="112" width="14" height="14" rx="6"/>
+    <rect class="box" x="89" y="112" width="14" height="14" rx="6"/>
+    <rect class="box" x="8" y="94" width="104" height="72" rx="6"/>
+  </g>
+  <rect class="frame" x="128" y="94" width="104" height="72" rx="6"/>
+  <rect class="frame" x="248" y="94" width="104" height="72" rx="6"/>
+  <rect class="frame" x="173" y="112" width="14" height="14" rx="6"/>
+  <rect class="frame" x="191" y="112" width="14" height="14" rx="6"/>
+  <rect class="frame" x="209" y="112" width="14" height="14" rx="6"/>
+  <rect class="frame" x="275" y="112" width="14" height="14" rx="6"/>
+  <rect class="frame" x="293" y="112" width="14" height="14" rx="6"/>
+  <rect class="frame" x="311" y="112" width="14" height="14" rx="6"/>
+  <rect class="frame" x="329" y="112" width="14" height="14" rx="6"/>
+  <g class="discord">
+    <rect class="box" x="8" y="318" width="344" height="32" rx="6"/>
+  </g>
+  <g text-anchor="middle">
+    <text class="name" x="60" y="29">Send</text>
+    <text class="small" x="60" y="46">to #general</text>
+    <text class="name" x="180" y="29">Send</text>
+    <text class="small" x="180" y="46">to #music</text>
+    <text class="name" x="300" y="29">Read</text>
+    <text class="small" x="300" y="46">a server</text>
+    <text x="60" y="151">full: wait</text>
+    <text x="180" y="151">3 free</text>
+    <text x="300" y="151">4 free</text>
+    <text class="name" x="180" y="237">The whole bot</text>
+    <text class="small" x="180" y="254">at most 50 calls in one second</text>
+    <text class="name" x="180" y="339">Discord</text>
+  </g>
+</svg>

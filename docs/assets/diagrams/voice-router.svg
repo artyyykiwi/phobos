@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 318" role="img" aria-label="How the question for the own address travels, from top to bottom. At home stands Moon's computer. Its address there is 192.168.1.7 with the port 50000. The question goes to the router, which is at home too. The router writes its own address on the packet: 203.0.113.5 with the port 61000. The question leaves the house and goes to the voice server. The voice server sees 203.0.113.5 with the port 61000, and writes this into its answer. The answer goes back to the router, and the router brings it to Moon.">
+  <rect class="frame" x="8" y="8" width="344" height="214" rx="6"/>
+  <g class="bot">
+    <rect class="box" x="60" y="36" width="240" height="48" rx="6"/>
+    <path class="line" d="M96 90V130"/>
+    <path class="head" d="M96 138l-5-10h10z"/>
+    <path class="line" d="M96 204V244"/>
+    <path class="head" d="M96 252l-5-10h10z"/>
+  </g>
+  <rect class="box" x="60" y="144" width="240" height="54" rx="6"/>
+  <g class="discord">
+    <rect class="box" x="60" y="258" width="240" height="52" rx="6"/>
+    <path class="line" d="M264 252V212"/>
+    <path class="head" d="M264 204l-5 10h10z"/>
+    <path class="line" d="M264 138V98"/>
+    <path class="head" d="M264 90l-5 10h10z"/>
+  </g>
+  <g text-anchor="middle">
+    <text class="small" x="180" y="27">at home</text>
+    <text class="name" x="180" y="57">Moon's computer</text>
+    <text class="code" x="180" y="74">192.168.1.7 : 50000</text>
+    <text class="small" x="180" y="119">question and answer</text>
+    <text class="name" x="180" y="167">Router</text>
+    <text class="code" x="180" y="185">203.0.113.5 : 61000</text>
+    <text class="small" x="180" y="243">out in the world</text>
+    <text class="name" x="180" y="280">Voice server</text>
+    <text class="code" x="180" y="298">sees 203.0.113.5 : 61000</text>
+  </g>
+</svg>

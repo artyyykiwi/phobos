@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 562" role="img" aria-label="The way of an event, from top to bottom. Discord sends bytes. The next four steps happen in the part called gateway. The WebSocket unpacks the bytes. The frame has a number and a name. The event is a frozen object with types. In the inbox, up to 10,000 events can wait. Then the events go one after another to the dispatcher, in the part called listeners. It starts one task for each handler. At the bottom are your function and another one. Each runs in its own task, and they take turns.">
+  <g class="discord">
+    <rect class="box" x="60" y="8" width="240" height="32" rx="6"/>
+    <path class="line" d="M180 46V86"/>
+    <path class="head" d="M180 94l-5-10h10z"/>
+  </g>
+  <rect class="frame" x="8" y="58" width="344" height="316" rx="6"/>
+  <rect class="frame" x="8" y="388" width="344" height="90" rx="6"/>
+  <g class="bot">
+    <rect class="box" x="60" y="100" width="240" height="48" rx="6"/>
+    <path class="line" d="M180 150V160"/>
+    <path class="head" d="M180 168l-5-10h10z"/>
+    <rect class="box" x="60" y="172" width="240" height="48" rx="6"/>
+    <path class="line" d="M180 222V232"/>
+    <path class="head" d="M180 240l-5-10h10z"/>
+    <rect class="box" x="60" y="244" width="240" height="48" rx="6"/>
+    <path class="line" d="M180 294V304"/>
+    <path class="head" d="M180 312l-5-10h10z"/>
+    <rect class="box" x="60" y="316" width="240" height="48" rx="6"/>
+    <path class="line" d="M180 368V406"/>
+    <path class="head" d="M180 414l-5-10h10z"/>
+    <rect class="box" x="60" y="420" width="240" height="48" rx="6"/>
+    <path class="line" d="M91 472V494"/>
+    <path class="head" d="M91 502l-5-10h10z"/>
+    <path class="line" d="M269 472V494"/>
+    <path class="head" d="M269 502l-5-10h10z"/>
+    <rect class="box" x="8" y="506" width="166" height="48" rx="6"/>
+    <rect class="box" x="186" y="506" width="166" height="48" rx="6"/>
+  </g>
+  <text class="code" x="20" y="79">gateway</text>
+  <text class="code" x="20" y="408">listeners</text>
+  <text class="small" x="194" y="408">one after another</text>
+  <g text-anchor="middle">
+    <text class="name" x="180" y="29">Discord</text>
+    <text class="name" x="180" y="121">WebSocket</text>
+    <text class="small" x="180" y="138">unpacks the bytes</text>
+    <text class="name" x="180" y="193">Frame</text>
+    <text class="small" x="180" y="210">has a number and a name</text>
+    <text class="name" x="180" y="265">Event</text>
+    <text class="small" x="180" y="282">a frozen object with types</text>
+    <text class="name" x="180" y="337">Inbox</text>
+    <text class="small" x="180" y="354">up to 10,000 events can wait</text>
+    <text class="name" x="180" y="441">Dispatcher</text>
+    <text class="small" x="180" y="458">starts a task for each handler</text>
+    <text class="name" x="91" y="527">Your function</text>
+    <text class="small" x="91" y="544">in its own task</text>
+    <text class="name" x="269" y="527">Another one</text>
+    <text class="small" x="269" y="544">in its own task</text>
+  </g>
+</svg>

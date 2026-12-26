@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 504" role="img" aria-label="The way of a tone from Moon to Ada and Ben, and which page explains which part. First, a tone becomes numbers: the page What sound is for a computer. Then Moon gets into the call: the page Getting into a call. One packet leaves every 20 milliseconds: the page Packets that keep the beat. Nobody else can listen: the page Two locks. The voice server passes everything on. At the end, Ada and Ben hear the tone: the page Hearing the others. The last page, Build a voice client yourself, goes the whole way in one program.">
+  <rect class="frame" x="8" y="8" width="344" height="444" rx="6"/>
+  <g class="bot">
+    <rect class="box" x="28" y="18" width="304" height="48" rx="6"/>
+    <path class="line" d="M180 70V82"/>
+    <path class="head" d="M180 90l-5-10h10z"/>
+  </g>
+  <g class="bot">
+    <rect class="box" x="28" y="96" width="304" height="48" rx="6"/>
+    <path class="line" d="M180 148V160"/>
+    <path class="head" d="M180 168l-5-10h10z"/>
+  </g>
+  <g class="bot">
+    <rect class="box" x="28" y="174" width="304" height="48" rx="6"/>
+    <path class="line" d="M180 226V238"/>
+    <path class="head" d="M180 246l-5-10h10z"/>
+  </g>
+  <g class="bot">
+    <rect class="box" x="28" y="252" width="304" height="48" rx="6"/>
+    <path class="line" d="M180 304V316"/>
+    <path class="head" d="M180 324l-5-10h10z"/>
+  </g>
+  <g class="discord">
+    <rect class="box" x="28" y="330" width="304" height="32" rx="6"/>
+    <path class="line" d="M180 366V378"/>
+    <path class="head" d="M180 386l-5-10h10z"/>
+  </g>
+  <g class="person">
+    <rect class="box" x="28" y="392" width="304" height="48" rx="6"/>
+  </g>
+  <g text-anchor="middle">
+    <text class="name" x="180" y="39">A tone becomes numbers</text>
+    <text class="small" x="180" y="56">What sound is for a computer</text>
+    <text class="name" x="180" y="117">Moon gets into the call</text>
+    <text class="small" x="180" y="134">Getting into a call</text>
+    <text class="name" x="180" y="195">One packet every 20 ms</text>
+    <text class="small" x="180" y="212">Packets that keep the beat</text>
+    <text class="name" x="180" y="273">Nobody else can listen</text>
+    <text class="small" x="180" y="290">Two locks</text>
+    <text class="name" x="180" y="351">The voice server passes it on</text>
+    <text class="name" x="180" y="413">Ada and Ben hear the tone</text>
+    <text class="small" x="180" y="430">Hearing the others</text>
+    <text class="name" x="180" y="476">Build a voice client yourself</text>
+    <text class="small" x="180" y="493">all of it, in one program of your own</text>
+  </g>
+</svg>

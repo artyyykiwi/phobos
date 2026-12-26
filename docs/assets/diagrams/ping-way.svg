@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 448" role="img" aria-label="The way of one ping command in eight steps, from top to bottom, between Ada's app on the left, Discord in the middle and your bot on the right. Step 1: Ada's app sends slash ping to Discord. Step 2: Discord makes an interaction with an ID and a token. Step 3: Discord sends it as an event over the gateway to your bot. From now on, Ada waits for at most 3 seconds. Step 4: in your bot, Phobos finds the command. Step 5: your function runs. Step 6: your bot sends the answer to Discord with a REST call. Step 7: Discord tells your bot that all is well. Step 8: Discord shows Pong to everybody in the channel.">
+  <g class="person">
+    <path class="time" d="M60 40V440"/>
+    <rect class="box" x="8" y="8" width="104" height="32" rx="6"/>
+    <path class="line" d="M66 92H166"/>
+    <path class="head" d="M174 92l-10-5v10z"/>
+  </g>
+  <g class="discord">
+    <path class="time" d="M180 40V104"/>
+    <path class="time" d="M180 152V440"/>
+    <rect class="box" x="128" y="8" width="104" height="32" rx="6"/>
+    <rect class="box" x="128" y="104" width="104" height="48" rx="6"/>
+    <path class="line" d="M186 204H286"/>
+    <path class="head" d="M294 204l-10-5v10z"/>
+    <path class="line" d="M186 426H286"/>
+    <path class="head" d="M294 426l-10-5v10z"/>
+    <path class="line" d="M174 426H74"/>
+    <path class="head" d="M66 426l10-5v10z"/>
+  </g>
+  <g class="bot">
+    <path class="time" d="M300 40V216"/>
+    <path class="time" d="M300 264V274"/>
+    <path class="time" d="M300 322V440"/>
+    <rect class="box" x="248" y="8" width="104" height="32" rx="6"/>
+    <rect class="box" x="248" y="216" width="104" height="48" rx="6"/>
+    <rect class="box" x="248" y="274" width="104" height="48" rx="6"/>
+    <path class="line" d="M294 374H194"/>
+    <path class="head" d="M186 374l10-5v10z"/>
+  </g>
+  <g text-anchor="middle">
+    <text class="name" x="60" y="29">Ada's app</text>
+    <text class="name" x="180" y="29">Discord</text>
+    <text class="name" x="300" y="29">Your bot</text>
+    <text class="name" x="120" y="66">1 /ping</text>
+    <text class="small" x="120" y="83">Ada sends it</text>
+    <text class="name" x="180" y="125">2 Interaction</text>
+    <text class="small" x="180" y="142">ID and token</text>
+    <text class="name" x="240" y="178">3 An event</text>
+    <text class="small" x="240" y="195">the gateway</text>
+    <text class="name" x="300" y="237">4 Phobos</text>
+    <text class="small" x="300" y="254">finds /ping</text>
+    <text class="name" x="300" y="295">5 ping()</text>
+    <text class="small" x="300" y="312">your function</text>
+    <text class="small" x="120" y="282">Ada waits,</text>
+    <text class="small" x="120" y="299">3 s at most</text>
+    <text class="name" x="240" y="348">6 Answer</text>
+    <text class="small" x="240" y="365">a REST call</text>
+    <text class="name" x="240" y="400">7 Thanks</text>
+    <text class="small" x="240" y="417">it arrived</text>
+    <text class="name" x="120" y="400">8 Pong!</text>
+    <text class="small" x="120" y="417">for everybody</text>
+  </g>
+</svg>

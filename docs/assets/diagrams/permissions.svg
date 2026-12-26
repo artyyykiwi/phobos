@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 504" role="img" aria-label="How permissions are added up, from top to bottom. 1: what everyone may do in the server. 2: what your roles allow in the server, all together. If you own the server or have the permission Administrator, you may do everything, and it ends here. 3: the channel changes this for everyone. It first takes away, then gives. 4: the channel changes it for your roles, all together. It first takes away, then gives. 5: the channel changes it for you alone. It first takes away, then gives. The result is what you may do in this channel.">
+  <rect class="box" x="40" y="8" width="280" height="48" rx="6"/>
+  <path class="line" d="M180 62V70"/>
+  <path class="head" d="M180 78l-5-10h10z"/>
+  <rect class="box" x="40" y="84" width="280" height="48" rx="6"/>
+  <path class="line" d="M180 138V146"/>
+  <path class="head" d="M180 154l-5-10h10z"/>
+  <rect class="box" x="40" y="160" width="280" height="48" rx="6"/>
+  <path class="line" d="M180 214V222"/>
+  <path class="head" d="M180 230l-5-10h10z"/>
+  <rect class="box" x="40" y="236" width="280" height="48" rx="6"/>
+  <path class="line" d="M180 290V298"/>
+  <path class="head" d="M180 306l-5-10h10z"/>
+  <rect class="box" x="40" y="312" width="280" height="48" rx="6"/>
+  <path class="line" d="M180 366V374"/>
+  <path class="head" d="M180 382l-5-10h10z"/>
+  <rect class="box" x="40" y="388" width="280" height="48" rx="6"/>
+  <path class="line" d="M180 442V450"/>
+  <path class="head" d="M180 458l-5-10h10z"/>
+  <g class="person">
+    <rect class="box" x="40" y="464" width="280" height="32" rx="6"/>
+  </g>
+  <g text-anchor="middle">
+    <text class="name" x="180" y="29">1. @everyone in the server</text>
+    <text class="small" x="180" y="46">where everybody starts</text>
+    <text class="name" x="180" y="105">2. Your roles in the server</text>
+    <text class="small" x="180" y="122">add what they allow, all together</text>
+    <text class="name" x="180" y="181">Owner or Administrator?</text>
+    <text class="small" x="180" y="198">yes: everything, and it ends here</text>
+    <text class="name" x="180" y="257">3. @everyone in the channel</text>
+    <text class="small" x="180" y="274">first take away, then give</text>
+    <text class="name" x="180" y="333">4. Your roles in the channel</text>
+    <text class="small" x="180" y="350">first take away, then give</text>
+    <text class="name" x="180" y="409">5. You in the channel</text>
+    <text class="small" x="180" y="426">first take away, then give</text>
+    <text class="name" x="180" y="485">What you may do here</text>
+  </g>
+</svg>

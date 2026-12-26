@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 302" role="img" aria-label="The packets 8 to 15, from left to right in the order of time. Number 10 gets lost. With UDP, the packets 8 and 9 arrive, then there is one hole, and 11, 12, 13, 14 and 15 arrive as if nothing had happened. With TCP, 8 and 9 arrive, then nothing comes for a while, because the others wait for number 10. Then 10, 11, 12, 13 and 14 come at the same moment, and 15 follows.">
+  <g class="bot">
+    <rect class="box" x="8" y="34" width="36" height="30" rx="6"/>
+    <rect class="box" x="51" y="34" width="36" height="30" rx="6"/>
+    <rect class="box" x="137" y="34" width="36" height="30" rx="6"/>
+    <rect class="box" x="180" y="34" width="36" height="30" rx="6"/>
+    <rect class="box" x="223" y="34" width="36" height="30" rx="6"/>
+    <rect class="box" x="266" y="34" width="36" height="30" rx="6"/>
+    <rect class="box" x="309" y="34" width="36" height="30" rx="6"/>
+    <rect class="box" x="8" y="120" width="36" height="30" rx="6"/>
+    <rect class="box" x="51" y="120" width="36" height="30" rx="6"/>
+    <rect class="box" x="309" y="120" width="36" height="30" rx="6"/>
+    <rect class="box" x="266" y="120" width="36" height="30" rx="6"/>
+    <rect class="box" x="266" y="156" width="36" height="30" rx="6"/>
+    <rect class="box" x="266" y="192" width="36" height="30" rx="6"/>
+    <rect class="box" x="266" y="228" width="36" height="30" rx="6"/>
+    <rect class="box" x="266" y="264" width="36" height="30" rx="6"/>
+  </g>
+  <g class="problem">
+    <rect class="frame" x="94" y="34" width="36" height="30" rx="6"/>
+    <rect class="frame" x="94" y="120" width="165" height="30" rx="6"/>
+  </g>
+  <g text-anchor="middle">
+    <text class="name" x="180" y="24">UDP: the others go on</text>
+    <text class="name" x="180" y="110">TCP: all wait for number 10</text>
+    <text class="code" x="26" y="54">8</text>
+    <text class="code" x="69" y="54">9</text>
+    <text class="code" x="155" y="54">11</text>
+    <text class="code" x="198" y="54">12</text>
+    <text class="code" x="241" y="54">13</text>
+    <text class="code" x="284" y="54">14</text>
+    <text class="code" x="327" y="54">15</text>
+    <text class="small" x="112" y="54">lost</text>
+    <text class="code" x="26" y="140">8</text>
+    <text class="code" x="69" y="140">9</text>
+    <text class="code" x="327" y="140">15</text>
+    <text class="code" x="284" y="140">10</text>
+    <text class="code" x="284" y="176">11</text>
+    <text class="code" x="284" y="212">12</text>
+    <text class="code" x="284" y="248">13</text>
+    <text class="code" x="284" y="284">14</text>
+    <text class="small" x="176" y="140">nothing</text>
+    <text class="small" x="176" y="232">then five at once</text>
+  </g>
+</svg>

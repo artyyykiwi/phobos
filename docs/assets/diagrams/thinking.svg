@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 320" role="img" aria-label="The time of an answer, from top to bottom. At 0 seconds the interaction arrives, and the clock starts. At 2 seconds Phobos says that the bot is thinking, if you have not answered yet. 3 seconds are the last moment for the first answer. Later, your answer takes the place of thinking. After 15 minutes the token ends, and only a normal message works.">
+  <path class="time" d="M80 8V312"/>
+  <g class="discord">
+    <rect class="box" x="104" y="8" width="248" height="48" rx="6"/>
+    <path class="line" d="M80 32H98"/>
+  </g>
+  <g class="bot">
+    <rect class="box" x="104" y="72" width="248" height="48" rx="6"/>
+    <path class="line" d="M80 96H98"/>
+  </g>
+  <rect class="box" x="104" y="136" width="248" height="48" rx="6"/>
+  <path class="line" d="M80 160H98"/>
+  <g class="bot">
+    <rect class="box" x="104" y="200" width="248" height="48" rx="6"/>
+    <path class="line" d="M80 224H98"/>
+  </g>
+  <g class="problem">
+    <rect class="box" x="104" y="264" width="248" height="48" rx="6"/>
+    <path class="line" d="M80 288H98"/>
+  </g>
+  <g text-anchor="end">
+    <text class="name" x="68" y="37">0 s</text>
+    <text class="name" x="68" y="101">2 s</text>
+    <text class="name" x="68" y="165">3 s</text>
+    <text class="name" x="68" y="229">later</text>
+    <text class="name" x="68" y="293">15 min</text>
+  </g>
+  <g text-anchor="middle">
+    <text class="name" x="228" y="29">The interaction arrives</text>
+    <text class="small" x="228" y="46">the clock starts</text>
+    <text class="name" x="228" y="93">Phobos says “thinking”</text>
+    <text class="small" x="228" y="110">if you have not answered yet</text>
+    <text class="name" x="228" y="157">Last moment</text>
+    <text class="small" x="228" y="174">for the first answer</text>
+    <text class="name" x="228" y="221">Your answer</text>
+    <text class="small" x="228" y="238">takes the place of “thinking”</text>
+    <text class="name" x="228" y="285">The token ends</text>
+    <text class="small" x="228" y="302">now only a normal message works</text>
+  </g>
+</svg>

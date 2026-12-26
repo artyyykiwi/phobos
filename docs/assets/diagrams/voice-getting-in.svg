@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 624" role="img" aria-label="How Moon gets into a call, from top to bottom. First Moon talks to the gateway. It says that it wants to join, with the server and the channel. The gateway sends the ticket: two halves, in two events. From here on, Moon talks to the voice server. Over the voice gateway, Moon sends Identify and shows the ticket. The voice server sends Ready with Moon's number and an address. Over the sound line, Moon asks what its own address is, with 74 bytes that are almost empty. The answer holds Moon's address, as one sees it from outside. Over the voice gateway again, Moon sends Select Protocol with that address and a way to lock. The voice server sends Session Description with the key of the first lock.">
+  <g class="bot">
+    <path class="time" d="M64 40V616"/>
+    <rect class="box" x="8" y="8" width="112" height="32" rx="6"/>
+    <path class="line" d="M70 115H282"/>
+    <path class="head" d="M290 115l-10-5v10z"/>
+    <path class="line" d="M70 295H282"/>
+    <path class="head" d="M290 295l-10-5v10z"/>
+    <path class="line" d="M70 427H282"/>
+    <path class="head" d="M290 427l-10-5v10z"/>
+    <path class="line" d="M70 559H282"/>
+    <path class="head" d="M290 559l-10-5v10z"/>
+  </g>
+  <g class="discord">
+    <rect class="box" x="240" y="8" width="112" height="32" rx="6"/>
+    <path class="time" d="M296 40V174"/>
+    <rect class="box" x="240" y="188" width="112" height="32" rx="6"/>
+    <path class="time" d="M296 220V616"/>
+    <path class="line" d="M290 163H78"/>
+    <path class="head" d="M70 163l10-5v10z"/>
+    <path class="line" d="M290 343H78"/>
+    <path class="head" d="M70 343l10-5v10z"/>
+    <path class="line" d="M290 475H78"/>
+    <path class="head" d="M70 475l10-5v10z"/>
+    <path class="line" d="M290 607H78"/>
+    <path class="head" d="M70 607l10-5v10z"/>
+  </g>
+  <rect class="frame" x="8" y="50" width="344" height="122" rx="6"/>
+  <rect class="frame" x="8" y="230" width="344" height="122" rx="6"/>
+  <rect class="frame" x="8" y="362" width="344" height="122" rx="6"/>
+  <rect class="frame" x="8" y="494" width="344" height="122" rx="6"/>
+  <g text-anchor="middle">
+    <text class="name" x="64" y="29">Moon</text>
+    <text class="name" x="296" y="29">Gateway</text>
+    <text class="name" x="296" y="209">Voice server</text>
+    <text class="small" x="180" y="67">over the gateway</text>
+    <text class="name" x="180" y="90">I want to join</text>
+    <text class="small" x="180" y="107">the server and the channel</text>
+    <text class="name" x="180" y="138">The ticket</text>
+    <text class="small" x="180" y="155">two halves, in two events</text>
+    <text class="small" x="180" y="247">over the voice gateway</text>
+    <text class="name" x="180" y="270">Identify</text>
+    <text class="small" x="180" y="287">Moon shows the ticket</text>
+    <text class="name" x="180" y="318">Ready</text>
+    <text class="small" x="180" y="335">Moon's number, an address</text>
+    <text class="small" x="180" y="379">over the sound line</text>
+    <text class="name" x="180" y="402">What is my address?</text>
+    <text class="small" x="180" y="419">74 bytes, almost empty</text>
+    <text class="name" x="180" y="450">The answer</text>
+    <text class="small" x="180" y="467">Moon's address, from outside</text>
+    <text class="small" x="180" y="511">over the voice gateway</text>
+    <text class="name" x="180" y="534">Select Protocol</text>
+    <text class="small" x="180" y="551">that address, and a way to lock</text>
+    <text class="name" x="180" y="582">Session Description</text>
+    <text class="small" x="180" y="599">the key of the first lock</text>
+  </g>
+</svg>

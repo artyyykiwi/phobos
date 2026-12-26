@@ -6,6 +6,7 @@ import inspect
 import re
 import types
 import typing
+from xml.etree import ElementTree
 
 import pytest
 
@@ -18,10 +19,16 @@ PAGES = pages.read_all()
 REFERENCE = [page for page in PAGES if page.name.startswith("reference/")]
 CONFIGURATION = pages.ROOT.joinpath("mkdocs.yml").read_text(encoding="utf-8")
 STYLE = pages.DOCS.joinpath("assets", "phobos.css").read_text(encoding="utf-8")
+DRAWINGS = sorted(pages.DOCS.joinpath("assets", "diagrams").glob("*.svg"))
 # A page can write `guild.name` without saying where the guild is from.
 OBJECTS = {"app", "rest", "context", "event", "guild", "channel", "message"}
 OBJECTS |= {"member", "role", "user"}
 FILES = (".py", ".toml", ".md", ".service", ".json", ".log", ".db", ".yml")
+# What a drawing is made of, and what would not fit light and dark.
+SHAPES = {"svg", "g", "path", "rect", "circle", "text", "tspan"}
+LOOKS = {"style", "id", "fill", "stroke", "font-size", "font-family"}
+# Where GitHub keeps the files of this project.
+REPOSITORY = "https://github.com/artyyykiwi/phobos/"
 # This page exists only here. It shows that the tests find mistakes.
 MISTAKES = pages.Page(
     "mistakes.md",
@@ -222,6 +229,33 @@ def test_a_wrong_name_or_link_is_found() -> None:
     ]
     assert len(find_wrong_references(MISTAKES)) == 1
     assert find_dead_links(MISTAKES) == ["gone.md", "main/examples/gone.py"]
+
+
+@pytest.mark.parametrize("path", DRAWINGS, ids=lambda path: path.name)
+def test_everybody_can_read_the_drawing(path) -> None:
+    """On a phone, in light and in dark, and with a screen reader."""
+    drawing = ElementTree.fromstring(path.read_text(encoding="utf-8"))
+    pieces = list(drawing.iter())
+    used = {name for one in pieces for name in one.get("class", "").split()}
+    drawn = {
+        path.partition(":")[0]
+        for page in PAGES
+        for path in re.findall(
+            r'--8<-- "docs/assets/diagrams/(.+?)"', page.text
+        )
+    }
+
+    assert drawing.get("viewBox", "").startswith("0 0 360 ")
+    assert drawing.get("role") == "img"
+    assert drawing.get("aria-label")
+    assert {one.tag.partition("}")[2] for one in pieces} <= SHAPES
+    assert not {name for one in pieces for name in one.keys()} & LOOKS, (
+        "The colors come from the classes in phobos.css."
+    )
+    assert used <= set(
+        re.findall(r"^\.diagram \.([a-z]+)", STYLE, re.MULTILINE)
+    )
+    assert path.name in drawn, "No page includes it."
 
 
 def test_every_page_is_in_the_navigation_once() -> None:
