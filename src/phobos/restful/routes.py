@@ -9,9 +9,12 @@ _BEFORE_A_TOKEN: Final = frozenset({"interactions", "webhooks"})
 """After one of these, a path has an ID and then a token."""
 
 _BEFORE_A_NAME: Final = frozenset(
-    {"activity-instances", "invites", "reactions", "templates"}
+    {"activity-instances", "identities", "invites", "reactions", "templates"}
 )
 """After one of these, a path has a name or an ID that is no number."""
+
+_IDENTITIES: Final = "application-identities"
+"""After this, a path has several names, and maybe `delete`."""
 
 _HIDDEN: Final = "***"
 
@@ -86,6 +89,10 @@ def _find_owner(parts: list[str]) -> str:
 
 def _without_names(parts: list[str]) -> list[str]:
     """Replaces everything that differs from call to call."""
+    if _IDENTITIES in parts:
+        start = parts.index(_IDENTITIES) + 1
+        names = [part if part == "delete" else "{}" for part in parts[start:]]
+        parts = [*parts[:start], *names]
     before = ["", *parts]
     return [
         "{}" if part.isdecimal() or last in _BEFORE_A_NAME else part

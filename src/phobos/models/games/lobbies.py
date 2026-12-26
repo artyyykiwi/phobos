@@ -24,7 +24,7 @@ class LobbyMemberFlags(enum.IntFlag):
     """Connect the lobby with a channel of a server."""
 
 
-class LobbyMember(base.Model, frozen=True, kw_only=True):
+class LobbyMember(base.Model, frozen=True, kw_only=True, omit_defaults=True):
     """Someone in a lobby."""
 
     id: snowflakes.Snowflake

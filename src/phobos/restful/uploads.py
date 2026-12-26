@@ -30,6 +30,9 @@ class Body(msgspec.Struct, frozen=True, kw_only=True):
     files: Mapping[str, layouts.File] = {}
     """The files, by the names that Discord wants for their fields."""
 
+    fields: Mapping[str, str] = {}
+    """Text for more fields, for calls that do not read `json`."""
+
     @classmethod
     def with_files(cls, json: object, files: Sequence[layouts.File]) -> Self:
         """Adds the files of a message to its data."""
@@ -38,7 +41,7 @@ class Body(msgspec.Struct, frozen=True, kw_only=True):
 
     def write(self) -> aiohttp.FormData | aiohttp.Payload | None:
         """Prepares the data for one try."""
-        if self.files:
+        if self.files or self.fields:
             return self._write_form()
         if self.json is None:
             return None
@@ -48,7 +51,7 @@ class Body(msgspec.Struct, frozen=True, kw_only=True):
 
     def _write_form(self) -> aiohttp.FormData:
         # Discord does not understand quoted names of fields.
-        form = aiohttp.FormData(quote_fields=False)
+        form = aiohttp.FormData(quote_fields=False, default_to_multipart=True)
         if self.json is not None:
             # This must be text. aiohttp makes one more file of bytes.
             form.add_field(
@@ -56,6 +59,8 @@ class Body(msgspec.Struct, frozen=True, kw_only=True):
                 models.encode(self.json).decode(),
                 content_type="application/json",
             )
+        for field, text in self.fields.items():
+            form.add_field(field, text)
         for field, file in self.files.items():
             form.add_field(field, io.BytesIO(file.data), filename=file.name)
         return form

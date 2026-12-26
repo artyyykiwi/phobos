@@ -132,7 +132,9 @@ class RecurrenceRule(base.Model, frozen=True, kw_only=True):
     """How many times it happens at most. Bots cannot set this."""
 
 
-class GuildScheduledEventEntityMetadata(base.Model, frozen=True, kw_only=True):
+class GuildScheduledEventEntityMetadata(
+    base.Model, frozen=True, kw_only=True, omit_defaults=True
+):
     """More about where a planned event takes place."""
 
     location: str | None = None

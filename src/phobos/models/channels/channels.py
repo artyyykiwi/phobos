@@ -2,6 +2,7 @@
 
 import datetime
 import enum
+from typing import Final, Self
 
 from phobos import permissions as permissions_lib
 from phobos.models.basics import base
@@ -11,6 +12,8 @@ from phobos.models.basics import unique
 from phobos.models.channels import threads
 from phobos.models.expressions import emojis
 from phobos.models.users import users
+
+_NOTHING: Final = permissions_lib.Permissions(0)
 
 
 class ChannelType(enums.OpenEnum):
@@ -130,6 +133,50 @@ class PermissionOverwrite(base.Model, frozen=True, kw_only=True):
     type: PermissionOverwriteType | None = None
     allow: permissions_lib.Permissions = permissions_lib.Permissions(0)
     deny: permissions_lib.Permissions = permissions_lib.Permissions(0)
+
+    @classmethod
+    def for_role(
+        cls,
+        role_id: int,
+        *,
+        allow: permissions_lib.Permissions = _NOTHING,
+        deny: permissions_lib.Permissions = _NOTHING,
+    ) -> Self:
+        """Makes an exception for a role, or for everyone.
+
+        Args:
+            role_id: The role. The ID of the server means everyone.
+            allow: What the role may do here.
+            deny: What it may not do here.
+        """
+        return cls(
+            id=snowflakes.Snowflake(role_id),
+            type=PermissionOverwriteType.ROLE,
+            allow=allow,
+            deny=deny,
+        )
+
+    @classmethod
+    def for_member(
+        cls,
+        user_id: int,
+        *,
+        allow: permissions_lib.Permissions = _NOTHING,
+        deny: permissions_lib.Permissions = _NOTHING,
+    ) -> Self:
+        """Makes an exception for one person.
+
+        Args:
+            user_id: The person.
+            allow: What they may do here.
+            deny: What they may not do here.
+        """
+        return cls(
+            id=snowflakes.Snowflake(user_id),
+            type=PermissionOverwriteType.MEMBER,
+            allow=allow,
+            deny=deny,
+        )
 
 
 class ComputedPermissions(base.Model, frozen=True, kw_only=True):

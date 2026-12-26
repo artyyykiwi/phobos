@@ -228,6 +228,16 @@ def test_a_place_in_the_total_is_free_a_second_after_the_answer() -> None:
             "GET /applications/{}/activity-instances/{}",
             "",
         ),
+        (
+            "/applications/1/users/2/identities/ada%231/profile",
+            "GET /applications/{}/users/{}/identities/{}/profile",
+            "",
+        ),
+        (
+            "/users/1/application-identities/2/NONE/ada%231/delete",
+            "GET /users/{}/application-identities/{}/{}/{}/delete",
+            "",
+        ),
     ],
 )
 def test_a_route_knows_what_its_limit_depends_on(path, key, major) -> None:

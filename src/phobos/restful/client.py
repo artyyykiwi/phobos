@@ -1,24 +1,40 @@
 """The calls that a bot makes with its token."""
 
-from collections.abc import AsyncGenerator, Mapping, Sequence
-import math
+from collections.abc import AsyncGenerator, Sequence
 import secrets
-from typing import Final, Self
+from typing import Final
 import urllib.parse
 
 import msgspec
 
-from phobos import errors
 from phobos import layouts
 from phobos import models
 from phobos import permissions as permissions_lib
 from phobos.restful import answers
 from phobos.restful import calls
+from phobos.restful import pages
 from phobos.restful import routes
-from phobos.restful import transport
 from phobos.restful import uploads
-
-URL: Final = f"https://discord.com/api/{transport.VERSION}"
+from phobos.restful import values
+from phobos.restful.methods import applications
+from phobos.restful.methods import auto_moderation
+from phobos.restful.methods import channels
+from phobos.restful.methods import commands
+from phobos.restful.methods import expressions
+from phobos.restful.methods import guilds
+from phobos.restful.methods import invites
+from phobos.restful.methods import lobbies
+from phobos.restful.methods import members
+from phobos.restful.methods import messages
+from phobos.restful.methods import moderation
+from phobos.restful.methods import purchases
+from phobos.restful.methods import roles
+from phobos.restful.methods import scheduled_events
+from phobos.restful.methods import templates
+from phobos.restful.methods import threads
+from phobos.restful.methods import users
+from phobos.restful.methods import voice
+from phobos.restful.methods import webhooks
 
 _PAGE: Final = 100
 """The most messages that Discord returns at once."""
@@ -36,75 +52,43 @@ class _MemberPermissions(models.Model, frozen=True, kw_only=True):
     permissions: permissions_lib.Permissions
 
 
-class RESTClient:
+class RESTClient(
+    applications.ApplicationMethods,
+    auto_moderation.AutoModerationMethods,
+    channels.ChannelMethods,
+    commands.CommandMethods,
+    expressions.ExpressionMethods,
+    guilds.GuildMethods,
+    invites.InviteMethods,
+    lobbies.LobbyMethods,
+    members.MemberMethods,
+    messages.MessageMethods,
+    moderation.ModerationMethods,
+    purchases.PurchaseMethods,
+    roles.RoleMethods,
+    scheduled_events.ScheduledEventMethods,
+    templates.TemplateMethods,
+    threads.ThreadMethods,
+    users.UserMethods,
+    voice.VoiceMethods,
+    webhooks.WebhookMethods,
+):
     """Discord's HTTP API, within its limits.
 
     Open it with `async with`. It needs no gateway connection.
+
+    An ID is a plain number. Only inside an object of `phobos.models`,
+    the type checkers want `models.Snowflake(5)`.
+
+    An option that you leave out changes nothing, and None removes what
+    is there. If your code decides that while it runs, give
+    `msgspec.UNSET` for "leave it out":
+
+        nick: restful.Maybe[str | None] = msgspec.UNSET
+        if is_rude:
+            nick = None
+        await rest.modify_guild_member(1, 6, nick=nick, mute=True)
     """
-
-    def __init__(self, token: str | models.Secret, *, url: str = URL) -> None:
-        """Prepares everything, but does not connect.
-
-        Args:
-            token: The bot's token.
-            url: Where the API is. Only tests need another place.
-
-        Raises:
-            ValueError: This cannot be a token.
-        """
-        self._transport = transport.Transport(
-            url.rstrip("/"), token=models.Secret.from_token(token)
-        )
-
-    async def __aenter__(self) -> Self:
-        """Gets ready for calls."""
-        await self._transport.open()
-        return self
-
-    async def __aexit__(self, *_: object) -> None:
-        """Closes every connection."""
-        await self._transport.close()
-
-    async def request(
-        self,
-        method: str,
-        path: str,
-        *,
-        json: object = None,
-        files: Mapping[str, layouts.File] | None = None,
-        query: calls.Query | None = None,
-        reason: str | None = None,
-    ) -> bytes:
-        """Makes any call, also one that Phobos does not know.
-
-        This sends your data as it is. Use `send` for messages, because
-        Discord pings everyone when `allowed_mentions` is missing.
-
-        Args:
-            method: Such as `PUT`.
-            path: Such as `/guilds/1/bans/2`.
-            json: The data to send.
-            files: Files to upload, by the names of their form fields.
-            query: The part of the URL after `?`. `True` and `False`
-                work too.
-            reason: The text for the server's audit log.
-
-        Returns:
-            The JSON of the answer, for `models.decode`. It is empty if
-            Discord has nothing to say.
-
-        Raises:
-            errors.HTTPError: Discord refused the call.
-            errors.UnreachableError: The connection failed.
-        """
-        return await self._call(
-            calls.Call(
-                route=routes.Route(method, path),
-                body=uploads.Body(json=json, files=files or {}),
-                query=query or {},
-                reason=reason,
-            )
-        )
 
     async def send_message(self, channel_id: int, text: str) -> models.Message:
         """Sends plain text. It is a short name for `send`."""
@@ -141,7 +125,9 @@ class RESTClient:
         )
         raw = await self._call(
             calls.Call(
-                route=routes.Route("POST", f"/channels/{channel_id}/messages"),
+                route=routes.Route(
+                    "POST", f"/channels/{channel_id:d}/messages"
+                ),
                 body=uploads.Body.with_files(payload, message.files),
                 is_idempotent=True,
             )
@@ -162,7 +148,7 @@ class RESTClient:
         """
         return await self._edit(
             routes.Route(
-                "PATCH", f"/channels/{channel_id}/messages/{message_id}"
+                "PATCH", f"/channels/{channel_id:d}/messages/{message_id:d}"
             ),
             message,
         )
@@ -170,13 +156,13 @@ class RESTClient:
     async def delete_message(self, channel_id: int, message_id: int) -> None:
         """Deletes a message."""
         route = routes.Route(
-            "DELETE", f"/channels/{channel_id}/messages/{message_id}"
+            "DELETE", f"/channels/{channel_id:d}/messages/{message_id:d}"
         )
         await self._call(calls.Call(route=route, done_code=_UNKNOWN_MESSAGE))
 
     async def show_typing(self, channel_id: int) -> None:
         """Shows for ten seconds that the bot is typing."""
-        await self.request("POST", f"/channels/{channel_id}/typing")
+        await self.request("POST", f"/channels/{channel_id:d}/typing")
 
     async def open_direct_message(self, user_id: int) -> models.Channel:
         """Returns the channel for direct messages with a person.
@@ -205,7 +191,7 @@ class RESTClient:
         nobody has any, so do not ask for them there.
         """
         raw = await self.request(
-            "GET", f"/channels/{channel_id}/permissions/member/{user_id}"
+            "GET", f"/channels/{channel_id:d}/permissions/member/{user_id:d}"
         )
         return models.decode(raw, _MemberPermissions).permissions
 
@@ -223,22 +209,105 @@ class RESTClient:
         name = urllib.parse.quote(emoji, safe="")
         await self.request(
             "PUT",
-            f"/channels/{channel_id}/messages/{message_id}"
+            f"/channels/{channel_id:d}/messages/{message_id:d}"
             f"/reactions/{name}/@me",
         )
 
     async def start_thread(
-        self, channel_id: int, message_id: int, name: str
+        self,
+        channel_id: int,
+        message_id: int,
+        name: str,
+        *,
+        auto_archive_duration: values.Maybe[
+            models.ThreadAutoArchiveDuration
+        ] = msgspec.UNSET,
+        rate_limit_per_user: values.Maybe[int | None] = msgspec.UNSET,
+        reason: str | None = None,
     ) -> models.Channel:
-        """Starts a thread under a message."""
-        raw = await self.request(
-            "POST",
-            f"/channels/{channel_id}/messages/{message_id}/threads",
-            json={"name": name},
-        )
-        return models.decode(raw, models.Channel)
+        """Starts a thread under a message.
 
-    async def history(
+        The bot needs the permission CREATE_PUBLIC_THREADS.
+
+        Args:
+            channel_id: The channel of the message.
+            message_id: The message. It can have only one thread.
+            name: Up to 100 characters.
+            auto_archive_duration: When it leaves the list, if nobody
+                writes.
+            rate_limit_per_user: Slow mode: how many seconds people wait
+                between two messages, up to 21,600.
+            reason: The text for the server's audit log.
+        """
+        return models.decode(
+            await self.request(
+                "POST",
+                f"/channels/{channel_id:d}/messages/{message_id:d}/threads",
+                json=values.given(
+                    name=name,
+                    auto_archive_duration=auto_archive_duration,
+                    rate_limit_per_user=rate_limit_per_user,
+                ),
+                reason=reason,
+            ),
+            models.Channel,
+        )
+
+    async def start_forum_thread(
+        self,
+        channel_id: int,
+        name: str,
+        message: str | layouts.Message,
+        *,
+        applied_tags: values.Maybe[Sequence[int]] = msgspec.UNSET,
+        auto_archive_duration: values.Maybe[
+            models.ThreadAutoArchiveDuration
+        ] = msgspec.UNSET,
+        rate_limit_per_user: values.Maybe[int | None] = msgspec.UNSET,
+        reason: str | None = None,
+    ) -> models.Channel:
+        """Makes a post in a forum: a thread with its first message.
+
+        The bot needs the permission SEND_MESSAGES.
+
+        Args:
+            channel_id: The forum.
+            name: The title, up to 100 characters.
+            message: The first message.
+            applied_tags: The IDs of up to five labels. Some forums want
+                at least one.
+            auto_archive_duration: When it leaves the list, if nobody
+                writes.
+            rate_limit_per_user: Slow mode: how many seconds people wait
+                between two messages, up to 21,600.
+            reason: The text for the server's audit log.
+
+        Raises:
+            errors.InvalidMessageError: Discord would refuse the
+                message, so nothing was sent.
+        """
+        message = uploads.prepare(message)
+        data = values.given(
+            name=name,
+            message=layouts.MessagePayload.new(message),
+            applied_tags=values.snowflakes(applied_tags),
+            auto_archive_duration=auto_archive_duration,
+            rate_limit_per_user=rate_limit_per_user,
+        )
+        return models.decode(
+            await self._call(
+                calls.Call(
+                    route=routes.Route(
+                        "POST", f"/channels/{channel_id:d}/threads"
+                    ),
+                    body=uploads.Body.with_files(data, message.files),
+                    reason=reason,
+                )
+            ),
+            models.Channel,
+        )
+
+    def history(
         self, channel_id: int, *, most: int | None = None
     ) -> AsyncGenerator[models.Message]:
         """Reads old messages, from the newest to the oldest.
@@ -249,27 +318,32 @@ class RESTClient:
             channel_id: The channel.
             most: How many messages to read. Without it, all of them.
         """
-        query: dict[str, str | int] = {}
-        left = math.inf if most is None else most
-        while left > 0:
-            query["limit"] = size = int(min(left, _PAGE))
-            raw = await self.request(
-                "GET", f"/channels/{channel_id}/messages", query=query
+
+        async def read(
+            before: values.Maybe[int], limit: int
+        ) -> list[models.Message]:
+            query = values.given(limit=limit, before=before)
+            return models.decode(
+                await self.request(
+                    "GET", f"/channels/{channel_id:d}/messages", query=query
+                ),
+                list[models.Message],
             )
-            page = models.decode(raw, list[models.Message])
-            for message in page:
-                yield message
-            if len(page) < size:
-                return
-            query["before"] = page[-1].id
-            left -= size
+
+        return pages.walk(
+            read,
+            lambda messages: messages,
+            lambda message: message.id,
+            size=_PAGE,
+            most=most,
+        )
 
     async def set_commands(
         self, application_id: int, payload: Sequence[object]
     ) -> None:
         """Replaces all commands of the bot with these."""
         await self.request(
-            "PUT", f"/applications/{application_id}/commands", json=payload
+            "PUT", f"/applications/{application_id:d}/commands", json=payload
         )
 
     async def create_answer(
@@ -299,7 +373,7 @@ class RESTClient:
         Raises:
             ValueError: This kind cannot have such data, or be private.
         """
-        path = f"/interactions/{interaction_id}/{token.reveal()}/callback"
+        path = f"/interactions/{interaction_id:d}/{token.reveal()}/callback"
         await self._call(
             calls.Call(
                 route=routes.Route("POST", path),
@@ -326,8 +400,8 @@ class RESTClient:
             message_id: Which later answer to change. Without it, the
                 first one changes.
         """
-        wanted = "@original" if message_id is None else message_id
-        path = f"/webhooks/{application_id}/{token.reveal()}"
+        wanted = "@original" if message_id is None else f"{message_id:d}"
+        path = f"/webhooks/{application_id:d}/{token.reveal()}"
         return await self._edit(
             routes.Route("PATCH", f"{path}/messages/{wanted}", is_answer=True),
             message,
@@ -337,7 +411,7 @@ class RESTClient:
         self, application_id: int, token: models.Secret
     ) -> None:
         """Deletes the first answer. It also ends "thinking"."""
-        path = f"/webhooks/{application_id}/{token.reveal()}"
+        path = f"/webhooks/{application_id:d}/{token.reveal()}"
         route = routes.Route(
             "DELETE", f"{path}/messages/@original", is_answer=True
         )
@@ -362,7 +436,7 @@ class RESTClient:
         """
         message = uploads.prepare(message)
         payload = layouts.MessagePayload.new(message, private=private)
-        path = f"/webhooks/{application_id}/{token.reveal()}"
+        path = f"/webhooks/{application_id:d}/{token.reveal()}"
         raw = await self._call(
             calls.Call(
                 route=routes.Route("POST", path, is_answer=True),
@@ -383,14 +457,3 @@ class RESTClient:
             )
         )
         return models.decode(raw, models.Message)
-
-    async def _call(self, call: calls.Call) -> bytes:
-        """Makes a call. A wrong token for the bot ends everything."""
-        try:
-            return await self._transport.call(call)
-        except errors.UnauthorizedError as error:
-            # With a token in the path, that one was refused. It belongs
-            # to one interaction or webhook, so the bot can go on.
-            if not call.route.has_token:
-                self._transport.stop(error)
-            raise

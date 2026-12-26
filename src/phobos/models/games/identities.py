@@ -35,7 +35,9 @@ class GameProfileMedia(base.Model, frozen=True, kw_only=True):
     """Discord loads it itself, so everyone must be able to reach it."""
 
 
-class PrimaryGameProfileData(base.Model, frozen=True, kw_only=True):
+class PrimaryGameProfileData(
+    base.Model, frozen=True, kw_only=True, omit_defaults=True
+):
     """Numbers and names that fit many games.
 
     A period is what the game wants it to be, such as a season.
@@ -69,7 +71,9 @@ class DynamicGameProfileFieldType(enums.OpenEnum):
     MEDIA = 3
 
 
-class DynamicGameProfileField(base.Model, frozen=True, kw_only=True):
+class DynamicGameProfileField(
+    base.Model, frozen=True, kw_only=True, omit_defaults=True
+):
     """Something that only this game counts or shows."""
 
     type: DynamicGameProfileFieldType | None = None
@@ -79,7 +83,9 @@ class DynamicGameProfileField(base.Model, frozen=True, kw_only=True):
     value: str | int | float | GameProfileMedia | None = None
 
 
-class GameProfileData(base.Model, frozen=True, kw_only=True):
+class GameProfileData(
+    base.Model, frozen=True, kw_only=True, omit_defaults=True
+):
     """Everything that a game tells about one player, up to 10 KB.
 
     An update replaces all of it, so always send the whole object. A

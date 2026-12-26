@@ -1,6 +1,8 @@
 """Makes calls: waits for the limits, tries again, and raises."""
 
 import asyncio
+from collections.abc import Sequence
+import datetime
 import importlib.metadata
 import logging
 from typing import Final
@@ -199,12 +201,19 @@ class Transport:
         return headers
 
 
-def _write_query(query: calls.Query) -> dict[str, str | int]:
-    """Writes yes and no like Discord. aiohttp cannot write them."""
-    return {
-        name: str(value).lower() if isinstance(value, bool) else value
-        for name, value in query.items()
-    }
+def _write_query(
+    query: calls.Query,
+) -> dict[str, str | int | Sequence[str | int]]:
+    """Writes what aiohttp cannot write: yes, no and times."""
+    written: dict[str, str | int | Sequence[str | int]] = {}
+    for name, value in query.items():
+        if isinstance(value, bool):
+            written[name] = str(value).lower()
+        elif isinstance(value, datetime.datetime):
+            written[name] = value.isoformat()
+        else:
+            written[name] = value
+    return written
 
 
 async def _try_only_once(

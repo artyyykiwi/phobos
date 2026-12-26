@@ -115,7 +115,9 @@ class AutoModerationActionType(enums.OpenEnum):
     """
 
 
-class AutoModerationActionMetadata(base.Model, frozen=True, kw_only=True):
+class AutoModerationActionMetadata(
+    base.Model, frozen=True, kw_only=True, omit_defaults=True
+):
     """The details of an action. Each kind of action uses one field."""
 
     channel_id: snowflakes.Snowflake | None = None
@@ -131,7 +133,9 @@ class AutoModerationActionMetadata(base.Model, frozen=True, kw_only=True):
     """
 
 
-class AutoModerationAction(base.Model, frozen=True, kw_only=True):
+class AutoModerationAction(
+    base.Model, frozen=True, kw_only=True, omit_defaults=True
+):
     """One thing that Discord does when a rule finds something."""
 
     type: AutoModerationActionType | None = None

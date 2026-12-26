@@ -296,6 +296,42 @@ def no_answer(event: events.InteractionCreate) -> None:
     """This has no `async`."""
 
 
+async def use_calls(rest: restful.RESTClient) -> None:
+    """Every call knows its options."""
+    assert_type(await rest.get_channel(5), models.Channel)
+    assert_type(await rest.get_guild_roles(1), list[models.Role])
+    await rest.create_guild_ban(1, 6, delete_message_seconds=60)
+    await rest.create_guild_ban(1, 6, delete_message_seconds=None)  # wrong
+    await rest.create_guild_ban(1, 6, delete_seconds=60)  # wrong
+    await rest.create_guild_ban(1, 6, "spam")  # wrong
+    await rest.create_guild_ban(1)  # wrong
+    await rest.modify_guild_member(1, 6, nick=None, roles=[8])
+    await rest.modify_guild_member(1, 6, nick=5)  # wrong
+    await rest.modify_guild_member(1, 6, roles=8)  # wrong
+    await rest.create_guild_channel(1, name="x", type=0)  # wrong
+    await rest.create_guild_channel(1)  # wrong
+    see = permissions.Permissions.VIEW_CHANNEL
+    secret = [
+        models.PermissionOverwrite.for_role(1, deny=see),
+        models.PermissionOverwrite.for_member(6, allow=see),
+    ]
+    await rest.create_guild_channel(1, name="x", permission_overwrites=secret)
+    await rest.search_threads(5, sort_order="asc")
+    await rest.search_threads(5, sort_order="up")  # wrong
+    await rest.modify_current_user(avatar="cat.png")  # wrong
+    await rest.delete_guild_scheduled_event(1, 7, reason="late")  # wrong
+    await rest.start_thread_without_message(5, name="x", content="x")  # wrong
+    async for ban in rest.guild_bans(1, most=10):
+        assert_type(ban, models.Ban)
+    async for _ in rest.get_guild_bans(1):  # wrong
+        pass
+    found = await rest.search_guild_messages(1, content="cat")
+    for _ in found.messages:  # wrong
+        pass
+    if isinstance(found, models.MessageSearchResults):
+        assert_type(found.total_results, int)
+
+
 async def use_commands(rest: restful.RESTClient) -> None:
     """Adds commands the way a user does."""
     registry = commands.CommandRegistry(rest)

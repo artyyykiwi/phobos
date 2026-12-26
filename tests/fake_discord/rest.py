@@ -48,6 +48,8 @@ class Call:
     raw_path: str
     at: float
     is_form: bool
+    pairs: list[tuple[str, str]]
+    """The whole query. A name with several values is there more often."""
 
 
 @dataclasses.dataclass
@@ -139,6 +141,7 @@ class FakeREST:
         self._alarm: asyncio.TimerHandle | None = None
         self.calls: list[Call] = []
         self.accidents: collections.deque[Accident] = collections.deque()
+        self._replies: collections.deque[web.Response] = collections.deque()
         self.too_many = 0
         """How many calls came too early and got a 429."""
 
@@ -233,6 +236,20 @@ class FakeREST:
         self.accidents.append(
             Accident(refused=RefusedError(status, code, message, **more))
         )
+
+    def reply_next(self, *answers: object) -> None:
+        """Prepares answers for the next calls, whatever they ask for.
+
+        Each one is JSON, or bytes as they are. None is an empty 204.
+        """
+        for answer in answers:
+            if answer is None:
+                reply = web.Response(status=204)
+            elif isinstance(answer, bytes):
+                reply = web.Response(body=answer)
+            else:
+                reply = web.json_response(answer)
+            self._replies.append(reply)
 
     def fail_next(self, status: int = 502, *, after: bool = False) -> None:
         refused = RefusedError(status, 0, "")
@@ -346,6 +363,8 @@ class FakeREST:
         return headers
 
     def _work(self, call: Call) -> web.StreamResponse:
+        if self._replies:
+            return self._replies.popleft()
         for method, pattern, handler in ROUTES:
             match = re.fullmatch(pattern, call.path)
             if method == call.method and match:
@@ -458,6 +477,11 @@ class FakeREST:
                 "parent_id": channel,
             }
         )
+
+    def _start_post(self, call: Call, channel: str) -> web.Response:
+        post = {"id": str(next(self._ids)), "type": 11, "parent_id": channel}
+        self._store(call, int(post["id"]), call.json["message"])
+        return web.json_response(post | {"name": call.json["name"]})
 
     def _type(self, call: Call, channel: str) -> web.Response:
         self.typing.append(int(channel))
@@ -664,6 +688,7 @@ ROUTES: list[tuple[str, str, Any]] = [
         r"/channels/(\d+)/messages/(\d+)/threads",
         FakeREST._start_thread,
     ),
+    ("POST", r"/channels/(\d+)/threads", FakeREST._start_post),
     ("POST", r"/channels/(\d+)/typing", FakeREST._type),
     (
         "GET",
@@ -730,6 +755,7 @@ async def read(request: web.Request) -> Call:
         raw_path=request.raw_path,
         at=at,
         is_form=is_form,
+        pairs=list(request.query.items()),
     )
 
 

@@ -154,7 +154,7 @@ uv add "phobos-discord[voice,audio]"
 | `voice` | `voice` |
 | `audio` | `audio` |
 
-Coming next: plugins that reload while the bot runs, a typed method for every REST call, and a `Bot` that puts it all together.
+Coming next: plugins that reload while the bot runs, and a `Bot` that puts it all together.
 
 ## Examples
 
