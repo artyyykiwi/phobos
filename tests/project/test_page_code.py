@@ -1,0 +1,368 @@
+"""The code on the pages of the website is right, and it runs."""
+
+import ast
+import asyncio
+import inspect
+import os
+import re
+import socket
+import subprocess
+import sys
+import tomllib
+
+from aiohttp import web
+import pytest
+
+import fake_discord
+from phobos import bot
+from phobos import gateway
+from phobos import restful
+from project import page_code
+from project import pages
+
+PAGES = pages.read_all()
+# This page exists only here. It shows that the tests find mistakes.
+MISTAKES = pages.Page(
+    "mistakes.md",
+    '''\
+```python
+await rest.send_mesage(channel_id, "hi")
+```
+
+```python
+@app.command()
+async def ping(context: interactions.Context) -> None:
+    """Check that the bot is awake."""
+    context.respond("Pong!")
+    print("done")
+```
+
+```python title="bot.py"
+app.run()
+```
+
+=== "A tab"
+
+    ```python
+    role = await rest.modify_guild_role(guild_id, role.id)
+    user = "ada"
+    ```
+
+```python
+role.nam
+```
+
+```python
+user.id
+```
+
+```python
+class Ship:
+    """What the next block uses."""
+```
+
+```python
+Ship().fly()
+```
+
+```python
+print("hello"
+```
+
+```python title="ships.py"
+NAME = "Phobos"
+```
+
+```python title="fly.py"
+import ships
+from ships import NAME
+
+ships.NAME.fly()
+NAME.fly()
+```
+
+<!-- unchecked: It only shows what is wrong. -->
+
+```python
+this is not Python
+```
+''',
+)
+LANGUAGES = {"python", "toml", "bash", "powershell", "text", "ini", "docker"}
+PATHS = os.pathsep.join(str(pages.ROOT / name) for name in ("src", "tests"))
+PROGRAMS = [
+    pytest.param(page, program, id=program.block.place)
+    for page in PAGES
+    for program in page_code.build(page)
+]
+
+
+@pytest.fixture(scope="module")
+def problems(tmp_path_factory) -> dict[str, list[str]]:
+    """Lets mypy read all code at once, and sorts what it finds."""
+    pytest.importorskip("mypy")
+    folder = tmp_path_factory.mktemp("pages")
+    programs = {}
+    found: dict[str, list[str]] = {}
+    for page in (*PAGES, MISTAKES):
+        home = folder / re.sub(r"\W", "_", page.name.removesuffix(".md"))
+        written = page_code.build(page)
+        for program in list(written):
+            try:
+                ast.parse(program.code)
+            except SyntaxError as error:
+                # mypy would say nothing about all the others.
+                place = program.find_place(error.lineno or 1)
+                found.setdefault(page.name, []).append(f"{place}: {error}")
+                written.remove(program)
+        page_code.write_for_mypy(written, home)
+        programs |= {
+            f"{home.name}/{program.path}": program for program in written
+        }
+    result = subprocess.run(
+        [
+            *(sys.executable, "-P", "-m", "mypy", "--strict"),
+            *("--config-file", "", "--python-version", "3.12"),
+            *("--cache-dir", pages.ROOT / ".mypy_cache" / "pages"),
+            *("--explicit-package-bases", "--no-pretty"),
+            ".",  # The cache keeps paths, so they must stay the same.
+        ],
+        cwd=folder,
+        env=os.environ | {"MYPYPATH": PATHS},
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=100,
+    )
+    assert result.returncode == 1, result.stdout + result.stderr
+    for path, line, text in re.findall(
+        r"^(.+?):(\d+): (error: .*)$", result.stdout, re.MULTILINE
+    ):
+        program = programs[path]
+        place = program.find_place(int(line))
+        found.setdefault(program.block.page, []).append(f"{place}: {text}")
+    return found
+
+
+def test_the_type_checker_finds_every_mistake(problems) -> None:
+    expected = {
+        "mistakes.md:2": '"RESTClient" has no attribute "send_mesage"',
+        "mistakes.md:9": "must be used",  # The `await` is missing.
+        "mistakes.md:14": 'Name "app" is not defined',
+        "mistakes.md:25": '"Role" has no attribute "nam"',
+        "mistakes.md:29": '"str" has no attribute "id"',
+        "mistakes.md:38": '"Ship" has no attribute "fly"',
+        "mistakes.md:42": "was never closed",
+        "mistakes.md:53": '"str" has no attribute "fly"',
+        "mistakes.md:54": '"str" has no attribute "fly"',
+    }
+    found = dict(one.split(": ", 1) for one in problems[MISTAKES.name])
+
+    assert found.keys() == expected.keys()
+    for place, text in expected.items():
+        assert text in found[place]
+
+
+@pytest.mark.parametrize("page", PAGES, ids=lambda page: page.name)
+def test_the_code_has_the_right_types(problems, page) -> None:
+    found = problems.get(page.name, [])
+
+    assert not found, "\n".join(found)
+
+
+def find_broken_rules(page) -> list[str]:
+    problems = []
+    if re.search(r'```python.*\n *--8<-- "', page.text):
+        problems.append(
+            f"{page.name}: Put the path between two lines of --8<--, or "
+            "`ruff format` breaks it."
+        )
+    if re.search(r"^ *(?:~~~|>.*```)", page.text, re.MULTILINE):
+        problems.append(
+            f"{page.name}: Nobody checks code between ~~~ or in a quote. "
+            "Use three backticks."
+        )
+    for block in page.blocks:
+        rules = {
+            "This block is empty.": block.lines,
+            f"Write one of {sorted(LANGUAGES)} after the backticks.": (
+                block.language in LANGUAGES
+            ),
+            "Say why nobody can check this.": block.unchecked != "",
+            "A title is the name of a file.": (
+                not block.title or "." in block.title
+            ),
+            "People copy `type: ignore` too. Make the types right.": (
+                "type: ignore" not in block.code
+            ),
+        }
+        problems += [
+            f"{block.place}: {rule}"
+            for rule, is_kept in rules.items()
+            if not is_kept
+        ]
+        if block.language == "toml" and block.unchecked is None:
+            try:
+                tomllib.loads(block.code)
+            except tomllib.TOMLDecodeError as error:
+                problems.append(f"{block.place}: {error}")
+    return problems
+
+
+@pytest.mark.parametrize("page", PAGES, ids=lambda page: page.name)
+def test_every_block_follows_the_rules(page) -> None:
+    problems = find_broken_rules(page)
+
+    assert not problems, "\n".join(problems)
+
+
+@pytest.mark.parametrize(
+    ("text", "problem"),
+    [
+        ('```python\n--8<-- "examples/ping.py"\n```', "ruff format"),
+        ("~~~python\nprint()\n~~~", "backticks"),
+        ("> ```python\n> print()\n> ```", "backticks"),
+        ("```python\n```", "empty"),
+        ("```\nprint()\n```", "after the backticks"),
+        ("<!-- unchecked: -->\n\n```python\nprint()\n```", "Say why"),
+        ('```python title="bot"\nprint()\n```', "name of a file"),
+        ("```python\nint([])  # type: ignore\n```", "types right"),
+        ("```toml\nname = Phobos\n```", "Invalid value"),
+    ],
+)
+def test_a_block_that_breaks_a_rule_is_found(text, problem) -> None:
+    problems = find_broken_rules(pages.Page("mistakes.md", f"{text}\n"))
+
+    assert len(problems) == 1
+    assert problem in problems[0]
+
+
+@pytest.fixture
+async def small_discord(monkeypatch):
+    """Leads every client to a Discord on this computer."""
+    async with (
+        fake_discord.FakeGateway() as discord,
+        fake_discord.FakeREST() as api,
+    ):
+        for client, url in (
+            (gateway.GatewayClient, discord.url),
+            (restful.RESTClient, api.url),
+        ):
+            monkeypatch.setitem(client.__init__.__kwdefaults__, "url", url)
+        monkeypatch.setenv("DISCORD_TOKEN", discord.token)
+        monkeypatch.setenv("WEBHOOK_URL", api.webhook_url)
+        monkeypatch.setattr(socket, "getaddrinfo", only_this_computer)
+        yield discord
+
+
+@pytest.fixture
+def folder(monkeypatch, tmp_path):
+    """An empty folder for the files of one page.
+
+    Another page can have files with the same names. So Python forgets
+    these after the test.
+    """
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.syspath_prepend(tmp_path)
+    yield tmp_path
+    for name, module in list(sys.modules.items()):
+        places = [
+            getattr(module, "__file__", ""),
+            *getattr(module, "__path__", []),
+        ]
+        if any(str(place).startswith(str(tmp_path)) for place in places):
+            del sys.modules[name]
+
+
+def only_this_computer(host, *_, **__):
+    raise AssertionError(f"A page must not call {host} in a test.")
+
+
+@pytest.fixture
+def run(small_discord, monkeypatch, folder):
+    """Returns a function that runs one program of a page."""
+
+    async def run(page, program) -> None:
+        if program.is_waiting:
+            compile(program.code, program.block.place, "exec")
+            return
+        for block in page.blocks:
+            if block.title and block.unchecked is None:
+                path = folder / block.title
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(block.code, encoding="utf-8")
+        started = []
+        monkeypatch.setattr(
+            bot.Bot,
+            "run",
+            lambda app, prepare=None: started.append(app.start(prepare)),
+        )
+        monkeypatch.setattr(asyncio, "run", started.append)
+        monkeypatch.setattr(web, "run_app", lambda *_, **__: None)
+        # Every program gets an `app` of its own.
+        monkeypatch.delitem(sys.modules, "project.prelude", raising=False)
+        file = str(folder / program.path)
+        names = {"__name__": "__main__", "__file__": file}
+
+        exec(compile(program.code, program.block.place, "exec"), names)
+        for work in started:
+            await run_until_connected(small_discord, work)
+        for name, function in names.items():
+            if name.startswith("test_") and inspect.isfunction(function):
+                await run_test(function)
+
+    return run
+
+
+async def run_until_connected(discord, work) -> None:
+    """Runs a program until it hears events, or until it is done."""
+    count = len(discord.sessions)
+    task = asyncio.ensure_future(work)
+    try:
+        await fake_discord.until(
+            lambda: task.done() or len(discord.sessions) > count
+        )
+        if task.done():
+            task.result()
+    finally:
+        task.cancel()
+        await asyncio.wait([task])
+
+
+async def run_test(function) -> None:
+    """Calls a test that stands on a page, `async` or not."""
+    assert not inspect.signature(function).parameters, (
+        f"Only pytest can call {function.__name__}, because it has arguments."
+    )
+    result = function()
+    if inspect.isawaitable(result):
+        await result
+
+
+@pytest.mark.parametrize(("page", "program"), PROGRAMS)
+async def test_the_code_runs(run, page, program) -> None:
+    await run(page, program)
+
+
+@pytest.mark.parametrize(
+    ("code", "problem"),
+    [
+        ('int("five")', "invalid literal"),
+        ('bot.Bot("wrong").run()', "The token is wrong"),
+        ('def test_it() -> None:\n    int("five")', "invalid literal"),
+        ('async def test_it() -> None:\n    int("five")', "invalid literal"),
+        ("def test_it(one: int) -> None:\n    print(one)", "has arguments"),
+    ],
+)
+async def test_code_that_fails_is_found(run, code, problem) -> None:
+    page = pages.Page("mistakes.md", f"```python\n{code}\n```\n")
+
+    with pytest.raises(Exception, match=problem):
+        await run(page, page_code.build(page)[0])
+
+
+async def test_a_test_on_a_page_can_be_a_plain_function(run) -> None:
+    code = "def test_it() -> None:\n    assert 1 + 1 == 2"
+    page = pages.Page("tests.md", f"```python\n{code}\n```\n")
+
+    await run(page, page_code.build(page)[0])

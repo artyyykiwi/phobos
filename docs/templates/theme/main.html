@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+
+{#- The browser refuses everything that comes from another server. So the
+    address of a reader goes to nobody else, also after a mistake. -#}
+{% block site_meta %}
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:">
+  {{ super() }}
+{% endblock %}

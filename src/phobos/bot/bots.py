@@ -17,7 +17,7 @@ from phobos import interactions
 from phobos import listeners
 from phobos import logs as logs_lib
 from phobos import models
-from phobos import plugins
+from phobos import plugins as plugins_lib
 from phobos import restful
 from phobos import sharding
 from phobos import shared as shared_lib
@@ -31,7 +31,7 @@ from phobos.bot import timers
 from phobos.bot import uploading
 
 
-class Bot(plugins.FeatureHolder):
+class Bot(plugins_lib.FeatureHolder):
     """Puts all parts together, so that you write only your features.
 
     It has the same decorators as a plugin: `listen`, `command`,
@@ -131,7 +131,7 @@ class Bot(plugins.FeatureHolder):
         )
         """Every button, menu and form, also those of the plugins."""
 
-        self.plugins = plugins.PluginManager(
+        self.plugins = plugins_lib.PluginManager(
             self,
             dispatcher=self.dispatcher,
             commands=self.commands,

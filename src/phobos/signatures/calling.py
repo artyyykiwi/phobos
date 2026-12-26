@@ -40,8 +40,8 @@ class SharedFunction:
                 f"{signature.name} gets {given[-1].__name__}, but its "
                 f"parameter has the type {names}. Change it."
             )
-        self.name = signature.name
-        self.needs = signature.shared
+        self.name: str = signature.name
+        self.needs: Mapping[str, type] = signature.shared
         self._function = function
 
     async def call(

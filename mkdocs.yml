@@ -1,0 +1,196 @@
+# The website in docs/. This shows it while you write:
+#   uv run --group docs zensical serve
+# tests/project/check_site.py says how to check it.
+site_name: Phobos
+site_url: https://artyyykiwi.github.io/phobos/
+site_description: An async Discord framework for Python. One package, every part works alone.
+repo_url: https://github.com/artyyykiwi/phobos
+repo_name: artyyykiwi/phobos
+copyright: MIT license. Phobos is not made or supported by Discord.
+
+theme:
+  name: material
+  custom_dir: docs/templates/theme
+  font: false  # Fonts of the reader's own system. Nothing comes from Google.
+  logo: assets/moon.svg
+  favicon: assets/moon.svg
+  palette:
+    - media: "(prefers-color-scheme)"
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/brightness-auto
+        name: Use the light theme
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/brightness-7
+        name: Use the dark theme
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/brightness-4
+        name: Use the theme of my system
+  features:
+    - content.code.annotate
+    - content.code.copy
+    - content.tabs.link
+    - navigation.footer
+    - navigation.indexes
+    - navigation.sections
+    - navigation.tabs
+    - navigation.top
+    - search.highlight
+    - toc.follow
+
+extra:
+  generator: false
+
+extra_css:
+  - assets/phobos.css
+
+plugins:
+  - search
+  - autorefs:
+      link_titles: false  # They would show in which file a class is.
+  - mkdocstrings:
+      custom_templates: docs/templates
+      handlers:
+        python:
+          paths: [src]
+          options:
+            docstring_style: google
+            extensions:
+              - griffe_inherited_docstrings
+            filters: ["!^_"]
+            line_length: 72
+            merge_init_into_class: true
+            overloads_only: true
+            separate_signature: true
+            show_root_heading: true
+            show_signature_annotations: true
+            show_source: false
+            signature_crossrefs: true
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - pymdownx.details
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.snippets:
+      base_path: [".", docs/templates/snippets]
+      check_paths: true
+  - pymdownx.striphtml  # Comments are only for people who write.
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+  - tables
+  - toc:
+      permalink: true
+      toc_depth: 4
+
+# A page has no title here, because its first line is the title.
+nav:
+  - Phobos: index.md
+  - Tutorial:
+      - tutorial/first-bot.md
+      - tutorial/commands.md
+      - tutorial/messages.md
+      - tutorial/buttons-and-forms.md
+      - tutorial/servers.md
+      - tutorial/events.md
+      - tutorial/plugins.md
+      - tutorial/settings-and-storage.md
+      - tutorial/testing.md
+      - tutorial/running-it.md
+  - Guides:
+      - What a bot does:
+          - guides/bot.md
+          - guides/events.md
+          - guides/commands.md
+          - guides/chat-commands.md
+          - guides/components.md
+          - guides/layouts.md
+          - guides/models.md
+          - guides/rest.md
+      - When it grows:
+          - guides/permissions-and-checks.md
+          - guides/shared-values.md
+          - guides/plugins.md
+          - guides/timers.md
+          - guides/settings.md
+          - guides/cache.md
+          - guides/sharding.md
+      - Parts that work alone:
+          - guides/voice.md
+          - guides/http-endpoint.md
+          - guides/webhooks.md
+          - guides/gateway-alone.md
+      - Good to know:
+          - guides/testing.md
+          - guides/errors-and-logging.md
+          - guides/intents.md
+          - guides/security.md
+          - guides/typing.md
+  - Reference:
+      - reference/index.md
+      - The bot:
+          - reference/bot.md
+          - reference/interactions.md
+          - reference/commands.md
+          - reference/components.md
+          - reference/layouts.md
+          - reference/listeners.md
+          - reference/chat.md
+          - reference/tasks.md
+          - reference/plugins.md
+      - Discord:
+          - reference/gateway.md
+          - reference/restful.md
+          - reference/intents.md
+          - reference/permissions.md
+          - reference/endpoint.md
+          - reference/sharding.md
+          - reference/voice.md
+          - reference/audio.md
+      - Tools:
+          - reference/cache.md
+          - reference/settings.md
+          - reference/testing.md
+          - reference/errors.md
+          - reference/logs.md
+          - reference/hooks.md
+          - reference/shared.md
+          - reference/options.md
+          - reference/signatures.md
+          - reference/callables.md
+      - Events:
+          - reference/events/index.md
+          - reference/events/messages.md
+          - reference/events/guilds.md
+          - reference/events/channels.md
+          - reference/events/users.md
+          - reference/events/moderation.md
+          - reference/events/applications.md
+          - reference/events/connection.md
+      - Models:
+          - reference/models/messages.md
+          - reference/models/guilds.md
+          - reference/models/channels.md
+          - reference/models/users.md
+          - reference/models/moderation.md
+          - reference/models/applications.md
+          - reference/models/components.md
+          - reference/models/expressions.md
+          - reference/models/games.md
+          - reference/models/basics.md
+  - Coming from discord.py: coming-from-discordpy.md
+  - Project:
+      - contributing.md
+      - changelog.md

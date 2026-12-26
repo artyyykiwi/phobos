@@ -57,12 +57,12 @@ class Context(abc.ABC):
 
         self.guild_id = guild_id
         self.channel_id = channel_id
-        self.is_private = False
+        self.is_private: bool = False
         """Whether only the person sees an answer without `private`.
 
         `ephemeral = True` on a command turns it on.
         """
-        self.is_answered = False
+        self.is_answered: bool = False
         """Whether the person got an answer."""
 
     async def respond(

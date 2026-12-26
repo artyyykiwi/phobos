@@ -56,7 +56,7 @@ class Timer:
         """
         check_is_async(function)
         self.schedule = schedule
-        self.name = name or name_of(function)
+        self.name: str = name or name_of(function)
         self._function = function
         # A run has a task of its own. A timeout inside it cancels that
         # task, and this must not look as if the timer was stopped.

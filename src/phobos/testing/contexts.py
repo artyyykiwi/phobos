@@ -79,14 +79,14 @@ class FakeContext(interactions.Context):
             channel_id=models.Snowflake(channel_id),
         )
         self.allowed = allowed
-        self.shared = dict(shared or {})
+        self.shared: dict[type[Any], Any] = dict(shared or {})
         self.answers: list[Answer] = []
         """Every answer of the last use, the oldest first."""
 
         self.form: interactions.FormPayload | None = None
         """The form that the command has opened."""
 
-        self.is_in_chat = False
+        self.is_in_chat: bool = False
         """Whether the person wrote in chat, where no form can open."""
 
     def start_again(self, *, in_chat: bool = False) -> None:

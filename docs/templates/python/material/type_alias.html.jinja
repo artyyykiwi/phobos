@@ -1,0 +1,8 @@
+{#- A name for a longer type. -#}
+{% extends "_base/type_alias.html.jinja" %}
+
+{% block heading scoped %}
+  <code>{{ type_alias.path.removeprefix("phobos.") }}</code>
+{% endblock heading %}
+
+{% block labels scoped %}{% endblock labels %}

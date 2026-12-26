@@ -10,6 +10,10 @@ build/
 dist/
 *.egg-info/
 
+# The website, built from docs/
+/site/
+/.cache/
+
 # Tool caches
 .import_linter_cache/
 .mypy_cache/

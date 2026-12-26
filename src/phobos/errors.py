@@ -61,7 +61,7 @@ class InvalidMessageError(PhobosError):
         super().__init__(
             f"Discord would refuse this message. {'; '.join(problems)}"
         )
-        self.problems = tuple(problems)
+        self.problems: tuple[str, ...] = tuple(problems)
 
 
 class UnreachableError(PhobosError):
@@ -71,7 +71,7 @@ class UnreachableError(PhobosError):
 class HTTPError(PhobosError):
     """Discord refused a call."""
 
-    advice = ""
+    advice: str = ""
     """What people can do about it."""
 
     def __init__(
@@ -186,7 +186,7 @@ class SettingsError(PhobosError):
                 because it may be a token.
         """
         super().__init__(f"{path}: {' '.join(problems)}")
-        self.problems = tuple(problems)
+        self.problems: tuple[str, ...] = tuple(problems)
 
 
 class StartError(PhobosError):
@@ -196,7 +196,7 @@ class StartError(PhobosError):
         """Keeps every problem, one text for each."""
         lines = "\n".join(f"- {problem}" for problem in problems)
         super().__init__(f"The bot did not start.\n{lines}")
-        self.problems = tuple(problems)
+        self.problems: tuple[str, ...] = tuple(problems)
 
 
 def did_you_mean(written: str, known: Iterable[str]) -> str:

@@ -1,0 +1,57 @@
+# Checks the pages in docs/, builds the website and publishes it.
+#
+# A pull request only checks and builds. A push to main also publishes
+# on https://artyyykiwi.github.io/phobos/, as soon as GitHub Pages is
+# switched on: Settings, Pages, and "GitHub Actions" as the source.
+name: Website
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Check every page and build the website
+        run: >-
+          uv run --locked --all-extras --group docs pytest -q
+          tests/project/test_pages.py
+          tests/project/test_page_code.py
+          tests/project/check_site.py
+      - name: Keep the website for the next job
+        if: github.ref == 'refs/heads/main' && github.event.repository.has_pages
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site/
+      - name: Say why nothing is published
+        if: github.ref == 'refs/heads/main' && !github.event.repository.has_pages
+        run: echo "::notice::GitHub Pages is switched off, so nothing is published."
+
+  publish:
+    needs: build
+    # Without Pages, publishing would fail each time.
+    if: github.ref == 'refs/heads/main' && github.event.repository.has_pages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write # This is how Pages recognizes the workflow.
+    concurrency:
+      group: pages # The newest website is the one that stays.
+    steps:
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        id: publish

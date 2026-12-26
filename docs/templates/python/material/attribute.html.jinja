@@ -1,0 +1,72 @@
+{#- A field of a class, or a value of a part.
+
+A class can have forty fields. So each one is a line, not a heading. -#}
+{% with obj = attribute, html_id = attribute.path %}
+  <div class="doc doc-object doc-attribute">
+    {% if root %}
+      {% filter heading(heading_level, role="data", id=html_id, class="doc doc-heading", toc_label=attribute.name) %}
+        <code>{{ attribute.path.removeprefix("phobos.") }}</code>
+      {% endfilter %}
+    {% else %}
+      {% filter heading(6, role="attribute", id=html_id, hidden=True, toc_label=attribute.name) %}{% endfilter %}
+    {% endif %}
+    {% set labels = attribute.labels %}
+
+    {#- The type. `self.name = ...` keeps the one that a base has written.
+        `self.user = user` has the one of the argument, and if `__init__`
+        gives the argument a new value, that is never None. In
+        `self.commands = CommandRegistry(...)`, the class says it. -#}
+    {% set known = namespace(type=attribute.annotation) %}
+    {% set owner = attribute.parent %}
+    {% for base in (owner.mro() if owner.is_class else []) %}
+      {% if not known.type and attribute.name in base.members %}
+        {% set known.type = base.members[attribute.name].annotation %}
+      {% endif %}
+    {% endfor %}
+    {% set init = owner.all_members["__init__"] if owner.is_class and "__init__" in owner.all_members else none %}
+    {% if init and not known.type and "instance-attribute" in labels %}
+      {% set given = attribute.value %}
+      {% if given ~ "" in init.parameters %}
+        {% set known.type = init.parameters[given ~ ""].annotation %}
+        {% if " " ~ given ~ " = " in init.source %}
+          {% set known.type = known.type.left if known.type.right ~ "" == "None" else none %}
+        {% endif %}
+      {% elif given.classname == "ExprCall" and given.function.canonical_path.rpartition(".")[2][0].isupper() %}
+        {% set known.type = given.function %}
+      {% endif %}
+    {% endif %}
+
+    {#- What each object starts with, but not `self.rest = rest_client`,
+        and only what people need of `msgspec.field(...)`. -#}
+    {% set start = namespace(value=none) %}
+    {% if "class-attribute" in labels or "module-attribute" in labels %}
+      {% set start.value = attribute.value %}
+    {% endif %}
+    {% if start.value.canonical_path == "msgspec.field" %}
+      {% set options = {} %}
+      {% for option in start.value.arguments %}
+        {% set _ = options.update({option.name: option.value}) %}
+      {% endfor %}
+      {% set factory = options.default_factory %}
+      {% set start.value = options.default or factory and (factory.body or factory ~ "()") %}
+    {% endif %}
+    {% set value %}
+      {%- if start.value %}{% with expression = start.value %}{% include "expression.html.jinja" with context %}{% endwith %}{% endif -%}
+    {% endset %}
+    {% if value | striptags | length > 72 %}
+      {% set value = "..." %}
+    {% endif %}
+
+    {% if not root or known.type or value %}
+      <p class="doc-field"><code><b>{{ attribute.name }}</b>
+      {%- if known.type %}: {% with expression = known.type %}{% include "expression.html.jinja" with context %}{% endwith %}{% endif %}
+      {%- if value %}<i> = {{ value }}</i>{% endif -%}
+      </code></p>
+    {% endif %}
+    <div class="doc doc-contents">
+      {% with docstring_sections = attribute.docstring.parsed %}
+        {% include "docstring.html.jinja" with context %}
+      {% endwith %}
+    </div>
+  </div>
+{% endwith %}

@@ -1,0 +1,100 @@
+{#- A class: its fields, then its methods, then what it inherits. -#}
+{% extends "_base/class.html.jinja" %}
+
+{#- `UserCommand` is a `ClickCommand[models.User]`, and nobody can look up
+    that class. So its T shows as what it stands for here. -#}
+{% set type_arguments = {} %}
+{% for owner in [class] + class.mro() %}
+  {% for base in owner.bases if base.classname == "ExprSubscript" %}
+    {% set _ = type_arguments.setdefault(base.canonical_path, base.slice) %}
+  {% endfor %}
+{% endfor %}
+
+{% block heading scoped %}
+  <code><span data-search-exclude>{{ class.parent.name }}.</span>{{ class.name }}</code>
+{% endblock heading %}
+
+{% block labels scoped %}{% endblock labels %}
+
+{% block bases scoped %}
+  {#- The search puts first what has the word at the start. So with this,
+      `role` finds `Role` before `RoleTags`. -#}
+  {% if class.name[1:].islower() %}
+    <p hidden>{{ class.name }} {{ class.path.removeprefix("phobos.") }}</p>
+  {% endif %}
+  {% import "names.html.jinja" as names %}
+  {% set bases = class.resolved_bases | selectattr("canonical_path", "ne", "phobos.models.basics.base.Model") %}
+  {% set links = namespace(list=[]) %}
+  {% for base in bases if base.path.startswith("phobos.") and names.public_name(base) %}
+    {% set _ = links.list.append(names.link(base)) %}
+  {% endfor %}
+  {% if links.list %}
+    <p class="doc-bases">A kind of {{ links.list | join(" and ") }}.</p>
+  {% endif %}
+{% endblock bases %}
+
+{% block children scoped %}
+  {% import "names.html.jinja" as names %}
+  {% set root = False %}
+  {% set members = class.all_members | filter_objects(
+      filters=config.filters, members_list=none, inherited_members=True, keep_no_docstrings=True) %}
+
+  {#- What a public class passes on stands there, and gets a link here.
+      Nobody can look up the others, so they stand here in full. A class
+      such as `events.GuildUpdate` has them from a public one. -#}
+  {% set found = namespace(fields=[], groups={}, inherited={}) %}
+  {% for owner in [class] + class.mro() %}
+    {% set shown = namespace(by=none) %}
+    {% if owner is not sameas class and not config.extra.inherited %}
+      {% for base in [owner] + class.mro() if shown.by is none and names.public_name(base) %}
+        {% if base is sameas owner or owner in base.mro() %}
+          {% set shown.by = base %}
+        {% endif %}
+      {% endfor %}
+    {% endif %}
+    {% for member in members %}
+      {% set target = member.final_target if member.is_alias else member %}
+      {% if target.parent.canonical_path != owner.canonical_path %}
+        {# Another class has it, and its turn comes. #}
+      {% elif shown.by %}
+        {% set _ = found.inherited.setdefault(shown.by.canonical_path, (shown.by, []))[1].append(
+            (target.name, target.canonical_path if shown.by is sameas owner
+                else "phobos." ~ names.public_name(shown.by) ~ "." ~ target.name)) %}
+      {% elif member.is_attribute %}
+        {% set _ = found.fields.append(member) %}
+      {% elif member.is_function and member.has_docstring %}
+        {% set is_grouped = config.extra.groups and owner.parent.path.count(".") > 2 %}
+        {% set group = owner.parent.name if is_grouped else "" %}
+        {% set _ = found.groups.setdefault(group, []).append(member) %}
+      {% endif %}
+    {% endfor %}
+  {% endfor %}
+
+  <div class="doc doc-children">
+    {% for attribute in found.fields %}
+      {% include attribute | get_template with context %}
+    {% endfor %}
+    {% for group, methods in found.groups | dictsort %}
+      {% set level = heading_level + 1 %}
+      {% if group %}
+        {% filter heading(level, id=class.path ~ "-" ~ group, skip_inventory=True) %}
+          {{- group.replace("_", " ") | capitalize -}}
+        {% endfilter %}
+        {% set level = level + 1 %}
+      {% endif %}
+      {% with heading_level = level %}
+        {% for function in methods %}
+          {% include function | get_template with context %}
+        {% endfor %}
+      {% endwith %}
+    {% endfor %}
+    {% for owner, passed_on in found.inherited.values() %}
+      <p class="doc-inherited">
+        From {{ names.link(owner) }}:
+        {% for name, path in passed_on -%}
+          <autoref identifier="{{ path }}"><code>{{ name }}</code></autoref>{{ "." if loop.last else ", " }}
+        {%- endfor %}
+      </p>
+    {% endfor %}
+  </div>
+{% endblock children %}

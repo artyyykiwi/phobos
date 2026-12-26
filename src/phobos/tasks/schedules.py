@@ -102,7 +102,8 @@ class Daily(Schedule):
                 'tzinfo=zoneinfo.ZoneInfo("Europe/Berlin").'
             )
         super().__init__(clock or clocks.Clock())
-        self.time = time.replace(fold=0)  # The first of a double hour.
+        # The first of a double hour.
+        self.time: datetime.time = time.replace(fold=0)
 
     @override
     def next_after(

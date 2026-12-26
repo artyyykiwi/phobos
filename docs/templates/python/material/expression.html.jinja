@@ -1,0 +1,48 @@
+{#- A type or a value, with the names that people write. One file calls
+    a class `Message` and another `messages_lib.Message`, but here it is
+    `models.Message`, and so nobody takes it for `layouts.Message`. -#}
+{%- import "names.html.jinja" as names -%}
+
+{%- macro render(part) -%}
+  {%- if part is string -%}
+    {{ part | safe if signature else part }}
+  {%- elif part.is_type_parameter -%}
+    {#- `class.html.jinja` knows what the T of a base stands for. -#}
+    {%- set owner = part.canonical_path.partition("[")[0] -%}
+    {{ render((type_arguments or {}).get(owner, part.name)) }}
+  {%- elif part.classname in ("ExprName", "ExprAttribute") -%}
+    {{ render_name(part) }}
+  {%- else -%}
+    {%- for piece in part -%}{{ render(piece) }}{%- endfor -%}
+  {%- endif -%}
+{%- endmacro -%}
+
+{%- macro render_name(part) -%}
+  {%- set found = namespace(text="", hidden=none) -%}
+  {%- for name in part if name is not string -%}
+    {#- Something like `__name__` cannot be looked up. -#}
+    {%- set object = not name.name.startswith("__") and name.resolved or none -%}
+    {%- set public = names.public_name(object) if object -%}
+    {%- if public -%}
+      {%- set found.text = public -%}
+    {%- elif name.name.startswith("_") and not object.is_class -%}
+      {%- set found.hidden = object.value -%}
+    {%- elif not object.is_module -%}
+      {%- set found.text = found.text ~ ("." if found.text) ~ name.name -%}
+    {%- endif -%}
+  {%- endfor -%}
+  {%- if found.hidden is not none -%}
+    {#- Nobody can look up `_LONGEST`, but its value says enough. -#}
+    {{ found.hidden if found.hidden is string else "..." }}
+  {%- elif not part.canonical_path.startswith("phobos.") -%}
+    {{ found.text }}
+  {%- else -%}
+    {%- set link -%}
+      <autoref identifier="{{ part.canonical_path }}" optional>{{ found.text }}</autoref>
+    {%- endset -%}
+    {#- A signature is formatted later, and a link would be in the way. -#}
+    {{ link | stash_crossref(length=found.text | length) if signature else link }}
+  {%- endif -%}
+{%- endmacro -%}
+
+{{- render(expression) -}}

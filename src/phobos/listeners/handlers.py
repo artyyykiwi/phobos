@@ -1,6 +1,6 @@
 """One function that hears one kind of event."""
 
-from collections.abc import Callable, Coroutine
+from collections.abc import Callable, Coroutine, Mapping
 from typing import Any, Concatenate, TypeGuard
 
 from phobos import errors
@@ -40,8 +40,8 @@ class Handler:
                 f"parameter has the type {names}. Change one of them."
             )
         self.event_type = event_type
-        self.name = signature.name
-        self.needs = signature.shared
+        self.name: str = signature.name
+        self.needs: Mapping[str, type] = signature.shared
         self._function = function
 
     async def run(

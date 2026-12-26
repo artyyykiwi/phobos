@@ -1,0 +1,7 @@
+<p class="doc-title">Raises</p>
+<dl class="doc-list">
+  {% for problem in section.value %}
+    <dt><code>{% with expression = problem.annotation %}{% include "expression.html.jinja" with context %}{% endwith %}</code></dt>
+    <dd>{{ problem.description | convert_markdown(heading_level, html_id, autoref_hook=autoref_hook) }}</dd>
+  {% endfor %}
+</dl>

@@ -28,7 +28,9 @@ class Dispatcher(subscribing.Subscriber):
             shared: What handlers can ask for. Without it, the
                 dispatcher has its own.
         """
-        self.shared = shared_lib.Values() if shared is None else shared
+        self.shared: shared_lib.Values = (
+            shared_lib.Values() if shared is None else shared
+        )
         self._handlers: dict[type, list[handlers_lib.Handler]] = {}
         # Python may drop a task that nobody keeps.
         self._running: set[asyncio.Task[None]] = set()

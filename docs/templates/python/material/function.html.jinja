@@ -1,0 +1,12 @@
+{#- A function or a method. -#}
+{% extends "_base/function.html.jinja" %}
+
+{% block heading scoped %}
+  <code>{{ function.path.removeprefix("phobos.") if root else function.name }}</code>
+{% endblock heading %}
+
+{% block labels scoped %}
+  {% if "async" in function.labels %}
+    <span class="doc-label" title="Write await in front of it">async</span>
+  {% endif %}
+{% endblock labels %}

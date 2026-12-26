@@ -1,0 +1,8 @@
+{#- The types stand in the signature, just above. -#}
+<p class="doc-title">Arguments</p>
+<dl class="doc-list">
+  {% for parameter in section.value %}
+    <dt><code>{{ parameter.name }}</code></dt>
+    <dd>{{ parameter.description | convert_markdown(heading_level, html_id, autoref_hook=autoref_hook) }}</dd>
+  {% endfor %}
+</dl>

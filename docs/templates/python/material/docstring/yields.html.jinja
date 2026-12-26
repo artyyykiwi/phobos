@@ -1,0 +1,5 @@
+{#- The type stands in the signature, just above. -#}
+<p class="doc-title">Yields</p>
+{% for value in section.value %}
+  {{ value.description | convert_markdown(heading_level, html_id, autoref_hook=autoref_hook) }}
+{% endfor %}

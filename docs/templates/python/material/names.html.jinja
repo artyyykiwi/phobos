@@ -1,0 +1,17 @@
+{#- What people write in their code: `models.Guild`, not the file. -#}
+
+{#- Returns nothing for what is not public. -#}
+{%- macro public_name(object) -%}
+  {%- set found = namespace(name="") -%}
+  {%- for path in [object.path] + object.aliases | list -%}
+    {%- set parts = path.split(".") -%}
+    {%- if not found.name and parts | length == 3 and not parts[2].startswith("_") -%}
+      {%- set found.name = parts[1:] | join(".") -%}
+    {%- endif -%}
+  {%- endfor -%}
+  {{- found.name -}}
+{%- endmacro -%}
+
+{%- macro link(object) -%}
+  <autoref identifier="{{ object.canonical_path }}"><code>{{ public_name(object) or object.name }}</code></autoref>
+{%- endmacro -%}

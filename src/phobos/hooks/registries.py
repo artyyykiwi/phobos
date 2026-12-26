@@ -55,7 +55,9 @@ class Registry:
             errors.CommandError: A check or a hook could not work.
         """
         rules.check_surroundings(type(self).__name__, checks, hooks)
-        self.shared = shared_lib.Values() if shared is None else shared
+        self.shared: shared_lib.Values = (
+            shared_lib.Values() if shared is None else shared
+        )
         self._rest = rest
         self._checks = checks
         self._hooks = hooks
