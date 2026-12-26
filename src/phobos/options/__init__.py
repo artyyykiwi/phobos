@@ -9,6 +9,7 @@ from phobos.options.asking import boolean
 from phobos.options.asking import channel
 from phobos.options.asking import choices_from
 from phobos.options.asking import integer
+from phobos.options.asking import member
 from phobos.options.asking import number
 from phobos.options.asking import role
 from phobos.options.asking import string
@@ -18,11 +19,13 @@ from phobos.options.ids import ChannelId
 from phobos.options.ids import RoleId
 from phobos.options.ids import UserId
 from phobos.options.kinds import ChoiceOption
+from phobos.options.kinds import MemberOption
 
 __all__ = [
     "ChannelId",
     "ChoiceOption",
     "Choices",
+    "MemberOption",
     "Option",
     "RoleId",
     "UserId",
@@ -34,6 +37,7 @@ __all__ = [
     "choices_from",
     "find_in_class",
     "integer",
+    "member",
     "number",
     "role",
     "string",

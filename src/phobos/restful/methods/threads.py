@@ -9,7 +9,6 @@ import msgspec
 from phobos import models
 from phobos.restful import base
 from phobos.restful import pages
-from phobos.restful import replies
 from phobos.restful import values
 
 
@@ -21,12 +20,12 @@ class ThreadMethods(base.Caller):
         channel_id: int,
         *,
         name: str,
-        type: values.Maybe[models.ChannelType] = msgspec.UNSET,
-        auto_archive_duration: values.Maybe[
+        type: models.Maybe[models.ChannelType] = msgspec.UNSET,
+        auto_archive_duration: models.Maybe[
             models.ThreadAutoArchiveDuration
         ] = msgspec.UNSET,
-        invitable: values.Maybe[bool] = msgspec.UNSET,
-        rate_limit_per_user: values.Maybe[int | None] = msgspec.UNSET,
+        invitable: models.Maybe[bool] = msgspec.UNSET,
+        rate_limit_per_user: models.Maybe[int | None] = msgspec.UNSET,
         reason: str | None = None,
     ) -> models.Channel:
         """Starts a thread that belongs to no message.
@@ -47,33 +46,31 @@ class ThreadMethods(base.Caller):
                 between two messages, up to 21,600.
             reason: The text for the server's audit log.
         """
-        return models.decode(
-            await self.request(
-                "POST",
-                f"/channels/{channel_id:d}/threads",
-                json=values.given(
-                    name=name,
-                    type=type,
-                    auto_archive_duration=auto_archive_duration,
-                    invitable=invitable,
-                    rate_limit_per_user=rate_limit_per_user,
-                ),
-                reason=reason,
-            ),
+        return await self._ask(
             models.Channel,
+            "POST",
+            f"/channels/{channel_id:d}/threads",
+            json=values.given(
+                name=name,
+                type=type,
+                auto_archive_duration=auto_archive_duration,
+                invitable=invitable,
+                rate_limit_per_user=rate_limit_per_user,
+            ),
+            reason=reason,
         )
 
     async def search_threads(
         self,
         channel_id: int,
         *,
-        name: values.Maybe[str] = msgspec.UNSET,
-        slop: values.Maybe[int] = msgspec.UNSET,
-        tag: values.Maybe[Sequence[int]] = msgspec.UNSET,
-        archived: values.Maybe[bool] = msgspec.UNSET,
-        min_id: values.Maybe[int] = msgspec.UNSET,
-        max_id: values.Maybe[int] = msgspec.UNSET,
-        sort_by: values.Maybe[
+        name: models.Maybe[str] = msgspec.UNSET,
+        slop: models.Maybe[int] = msgspec.UNSET,
+        tag: models.Maybe[Sequence[int]] = msgspec.UNSET,
+        archived: models.Maybe[bool] = msgspec.UNSET,
+        min_id: models.Maybe[int] = msgspec.UNSET,
+        max_id: models.Maybe[int] = msgspec.UNSET,
+        sort_by: models.Maybe[
             Literal[
                 "relevance",
                 "creation_time",
@@ -81,9 +78,9 @@ class ThreadMethods(base.Caller):
                 "archive_time",
             ]
         ] = msgspec.UNSET,
-        sort_order: values.Maybe[Literal["asc", "desc"]] = msgspec.UNSET,
-        limit: values.Maybe[int] = msgspec.UNSET,
-        offset: values.Maybe[int] = msgspec.UNSET,
+        sort_order: models.Maybe[Literal["asc", "desc"]] = msgspec.UNSET,
+        limit: models.Maybe[int] = msgspec.UNSET,
+        offset: models.Maybe[int] = msgspec.UNSET,
     ) -> models.ThreadSearch | models.SearchIndexNotReady:
         """Searches for threads in a channel or a forum.
 
@@ -108,25 +105,24 @@ class ThreadMethods(base.Caller):
             limit: How many, up to 25.
             offset: How many to skip, up to 9,975.
         """
-        return replies.read_search(
-            await self.request(
-                "GET",
-                f"/channels/{channel_id:d}/threads/search",
-                query=values.given(
-                    name=name,
-                    slop=slop,
-                    tag=values.commas(tag),
-                    archived=archived,
-                    min_id=min_id,
-                    max_id=max_id,
-                    sort_by=sort_by,
-                    sort_order=sort_order,
-                    limit=limit,
-                    offset=offset,
-                ),
+        path = f"/channels/{channel_id:d}/threads/search"
+        raw = await self.request(
+            "GET",
+            path,
+            query=values.given(
+                name=name,
+                slop=slop,
+                tag=values.commas(tag),
+                archived=archived,
+                min_id=min_id,
+                max_id=max_id,
+                sort_by=sort_by,
+                sort_order=sort_order,
+                limit=limit,
+                offset=offset,
             ),
-            models.ThreadSearch,
         )
+        return self._read_search(raw, models.ThreadSearch, path)
 
     async def list_active_guild_threads(
         self, guild_id: int
@@ -135,17 +131,16 @@ class ThreadMethods(base.Caller):
 
         The newest comes first, and private threads are there too.
         """
-        return models.decode(
-            await self.request("GET", f"/guilds/{guild_id:d}/threads/active"),
-            models.ThreadList,
+        return await self._ask(
+            models.ThreadList, "GET", f"/guilds/{guild_id:d}/threads/active"
         )
 
     async def list_public_archived_threads(
         self,
         channel_id: int,
         *,
-        before: values.Maybe[datetime.datetime] = msgspec.UNSET,
-        limit: values.Maybe[int] = msgspec.UNSET,
+        before: models.Maybe[datetime.datetime] = msgspec.UNSET,
+        limit: models.Maybe[int] = msgspec.UNSET,
     ) -> models.ThreadList:
         """Returns old threads that everyone in a channel can see.
 
@@ -159,13 +154,11 @@ class ThreadMethods(base.Caller):
             before: Only threads that were put away before this moment.
             limit: How many, from 2 to 100.
         """
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/channels/{channel_id:d}/threads/archived/public",
-                query=values.given(before=before, limit=limit),
-            ),
+        return await self._ask(
             models.ThreadList,
+            "GET",
+            f"/channels/{channel_id:d}/threads/archived/public",
+            query=values.given(before=before, limit=limit),
         )
 
     def public_archived_threads(
@@ -198,8 +191,8 @@ class ThreadMethods(base.Caller):
         self,
         channel_id: int,
         *,
-        before: values.Maybe[datetime.datetime] = msgspec.UNSET,
-        limit: values.Maybe[int] = msgspec.UNSET,
+        before: models.Maybe[datetime.datetime] = msgspec.UNSET,
+        limit: models.Maybe[int] = msgspec.UNSET,
     ) -> models.ThreadList:
         """Returns old private threads, also those without the bot.
 
@@ -214,13 +207,11 @@ class ThreadMethods(base.Caller):
             before: Only threads that were put away before this moment.
             limit: How many, from 2 to 100.
         """
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/channels/{channel_id:d}/threads/archived/private",
-                query=values.given(before=before, limit=limit),
-            ),
+        return await self._ask(
             models.ThreadList,
+            "GET",
+            f"/channels/{channel_id:d}/threads/archived/private",
+            query=values.given(before=before, limit=limit),
         )
 
     def private_archived_threads(
@@ -254,8 +245,8 @@ class ThreadMethods(base.Caller):
         self,
         channel_id: int,
         *,
-        before: values.Maybe[int] = msgspec.UNSET,
-        limit: values.Maybe[int] = msgspec.UNSET,
+        before: models.Maybe[int] = msgspec.UNSET,
+        limit: models.Maybe[int] = msgspec.UNSET,
     ) -> models.ThreadList:
         """Returns old private threads that the bot is in.
 
@@ -268,13 +259,11 @@ class ThreadMethods(base.Caller):
             before: Only threads that are older than this ID.
             limit: How many, from 2 to 100.
         """
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/channels/{channel_id:d}/users/@me/threads/archived/private",
-                query=values.given(before=before, limit=limit),
-            ),
+        return await self._ask(
             models.ThreadList,
+            "GET",
+            f"/channels/{channel_id:d}/users/@me/threads/archived/private",
+            query=values.given(before=before, limit=limit),
         )
 
     def joined_private_archived_threads(
@@ -347,7 +336,7 @@ class ThreadMethods(base.Caller):
         channel_id: int,
         user_id: int,
         *,
-        with_member: values.Maybe[bool] = msgspec.UNSET,
+        with_member: models.Maybe[bool] = msgspec.UNSET,
     ) -> models.ThreadMember:
         """Returns someone in a thread.
 
@@ -358,22 +347,20 @@ class ThreadMethods(base.Caller):
             user_id: The person.
             with_member: Whether to tell who this is in the server too.
         """
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/channels/{channel_id:d}/thread-members/{user_id:d}",
-                query=values.given(with_member=with_member),
-            ),
+        return await self._ask(
             models.ThreadMember,
+            "GET",
+            f"/channels/{channel_id:d}/thread-members/{user_id:d}",
+            query=values.given(with_member=with_member),
         )
 
     async def list_thread_members(
         self,
         channel_id: int,
         *,
-        with_member: values.Maybe[bool] = msgspec.UNSET,
-        after: values.Maybe[int] = msgspec.UNSET,
-        limit: values.Maybe[int] = msgspec.UNSET,
+        with_member: models.Maybe[bool] = msgspec.UNSET,
+        after: models.Maybe[int] = msgspec.UNSET,
+        limit: models.Maybe[int] = msgspec.UNSET,
     ) -> list[models.ThreadMember]:
         """Returns who is in a thread.
 
@@ -387,13 +374,11 @@ class ThreadMethods(base.Caller):
             after: Only people with a larger ID than this one.
             limit: How many, up to 100.
         """
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/channels/{channel_id:d}/thread-members",
-                query=values.given(
-                    with_member=with_member, after=after, limit=limit
-                ),
-            ),
+        return await self._ask(
             list[models.ThreadMember],
+            "GET",
+            f"/channels/{channel_id:d}/thread-members",
+            query=values.given(
+                with_member=with_member, after=after, limit=limit
+            ),
         )

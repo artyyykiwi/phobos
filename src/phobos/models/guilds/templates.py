@@ -3,13 +3,16 @@
 import datetime
 
 from phobos.models.basics import base
+from phobos.models.basics import connected
 from phobos.models.basics import locales
 from phobos.models.basics import snowflakes
 from phobos.models.channels import channels as channels_lib
+from phobos.models.channels import overwrites
 from phobos.models.channels import threads
 from phobos.models.expressions import emojis
 from phobos.models.guilds import guilds
 from phobos.models.guilds import roles as roles_lib
+from phobos.models.guilds import template_actions
 from phobos.models.users import users
 
 
@@ -58,7 +61,7 @@ class GuildTemplateChannel(base.Model, frozen=True, kw_only=True):
     """How many seconds people wait between two messages."""
 
     parent_id: snowflakes.Snowflake | None = None
-    permission_overwrites: tuple[channels_lib.PermissionOverwrite, ...] = ()
+    permission_overwrites: tuple[overwrites.PermissionOverwrite, ...] = ()
     default_auto_archive_duration: threads.ThreadAutoArchiveDuration | None = (
         None
     )
@@ -116,8 +119,17 @@ class GuildTemplateSnapshot(base.Model, frozen=True, kw_only=True):
 
     channels: tuple[GuildTemplateChannel, ...] = ()
 
+    def __post_init__(self) -> None:
+        """Says that the roles belong to no server."""
+        connected.move(self.roles, None)
 
-class GuildTemplate(base.Model, frozen=True, kw_only=True):
+
+class GuildTemplate(
+    template_actions.GuildTemplateActions,
+    base.Model,
+    frozen=True,
+    kw_only=True,
+):
     """A copy of a server without its people and messages."""
 
     code: str = ""

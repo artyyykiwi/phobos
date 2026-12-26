@@ -2,7 +2,7 @@
 
 from collections.abc import AsyncGenerator, Sequence
 import secrets
-from typing import Final
+from typing import Final, override
 import urllib.parse
 
 import msgspec
@@ -90,6 +90,11 @@ class RESTClient(
         await rest.modify_guild_member(1, 6, nick=nick, mute=True)
     """
 
+    @property
+    @override
+    def _model_calls(self) -> models.ModelCalls:
+        return self
+
     async def send_message(self, channel_id: int, text: str) -> models.Message:
         """Sends plain text. It is a short name for `send`."""
         return await self.send(channel_id, text)
@@ -132,7 +137,7 @@ class RESTClient(
                 is_idempotent=True,
             )
         )
-        return models.decode(raw, models.Message)
+        return self._read(raw, models.Message)
 
     async def edit_message(
         self,
@@ -180,7 +185,7 @@ class RESTClient(
                 is_idempotent=True,
             )
         )
-        return models.decode(raw, models.Channel)
+        return self._read(raw, models.Channel)
 
     async def fetch_permissions(
         self, channel_id: int, user_id: int
@@ -193,7 +198,7 @@ class RESTClient(
         raw = await self.request(
             "GET", f"/channels/{channel_id:d}/permissions/member/{user_id:d}"
         )
-        return models.decode(raw, _MemberPermissions).permissions
+        return self._read(raw, _MemberPermissions).permissions
 
     async def react(
         self, channel_id: int, message_id: int, emoji: str
@@ -219,10 +224,10 @@ class RESTClient(
         message_id: int,
         name: str,
         *,
-        auto_archive_duration: values.Maybe[
+        auto_archive_duration: models.Maybe[
             models.ThreadAutoArchiveDuration
         ] = msgspec.UNSET,
-        rate_limit_per_user: values.Maybe[int | None] = msgspec.UNSET,
+        rate_limit_per_user: models.Maybe[int | None] = msgspec.UNSET,
         reason: str | None = None,
     ) -> models.Channel:
         """Starts a thread under a message.
@@ -239,18 +244,16 @@ class RESTClient(
                 between two messages, up to 21,600.
             reason: The text for the server's audit log.
         """
-        return models.decode(
-            await self.request(
-                "POST",
-                f"/channels/{channel_id:d}/messages/{message_id:d}/threads",
-                json=values.given(
-                    name=name,
-                    auto_archive_duration=auto_archive_duration,
-                    rate_limit_per_user=rate_limit_per_user,
-                ),
-                reason=reason,
-            ),
+        return await self._ask(
             models.Channel,
+            "POST",
+            f"/channels/{channel_id:d}/messages/{message_id:d}/threads",
+            json=values.given(
+                name=name,
+                auto_archive_duration=auto_archive_duration,
+                rate_limit_per_user=rate_limit_per_user,
+            ),
+            reason=reason,
         )
 
     async def start_forum_thread(
@@ -259,11 +262,11 @@ class RESTClient(
         name: str,
         message: str | layouts.Message,
         *,
-        applied_tags: values.Maybe[Sequence[int]] = msgspec.UNSET,
-        auto_archive_duration: values.Maybe[
+        applied_tags: models.Maybe[Sequence[int]] = msgspec.UNSET,
+        auto_archive_duration: models.Maybe[
             models.ThreadAutoArchiveDuration
         ] = msgspec.UNSET,
-        rate_limit_per_user: values.Maybe[int | None] = msgspec.UNSET,
+        rate_limit_per_user: models.Maybe[int | None] = msgspec.UNSET,
         reason: str | None = None,
     ) -> models.Channel:
         """Makes a post in a forum: a thread with its first message.
@@ -294,18 +297,16 @@ class RESTClient(
             auto_archive_duration=auto_archive_duration,
             rate_limit_per_user=rate_limit_per_user,
         )
-        return models.decode(
-            await self._call(
-                calls.Call(
-                    route=routes.Route(
-                        "POST", f"/channels/{channel_id:d}/threads"
-                    ),
-                    body=uploads.Body.with_files(data, message.files),
-                    reason=reason,
-                )
-            ),
-            models.Channel,
+        raw = await self._call(
+            calls.Call(
+                route=routes.Route(
+                    "POST", f"/channels/{channel_id:d}/threads"
+                ),
+                body=uploads.Body.with_files(data, message.files),
+                reason=reason,
+            )
         )
+        return self._read(raw, models.Channel)
 
     def history(
         self, channel_id: int, *, most: int | None = None
@@ -320,14 +321,14 @@ class RESTClient(
         """
 
         async def read(
-            before: values.Maybe[int], limit: int
+            before: models.Maybe[int], limit: int
         ) -> list[models.Message]:
             query = values.given(limit=limit, before=before)
-            return models.decode(
-                await self.request(
-                    "GET", f"/channels/{channel_id:d}/messages", query=query
-                ),
+            return await self._ask(
                 list[models.Message],
+                "GET",
+                f"/channels/{channel_id:d}/messages",
+                query=query,
             )
 
         return pages.walk(
@@ -443,7 +444,7 @@ class RESTClient(
                 body=uploads.Body.with_files(payload, message.files),
             )
         )
-        return models.decode(raw, models.Message)
+        return self._read(raw, models.Message)
 
     async def _edit(
         self, route: routes.Route, message: str | layouts.Message
@@ -456,4 +457,4 @@ class RESTClient(
                 body=uploads.Body.with_files(payload, message.files),
             )
         )
-        return models.decode(raw, models.Message)
+        return self._read(raw, models.Message)

@@ -17,9 +17,8 @@ class VoiceMethods(base.Caller):
 
         The IDs fit `rtc_region` of a channel.
         """
-        return models.decode(
-            await self.request("GET", "/voice/regions"),
-            list[models.VoiceRegion],
+        return await self._ask(
+            list[models.VoiceRegion], "GET", "/voice/regions"
         )
 
     async def get_current_user_voice_state(
@@ -29,11 +28,8 @@ class VoiceMethods(base.Caller):
 
         If it is in none, this raises `errors.NotFoundError`.
         """
-        return models.decode(
-            await self.request(
-                "GET", f"/guilds/{guild_id:d}/voice-states/@me"
-            ),
-            models.VoiceState,
+        return await self._ask(
+            models.VoiceState, "GET", f"/guilds/{guild_id:d}/voice-states/@me"
         )
 
     async def get_user_voice_state(
@@ -44,20 +40,19 @@ class VoiceMethods(base.Caller):
         If they are in none, this raises `errors.NotFoundError`. The bot
         must be allowed to join that call.
         """
-        return models.decode(
-            await self.request(
-                "GET", f"/guilds/{guild_id:d}/voice-states/{user_id:d}"
-            ),
+        return await self._ask(
             models.VoiceState,
+            "GET",
+            f"/guilds/{guild_id:d}/voice-states/{user_id:d}",
         )
 
     async def modify_current_user_voice_state(
         self,
         guild_id: int,
         *,
-        channel_id: values.Maybe[int] = msgspec.UNSET,
-        suppress: values.Maybe[bool] = msgspec.UNSET,
-        request_to_speak_timestamp: values.Maybe[
+        channel_id: models.Maybe[int] = msgspec.UNSET,
+        suppress: models.Maybe[bool] = msgspec.UNSET,
+        request_to_speak_timestamp: models.Maybe[
             datetime.datetime | None
         ] = msgspec.UNSET,
     ) -> None:
@@ -88,8 +83,8 @@ class VoiceMethods(base.Caller):
         guild_id: int,
         user_id: int,
         *,
-        channel_id: values.Maybe[int] = msgspec.UNSET,
-        suppress: values.Maybe[bool] = msgspec.UNSET,
+        channel_id: models.Maybe[int] = msgspec.UNSET,
+        suppress: models.Maybe[bool] = msgspec.UNSET,
     ) -> None:
         """Lets someone speak on a stage, or sends them back.
 
@@ -117,11 +112,11 @@ class VoiceMethods(base.Caller):
         *,
         channel_id: int,
         topic: str,
-        privacy_level: values.Maybe[
+        privacy_level: models.Maybe[
             models.StageInstancePrivacyLevel
         ] = msgspec.UNSET,
-        guild_scheduled_event_id: values.Maybe[int] = msgspec.UNSET,
-        send_start_notification: values.Maybe[bool] = msgspec.UNSET,
+        guild_scheduled_event_id: models.Maybe[int] = msgspec.UNSET,
+        send_start_notification: models.Maybe[bool] = msgspec.UNSET,
         reason: str | None = None,
     ) -> models.StageInstance:
         """Opens a stage.
@@ -140,22 +135,20 @@ class VoiceMethods(base.Caller):
                 server. The bot needs MENTION_EVERYONE for that.
             reason: The text for the server's audit log.
         """
-        return models.decode(
-            await self.request(
-                "POST",
-                "/stage-instances",
-                json=values.given(
-                    channel_id=values.snowflake(channel_id),
-                    topic=topic,
-                    privacy_level=privacy_level,
-                    guild_scheduled_event_id=values.snowflake(
-                        guild_scheduled_event_id
-                    ),
-                    send_start_notification=send_start_notification,
-                ),
-                reason=reason,
-            ),
+        return await self._ask(
             models.StageInstance,
+            "POST",
+            "/stage-instances",
+            json=values.given(
+                channel_id=values.snowflake(channel_id),
+                topic=topic,
+                privacy_level=privacy_level,
+                guild_scheduled_event_id=values.snowflake(
+                    guild_scheduled_event_id
+                ),
+                send_start_notification=send_start_notification,
+            ),
+            reason=reason,
         )
 
     async def get_stage_instance(
@@ -165,17 +158,16 @@ class VoiceMethods(base.Caller):
 
         If it is closed, this raises `errors.NotFoundError`.
         """
-        return models.decode(
-            await self.request("GET", f"/stage-instances/{channel_id:d}"),
-            models.StageInstance,
+        return await self._ask(
+            models.StageInstance, "GET", f"/stage-instances/{channel_id:d}"
         )
 
     async def modify_stage_instance(
         self,
         channel_id: int,
         *,
-        topic: values.Maybe[str] = msgspec.UNSET,
-        privacy_level: values.Maybe[
+        topic: models.Maybe[str] = msgspec.UNSET,
+        privacy_level: models.Maybe[
             models.StageInstancePrivacyLevel
         ] = msgspec.UNSET,
         reason: str | None = None,
@@ -191,14 +183,12 @@ class VoiceMethods(base.Caller):
             privacy_level: Who can see it.
             reason: The text for the server's audit log.
         """
-        return models.decode(
-            await self.request(
-                "PATCH",
-                f"/stage-instances/{channel_id:d}",
-                json=values.given(topic=topic, privacy_level=privacy_level),
-                reason=reason,
-            ),
+        return await self._ask(
             models.StageInstance,
+            "PATCH",
+            f"/stage-instances/{channel_id:d}",
+            json=values.given(topic=topic, privacy_level=privacy_level),
+            reason=reason,
         )
 
     async def delete_stage_instance(

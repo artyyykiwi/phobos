@@ -4,6 +4,7 @@ from phobos.models.basics import enums
 from phobos.models.basics import images
 from phobos.models.basics import snowflakes
 from phobos.models.basics import unique
+from phobos.models.expressions import expression_actions
 from phobos.models.users import users
 
 # Every pack has its banner in the folder of this one application.
@@ -49,7 +50,9 @@ class StickerItem(unique.Unique, frozen=True, kw_only=True):
         return f"{images.HOST}/stickers/{number}.png"
 
 
-class Sticker(StickerItem, frozen=True, kw_only=True):
+class Sticker(
+    expression_actions.StickerActions, StickerItem, frozen=True, kw_only=True
+):
     """A sticker with everything that Discord knows about it."""
 
     type: StickerType | None = None

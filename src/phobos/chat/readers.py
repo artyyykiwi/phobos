@@ -180,7 +180,9 @@ class ChatReader(listeners.Listener):
         text = "".join(order.text.split(maxsplit=size)[size:])
         options = found.command.options
         try:
-            values = reading.read_all(options, text, event.attachments)
+            values = reading.read_all(
+                options, text, event.attachments, event.mentions
+            )
         except errors.BadValueError as refusal:
             # What the command itself refuses goes the same way.
             context.is_private = found.command.ephemeral

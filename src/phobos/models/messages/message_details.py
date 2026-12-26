@@ -8,6 +8,7 @@ import msgspec
 from phobos.models.applications import applications
 from phobos.models.applications import commands
 from phobos.models.basics import base
+from phobos.models.basics import connected
 from phobos.models.basics import enums
 from phobos.models.basics import links
 from phobos.models.basics import snowflakes
@@ -27,11 +28,11 @@ class MentionedUser(users.User, frozen=True, kw_only=True):
 
     def __post_init__(self) -> None:
         """Tells the member who it is, because Discord does not."""
+        super().__post_init__()
         if self.member is not None and self.member.user is None:
             # Not this object, because it would contain itself then.
-            names = users.User.__struct_fields__
-            user = users.User(**{name: getattr(self, name) for name in names})
-            member = msgspec.structs.replace(self.member, user=user)
+            user = connected.copy_as(users.User, self)
+            member = connected.replace(self.member, user=user)
             msgspec.structs.force_setattr(self, "member", member)
 
 

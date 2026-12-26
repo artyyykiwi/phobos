@@ -71,6 +71,7 @@ class Bot(plugins.FeatureHolder):
             hooks: They run around the hooks of every command, button
                 and form.
             gateway_client: One of your own, such as a `ShardedGateway`.
+                If it has no `rest`, it gets the one of the bot.
             rest_client: One of your own. The bot opens and closes both
                 clients, so do not open them yourself.
             upload_commands: Whether Discord gets the commands after
@@ -99,6 +100,9 @@ class Bot(plugins.FeatureHolder):
 
         self.rest = rest_client
         """Everything that the bot can ask of Discord."""
+
+        if gateway_client.rest is None:
+            gateway_client.rest = rest_client
 
         settings: hooks_lib.RegistrySettings = {
             "shared": shared_lib.Values(),

@@ -277,6 +277,22 @@ class FakePerson:
                     for one in files
                 }
             }
+        people = [
+            str(one["value"]) for one in place["options"] if one["type"] == 6
+        ]
+        if people and not typing:
+            data["resolved"] = data.get("resolved", {}) | {
+                "users": {
+                    number: {"id": number, "username": f"person{number}"}
+                    for number in people
+                },
+                # Discord leaves out who is not in the server.
+                "members": {
+                    number: {"roles": [], "joined_at": None}
+                    for number in people
+                    if self.guild_id is not None
+                },
+            }
         return data
 
     @staticmethod

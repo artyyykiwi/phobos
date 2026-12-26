@@ -86,16 +86,6 @@ class GuildTable[T: models.Channel | models.Role](Table[T]):
             del self._items[item_id]
 
 
-def copy_as[T: models.Model](kind: type[T], event: T) -> T:
-    """Makes a plain object out of an event that extends it.
-
-    The event may hold much more, such as all members of a server.
-    """
-    return kind(
-        **{name: getattr(event, name) for name in kind.__struct_fields__}
-    )
-
-
 def _belongs_to(shard: tuple[int, int] | None, guild_id: int) -> bool:
     """Whether this connection has the server, by Discord's rule."""
     return shard is None or (guild_id >> 22) % shard[1] == shard[0]

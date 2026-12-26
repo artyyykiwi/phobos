@@ -3,8 +3,6 @@
 from collections.abc import Collection, Iterable
 from typing import ClassVar, override
 
-import msgspec
-
 from phobos import events
 from phobos import models
 from phobos.cache import base
@@ -26,7 +24,7 @@ class Channels(base.GuildTable[models.Channel]):
                 self.remove(event.guild_id, event.id)
         elif isinstance(event, events.ChannelCreate | events.ChannelUpdate):
             if event.guild_id:
-                self.put(event.guild_id, base.copy_as(models.Channel, event))
+                self.put(event.guild_id, models.copy_as(models.Channel, event))
 
 
 class Threads(base.GuildTable[models.Channel]):
@@ -76,7 +74,7 @@ class Threads(base.GuildTable[models.Channel]):
                 self._count(event, thread)
         elif isinstance(event, events.ThreadMemberUpdate):
             if event.id and (thread := self._items.get(event.id)):
-                bot = base.copy_as(models.ThreadMember, event)
+                bot = models.copy_as(models.ThreadMember, event)
                 self._keep(event.guild_id, thread, bot)
         elif isinstance(event, events.ChannelDelete | events.ChannelUpdate):
             # Discord says nothing more about threads in a channel
@@ -105,7 +103,7 @@ class Threads(base.GuildTable[models.Channel]):
         old = self._items.get(event.id)
         # A change does not say whether the bot is in it.
         bot = event.member or (old.member if old else None)
-        self._keep(guild_id, base.copy_as(models.Channel, event), bot)
+        self._keep(guild_id, models.copy_as(models.Channel, event), bot)
 
     def _count(
         self, event: events.ThreadMembersUpdate, thread: models.Channel
@@ -121,9 +119,7 @@ class Threads(base.GuildTable[models.Channel]):
         for each in event.added_members:
             if each.user_id == self._bot_id:
                 bot = each
-        thread = msgspec.structs.replace(
-            thread, member_count=event.member_count
-        )
+        thread = models.replace(thread, member_count=event.member_count)
         self._keep(event.guild_id, thread, bot)
 
     def _keep(
@@ -133,7 +129,7 @@ class Threads(base.GuildTable[models.Channel]):
         bot: models.ThreadMember | None,
     ) -> None:
         """Keeps a thread, with what is known about the bot in it."""
-        self.put(guild_id, msgspec.structs.replace(thread, member=bot))
+        self.put(guild_id, models.replace(thread, member=bot))
 
     def _drop_from(
         self, guild_id: int, channel_ids: Collection[int] | None
@@ -148,7 +144,4 @@ def _add_guild(
     guild_id: models.Snowflake, channels: Iterable[models.Channel]
 ) -> list[models.Channel]:
     """Adds the server, which is missing in lists."""
-    return [
-        msgspec.structs.replace(channel, guild_id=guild_id)
-        for channel in channels
-    ]
+    return [models.replace(channel, guild_id=guild_id) for channel in channels]

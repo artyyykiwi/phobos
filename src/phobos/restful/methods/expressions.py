@@ -20,9 +20,8 @@ class ExpressionMethods(base.Caller):
         With the permission CREATE_GUILD_EXPRESSIONS or
         MANAGE_GUILD_EXPRESSIONS, the bot also sees who made them.
         """
-        return models.decode(
-            await self.request("GET", f"/guilds/{guild_id:d}/emojis"),
-            list[models.Emoji],
+        return await self._ask(
+            list[models.Emoji], "GET", f"/guilds/{guild_id:d}/emojis"
         )
 
     async def get_guild_emoji(
@@ -34,11 +33,8 @@ class ExpressionMethods(base.Caller):
         who made it. For an emoji that it made itself,
         CREATE_GUILD_EXPRESSIONS is enough.
         """
-        return models.decode(
-            await self.request(
-                "GET", f"/guilds/{guild_id:d}/emojis/{emoji_id:d}"
-            ),
-            models.Emoji,
+        return await self._ask(
+            models.Emoji, "GET", f"/guilds/{guild_id:d}/emojis/{emoji_id:d}"
         )
 
     async def create_guild_emoji(
@@ -47,7 +43,7 @@ class ExpressionMethods(base.Caller):
         *,
         name: str,
         image: bytes,
-        roles: values.Maybe[Sequence[int]] = msgspec.UNSET,
+        roles: models.Maybe[Sequence[int]] = msgspec.UNSET,
         reason: str | None = None,
     ) -> models.Emoji:
         """Adds an emoji to a server.
@@ -62,18 +58,16 @@ class ExpressionMethods(base.Caller):
             roles: Only people with one of these roles can use it.
             reason: The text for the server's audit log.
         """
-        return models.decode(
-            await self.request(
-                "POST",
-                f"/guilds/{guild_id:d}/emojis",
-                json=values.given(
-                    name=name,
-                    image=values.picture(image),
-                    roles=values.snowflakes(roles),
-                ),
-                reason=reason,
-            ),
+        return await self._ask(
             models.Emoji,
+            "POST",
+            f"/guilds/{guild_id:d}/emojis",
+            json=values.given(
+                name=name,
+                image=values.picture(image),
+                roles=values.snowflakes(roles),
+            ),
+            reason=reason,
         )
 
     async def modify_guild_emoji(
@@ -81,8 +75,8 @@ class ExpressionMethods(base.Caller):
         guild_id: int,
         emoji_id: int,
         *,
-        name: values.Maybe[str] = msgspec.UNSET,
-        roles: values.Maybe[Sequence[int] | None] = msgspec.UNSET,
+        name: models.Maybe[str] = msgspec.UNSET,
+        roles: models.Maybe[Sequence[int] | None] = msgspec.UNSET,
         reason: str | None = None,
     ) -> models.Emoji:
         """Changes an emoji of a server. Its picture stays the same.
@@ -98,14 +92,12 @@ class ExpressionMethods(base.Caller):
                 is for everyone.
             reason: The text for the server's audit log.
         """
-        return models.decode(
-            await self.request(
-                "PATCH",
-                f"/guilds/{guild_id:d}/emojis/{emoji_id:d}",
-                json=values.given(name=name, roles=values.snowflakes(roles)),
-                reason=reason,
-            ),
+        return await self._ask(
             models.Emoji,
+            "PATCH",
+            f"/guilds/{guild_id:d}/emojis/{emoji_id:d}",
+            json=values.given(name=name, roles=values.snowflakes(roles)),
+            reason=reason,
         )
 
     async def delete_guild_emoji(
@@ -124,22 +116,20 @@ class ExpressionMethods(base.Caller):
 
     async def get_sticker(self, sticker_id: int) -> models.Sticker:
         """Returns a sticker, of a server or of Discord."""
-        return models.decode(
-            await self.request("GET", f"/stickers/{sticker_id:d}"),
-            models.Sticker,
+        return await self._ask(
+            models.Sticker, "GET", f"/stickers/{sticker_id:d}"
         )
 
     async def list_sticker_packs(self) -> list[models.StickerPack]:
         """Returns the packs of stickers that Discord made."""
-        return models.decode(
-            await self.request("GET", "/sticker-packs"), replies.StickerPacks
+        return (
+            await self._ask(replies.StickerPacks, "GET", "/sticker-packs")
         ).sticker_packs
 
     async def get_sticker_pack(self, pack_id: int) -> models.StickerPack:
         """Returns one pack of stickers that Discord made."""
-        return models.decode(
-            await self.request("GET", f"/sticker-packs/{pack_id:d}"),
-            models.StickerPack,
+        return await self._ask(
+            models.StickerPack, "GET", f"/sticker-packs/{pack_id:d}"
         )
 
     async def list_guild_stickers(self, guild_id: int) -> list[models.Sticker]:
@@ -148,9 +138,8 @@ class ExpressionMethods(base.Caller):
         With the permission CREATE_GUILD_EXPRESSIONS or
         MANAGE_GUILD_EXPRESSIONS, the bot also sees who made them.
         """
-        return models.decode(
-            await self.request("GET", f"/guilds/{guild_id:d}/stickers"),
-            list[models.Sticker],
+        return await self._ask(
+            list[models.Sticker], "GET", f"/guilds/{guild_id:d}/stickers"
         )
 
     async def get_guild_sticker(
@@ -161,11 +150,10 @@ class ExpressionMethods(base.Caller):
         With the permission CREATE_GUILD_EXPRESSIONS or
         MANAGE_GUILD_EXPRESSIONS, the bot also sees who made it.
         """
-        return models.decode(
-            await self.request(
-                "GET", f"/guilds/{guild_id:d}/stickers/{sticker_id:d}"
-            ),
+        return await self._ask(
             models.Sticker,
+            "GET",
+            f"/guilds/{guild_id:d}/stickers/{sticker_id:d}",
         )
 
     async def create_guild_sticker(
@@ -193,17 +181,13 @@ class ExpressionMethods(base.Caller):
                 seconds. Some servers can also use Lottie.
             reason: The text for the server's audit log.
         """
-        return models.decode(
-            await self.request(
-                "POST",
-                f"/guilds/{guild_id:d}/stickers",
-                fields=values.given(
-                    name=name, description=description, tags=tags
-                ),
-                files=values.given(file=file),
-                reason=reason,
-            ),
+        return await self._ask(
             models.Sticker,
+            "POST",
+            f"/guilds/{guild_id:d}/stickers",
+            fields=values.given(name=name, description=description, tags=tags),
+            files=values.given(file=file),
+            reason=reason,
         )
 
     async def modify_guild_sticker(
@@ -211,9 +195,9 @@ class ExpressionMethods(base.Caller):
         guild_id: int,
         sticker_id: int,
         *,
-        name: values.Maybe[str] = msgspec.UNSET,
-        description: values.Maybe[str | None] = msgspec.UNSET,
-        tags: values.Maybe[str] = msgspec.UNSET,
+        name: models.Maybe[str] = msgspec.UNSET,
+        description: models.Maybe[str | None] = msgspec.UNSET,
+        tags: models.Maybe[str] = msgspec.UNSET,
         reason: str | None = None,
     ) -> models.Sticker:
         """Changes a sticker of a server. Its picture stays the same.
@@ -231,16 +215,12 @@ class ExpressionMethods(base.Caller):
                 fits. Up to 200 characters.
             reason: The text for the server's audit log.
         """
-        return models.decode(
-            await self.request(
-                "PATCH",
-                f"/guilds/{guild_id:d}/stickers/{sticker_id:d}",
-                json=values.given(
-                    name=name, description=description, tags=tags
-                ),
-                reason=reason,
-            ),
+        return await self._ask(
             models.Sticker,
+            "PATCH",
+            f"/guilds/{guild_id:d}/stickers/{sticker_id:d}",
+            json=values.given(name=name, description=description, tags=tags),
+            reason=reason,
         )
 
     async def delete_guild_sticker(
@@ -262,7 +242,7 @@ class ExpressionMethods(base.Caller):
         channel_id: int,
         *,
         sound_id: int,
-        source_guild_id: values.Maybe[int] = msgspec.UNSET,
+        source_guild_id: models.Maybe[int] = msgspec.UNSET,
     ) -> None:
         """Plays a sound of the soundboard in a call.
 
@@ -291,9 +271,8 @@ class ExpressionMethods(base.Caller):
         self,
     ) -> list[models.SoundboardSound]:
         """Returns the sounds that everyone can use."""
-        return models.decode(
-            await self.request("GET", "/soundboard-default-sounds"),
-            list[models.SoundboardSound],
+        return await self._ask(
+            list[models.SoundboardSound], "GET", "/soundboard-default-sounds"
         )
 
     async def list_guild_soundboard_sounds(
@@ -304,11 +283,12 @@ class ExpressionMethods(base.Caller):
         With the permission CREATE_GUILD_EXPRESSIONS or
         MANAGE_GUILD_EXPRESSIONS, the bot also sees who made them.
         """
-        return models.decode(
-            await self.request(
-                "GET", f"/guilds/{guild_id:d}/soundboard-sounds"
-            ),
-            replies.Items[models.SoundboardSound],
+        return (
+            await self._ask(
+                replies.Items[models.SoundboardSound],
+                "GET",
+                f"/guilds/{guild_id:d}/soundboard-sounds",
+            )
         ).items
 
     async def get_guild_soundboard_sound(
@@ -319,11 +299,10 @@ class ExpressionMethods(base.Caller):
         With the permission CREATE_GUILD_EXPRESSIONS or
         MANAGE_GUILD_EXPRESSIONS, the bot also sees who made it.
         """
-        return models.decode(
-            await self.request(
-                "GET", f"/guilds/{guild_id:d}/soundboard-sounds/{sound_id:d}"
-            ),
+        return await self._ask(
             models.SoundboardSound,
+            "GET",
+            f"/guilds/{guild_id:d}/soundboard-sounds/{sound_id:d}",
         )
 
     async def create_guild_soundboard_sound(
@@ -332,9 +311,9 @@ class ExpressionMethods(base.Caller):
         *,
         name: str,
         sound: bytes,
-        volume: values.Maybe[float | None] = msgspec.UNSET,
-        emoji_id: values.Maybe[int | None] = msgspec.UNSET,
-        emoji_name: values.Maybe[str | None] = msgspec.UNSET,
+        volume: models.Maybe[float | None] = msgspec.UNSET,
+        emoji_id: models.Maybe[int | None] = msgspec.UNSET,
+        emoji_name: models.Maybe[str | None] = msgspec.UNSET,
         reason: str | None = None,
     ) -> models.SoundboardSound:
         """Adds a sound to a server.
@@ -351,20 +330,18 @@ class ExpressionMethods(base.Caller):
             emoji_name: A normal emoji to show with it, as text.
             reason: The text for the server's audit log.
         """
-        return models.decode(
-            await self.request(
-                "POST",
-                f"/guilds/{guild_id:d}/soundboard-sounds",
-                json=values.given(
-                    name=name,
-                    sound=values.sound(sound),
-                    volume=volume,
-                    emoji_id=values.snowflake(emoji_id),
-                    emoji_name=emoji_name,
-                ),
-                reason=reason,
-            ),
+        return await self._ask(
             models.SoundboardSound,
+            "POST",
+            f"/guilds/{guild_id:d}/soundboard-sounds",
+            json=values.given(
+                name=name,
+                sound=values.sound(sound),
+                volume=volume,
+                emoji_id=values.snowflake(emoji_id),
+                emoji_name=emoji_name,
+            ),
+            reason=reason,
         )
 
     async def modify_guild_soundboard_sound(
@@ -372,10 +349,10 @@ class ExpressionMethods(base.Caller):
         guild_id: int,
         sound_id: int,
         *,
-        name: values.Maybe[str] = msgspec.UNSET,
-        volume: values.Maybe[float | None] = msgspec.UNSET,
-        emoji_id: values.Maybe[int | None] = msgspec.UNSET,
-        emoji_name: values.Maybe[str | None] = msgspec.UNSET,
+        name: models.Maybe[str] = msgspec.UNSET,
+        volume: models.Maybe[float | None] = msgspec.UNSET,
+        emoji_id: models.Maybe[int | None] = msgspec.UNSET,
+        emoji_name: models.Maybe[str | None] = msgspec.UNSET,
         reason: str | None = None,
     ) -> models.SoundboardSound:
         """Changes a sound of a server, but not what people hear.
@@ -392,19 +369,17 @@ class ExpressionMethods(base.Caller):
             emoji_name: A normal emoji to show with it, as text.
             reason: The text for the server's audit log.
         """
-        return models.decode(
-            await self.request(
-                "PATCH",
-                f"/guilds/{guild_id:d}/soundboard-sounds/{sound_id:d}",
-                json=values.given(
-                    name=name,
-                    volume=volume,
-                    emoji_id=values.snowflake(emoji_id),
-                    emoji_name=emoji_name,
-                ),
-                reason=reason,
-            ),
+        return await self._ask(
             models.SoundboardSound,
+            "PATCH",
+            f"/guilds/{guild_id:d}/soundboard-sounds/{sound_id:d}",
+            json=values.given(
+                name=name,
+                volume=volume,
+                emoji_id=values.snowflake(emoji_id),
+                emoji_name=emoji_name,
+            ),
+            reason=reason,
         )
 
     async def delete_guild_soundboard_sound(

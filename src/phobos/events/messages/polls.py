@@ -1,10 +1,10 @@
 """Votes in polls."""
 
 from phobos import models
-from phobos.events import base
+from phobos.events.messages import about
 
 
-class PollVoteEvent(base.Event):
+class PollVoteEvent(about.AboutMessage):
     """Someone voted, or took a vote back.
 
     If a poll allows several answers, each one has an event of its own.
@@ -15,14 +15,12 @@ class PollVoteEvent(base.Event):
     __slots__ = ()
 
     user_id: models.Snowflake
-    channel_id: models.Snowflake
-    message_id: models.Snowflake
     guild_id: models.Snowflake | None
     answer_id: int
 
 
 class MessagePollVoteAdd(
-    models.Model, PollVoteEvent, frozen=True, kw_only=True
+    PollVoteEvent, models.Model, frozen=True, kw_only=True
 ):
     """Someone chose an answer."""
 
@@ -37,7 +35,7 @@ class MessagePollVoteAdd(
 
 
 class MessagePollVoteRemove(
-    models.Model, PollVoteEvent, frozen=True, kw_only=True
+    PollVoteEvent, models.Model, frozen=True, kw_only=True
 ):
     """Someone no longer chooses an answer."""
 

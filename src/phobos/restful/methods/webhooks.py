@@ -15,7 +15,7 @@ class WebhookMethods(base.Caller):
         channel_id: int,
         *,
         name: str,
-        avatar: values.Maybe[bytes | None] = msgspec.UNSET,
+        avatar: models.Maybe[bytes | None] = msgspec.UNSET,
         reason: str | None = None,
     ) -> models.Webhook:
         """Makes a webhook, which can post without the bot.
@@ -32,14 +32,12 @@ class WebhookMethods(base.Caller):
             avatar: The bytes of its picture.
             reason: The text for the server's audit log.
         """
-        return models.decode(
-            await self.request(
-                "POST",
-                f"/channels/{channel_id:d}/webhooks",
-                json=values.given(name=name, avatar=values.picture(avatar)),
-                reason=reason,
-            ),
+        return await self._ask(
             models.Webhook,
+            "POST",
+            f"/channels/{channel_id:d}/webhooks",
+            json=values.given(name=name, avatar=values.picture(avatar)),
+            reason=reason,
         )
 
     async def get_channel_webhooks(
@@ -49,9 +47,8 @@ class WebhookMethods(base.Caller):
 
         The bot needs the permission MANAGE_WEBHOOKS.
         """
-        return models.decode(
-            await self.request("GET", f"/channels/{channel_id:d}/webhooks"),
-            list[models.Webhook],
+        return await self._ask(
+            list[models.Webhook], "GET", f"/channels/{channel_id:d}/webhooks"
         )
 
     async def get_guild_webhooks(self, guild_id: int) -> list[models.Webhook]:
@@ -59,9 +56,8 @@ class WebhookMethods(base.Caller):
 
         The bot needs the permission MANAGE_WEBHOOKS.
         """
-        return models.decode(
-            await self.request("GET", f"/guilds/{guild_id:d}/webhooks"),
-            list[models.Webhook],
+        return await self._ask(
+            list[models.Webhook], "GET", f"/guilds/{guild_id:d}/webhooks"
         )
 
     async def get_webhook(self, webhook_id: int) -> models.Webhook:
@@ -70,18 +66,17 @@ class WebhookMethods(base.Caller):
         The bot needs the permission MANAGE_WEBHOOKS, unless it made the
         webhook.
         """
-        return models.decode(
-            await self.request("GET", f"/webhooks/{webhook_id:d}"),
-            models.Webhook,
+        return await self._ask(
+            models.Webhook, "GET", f"/webhooks/{webhook_id:d}"
         )
 
     async def modify_webhook(
         self,
         webhook_id: int,
         *,
-        name: values.Maybe[str] = msgspec.UNSET,
-        avatar: values.Maybe[bytes | None] = msgspec.UNSET,
-        channel_id: values.Maybe[int] = msgspec.UNSET,
+        name: models.Maybe[str] = msgspec.UNSET,
+        avatar: models.Maybe[bytes | None] = msgspec.UNSET,
+        channel_id: models.Maybe[int] = msgspec.UNSET,
         reason: str | None = None,
     ) -> models.Webhook:
         """Changes a webhook. Its URL stays the same.
@@ -96,18 +91,16 @@ class WebhookMethods(base.Caller):
             channel_id: The channel to move it to.
             reason: The text for the server's audit log.
         """
-        return models.decode(
-            await self.request(
-                "PATCH",
-                f"/webhooks/{webhook_id:d}",
-                json=values.given(
-                    name=name,
-                    avatar=values.picture(avatar),
-                    channel_id=values.snowflake(channel_id),
-                ),
-                reason=reason,
-            ),
+        return await self._ask(
             models.Webhook,
+            "PATCH",
+            f"/webhooks/{webhook_id:d}",
+            json=values.given(
+                name=name,
+                avatar=values.picture(avatar),
+                channel_id=values.snowflake(channel_id),
+            ),
+            reason=reason,
         )
 
     async def delete_webhook(

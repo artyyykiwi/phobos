@@ -19,25 +19,22 @@ class PurchaseMethods(base.Caller):
         A subscription comes twice. For the other calls, take the one
         with the type `SUBSCRIPTION`.
         """
-        return models.decode(
-            await self.request(
-                "GET", f"/applications/{application_id:d}/skus"
-            ),
-            list[models.SKU],
+        return await self._ask(
+            list[models.SKU], "GET", f"/applications/{application_id:d}/skus"
         )
 
     async def list_entitlements(
         self,
         application_id: int,
         *,
-        user_id: values.Maybe[int] = msgspec.UNSET,
-        guild_id: values.Maybe[int] = msgspec.UNSET,
-        sku_ids: values.Maybe[Sequence[int]] = msgspec.UNSET,
-        exclude_ended: values.Maybe[bool] = msgspec.UNSET,
-        exclude_deleted: values.Maybe[bool] = msgspec.UNSET,
-        before: values.Maybe[int] = msgspec.UNSET,
-        after: values.Maybe[int] = msgspec.UNSET,
-        limit: values.Maybe[int] = msgspec.UNSET,
+        user_id: models.Maybe[int] = msgspec.UNSET,
+        guild_id: models.Maybe[int] = msgspec.UNSET,
+        sku_ids: models.Maybe[Sequence[int]] = msgspec.UNSET,
+        exclude_ended: models.Maybe[bool] = msgspec.UNSET,
+        exclude_deleted: models.Maybe[bool] = msgspec.UNSET,
+        before: models.Maybe[int] = msgspec.UNSET,
+        after: models.Maybe[int] = msgspec.UNSET,
+        limit: models.Maybe[int] = msgspec.UNSET,
     ) -> list[models.Entitlement]:
         """Returns some of what people and servers bought.
 
@@ -57,33 +54,31 @@ class PurchaseMethods(base.Caller):
             limit: How many, up to 100, which is also the number without
                 this.
         """
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/applications/{application_id:d}/entitlements",
-                query=values.given(
-                    user_id=user_id,
-                    guild_id=guild_id,
-                    sku_ids=values.commas(sku_ids),
-                    exclude_ended=exclude_ended,
-                    exclude_deleted=exclude_deleted,
-                    before=before,
-                    after=after,
-                    limit=limit,
-                ),
-            ),
+        return await self._ask(
             list[models.Entitlement],
+            "GET",
+            f"/applications/{application_id:d}/entitlements",
+            query=values.given(
+                user_id=user_id,
+                guild_id=guild_id,
+                sku_ids=values.commas(sku_ids),
+                exclude_ended=exclude_ended,
+                exclude_deleted=exclude_deleted,
+                before=before,
+                after=after,
+                limit=limit,
+            ),
         )
 
     def entitlements(
         self,
         application_id: int,
         *,
-        user_id: values.Maybe[int] = msgspec.UNSET,
-        guild_id: values.Maybe[int] = msgspec.UNSET,
-        sku_ids: values.Maybe[Sequence[int]] = msgspec.UNSET,
-        exclude_ended: values.Maybe[bool] = msgspec.UNSET,
-        exclude_deleted: values.Maybe[bool] = msgspec.UNSET,
+        user_id: models.Maybe[int] = msgspec.UNSET,
+        guild_id: models.Maybe[int] = msgspec.UNSET,
+        sku_ids: models.Maybe[Sequence[int]] = msgspec.UNSET,
+        exclude_ended: models.Maybe[bool] = msgspec.UNSET,
+        exclude_deleted: models.Maybe[bool] = msgspec.UNSET,
         most: int | None = None,
     ) -> AsyncGenerator[models.Entitlement]:
         """Reads everything that people and servers bought.
@@ -121,13 +116,11 @@ class PurchaseMethods(base.Caller):
         self, application_id: int, entitlement_id: int
     ) -> models.Entitlement:
         """Returns one thing that someone bought."""
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/applications/{application_id:d}/entitlements"
-                f"/{entitlement_id:d}",
-            ),
+        return await self._ask(
             models.Entitlement,
+            "GET",
+            f"/applications/{application_id:d}/entitlements"
+            f"/{entitlement_id:d}",
         )
 
     async def consume_entitlement(
@@ -162,17 +155,15 @@ class PurchaseMethods(base.Caller):
             owner_id: The person or the server.
             owner_type: Which of the two it is.
         """
-        return models.decode(
-            await self.request(
-                "POST",
-                f"/applications/{application_id:d}/entitlements",
-                json=values.given(
-                    sku_id=values.snowflake(sku_id),
-                    owner_id=values.snowflake(owner_id),
-                    owner_type=owner_type,
-                ),
-            ),
+        return await self._ask(
             models.Entitlement,
+            "POST",
+            f"/applications/{application_id:d}/entitlements",
+            json=values.given(
+                sku_id=values.snowflake(sku_id),
+                owner_id=values.snowflake(owner_id),
+                owner_type=owner_type,
+            ),
         )
 
     async def delete_test_entitlement(
@@ -190,9 +181,9 @@ class PurchaseMethods(base.Caller):
         sku_id: int,
         *,
         user_id: int,
-        before: values.Maybe[int] = msgspec.UNSET,
-        after: values.Maybe[int] = msgspec.UNSET,
-        limit: values.Maybe[int] = msgspec.UNSET,
+        before: models.Maybe[int] = msgspec.UNSET,
+        after: models.Maybe[int] = msgspec.UNSET,
+        limit: models.Maybe[int] = msgspec.UNSET,
     ) -> list[models.Subscription]:
         """Returns the subscriptions of one person.
 
@@ -206,15 +197,13 @@ class PurchaseMethods(base.Caller):
             after: Only subscriptions with a larger ID than this one.
             limit: How many, up to 100. It is 50 without this.
         """
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/skus/{sku_id:d}/subscriptions",
-                query=values.given(
-                    user_id=user_id, before=before, after=after, limit=limit
-                ),
-            ),
+        return await self._ask(
             list[models.Subscription],
+            "GET",
+            f"/skus/{sku_id:d}/subscriptions",
+            query=values.given(
+                user_id=user_id, before=before, after=after, limit=limit
+            ),
         )
 
     def sku_subscriptions(
@@ -243,9 +232,8 @@ class PurchaseMethods(base.Caller):
         self, sku_id: int, subscription_id: int
     ) -> models.Subscription:
         """Returns one subscription."""
-        return models.decode(
-            await self.request(
-                "GET", f"/skus/{sku_id:d}/subscriptions/{subscription_id:d}"
-            ),
+        return await self._ask(
             models.Subscription,
+            "GET",
+            f"/skus/{sku_id:d}/subscriptions/{subscription_id:d}",
         )

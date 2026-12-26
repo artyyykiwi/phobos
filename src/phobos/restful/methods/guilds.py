@@ -6,7 +6,6 @@ import msgspec
 
 from phobos import models
 from phobos.restful import base
-from phobos.restful import replies
 from phobos.restful import values
 
 
@@ -14,7 +13,7 @@ class GuildMethods(base.Caller):
     """The calls about servers and their settings."""
 
     async def get_guild(
-        self, guild_id: int, *, with_counts: values.Maybe[bool] = msgspec.UNSET
+        self, guild_id: int, *, with_counts: models.Maybe[bool] = msgspec.UNSET
     ) -> models.Guild:
         """Returns a server that the bot is in.
 
@@ -25,13 +24,11 @@ class GuildMethods(base.Caller):
             with_counts: Whether to tell about how many members there
                 are and how many are online.
         """
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/guilds/{guild_id:d}",
-                query=values.given(with_counts=with_counts),
-            ),
+        return await self._ask(
             models.Guild,
+            "GET",
+            f"/guilds/{guild_id:d}",
+            query=values.given(with_counts=with_counts),
         )
 
     async def get_guild_preview(self, guild_id: int) -> models.GuildPreview:
@@ -40,42 +37,41 @@ class GuildMethods(base.Caller):
         It also works for a server without the bot, if everyone can find
         it.
         """
-        return models.decode(
-            await self.request("GET", f"/guilds/{guild_id:d}/preview"),
-            models.GuildPreview,
+        return await self._ask(
+            models.GuildPreview, "GET", f"/guilds/{guild_id:d}/preview"
         )
 
     async def modify_guild(
         self,
         guild_id: int,
         *,
-        name: values.Maybe[str] = msgspec.UNSET,
-        description: values.Maybe[str | None] = msgspec.UNSET,
-        icon: values.Maybe[bytes | None] = msgspec.UNSET,
-        banner: values.Maybe[bytes | None] = msgspec.UNSET,
-        splash: values.Maybe[bytes | None] = msgspec.UNSET,
-        discovery_splash: values.Maybe[bytes | None] = msgspec.UNSET,
-        verification_level: values.Maybe[
+        name: models.Maybe[str] = msgspec.UNSET,
+        description: models.Maybe[str | None] = msgspec.UNSET,
+        icon: models.Maybe[bytes | None] = msgspec.UNSET,
+        banner: models.Maybe[bytes | None] = msgspec.UNSET,
+        splash: models.Maybe[bytes | None] = msgspec.UNSET,
+        discovery_splash: models.Maybe[bytes | None] = msgspec.UNSET,
+        verification_level: models.Maybe[
             models.VerificationLevel | None
         ] = msgspec.UNSET,
-        default_message_notifications: values.Maybe[
+        default_message_notifications: models.Maybe[
             models.DefaultMessageNotificationLevel | None
         ] = msgspec.UNSET,
-        explicit_content_filter: values.Maybe[
+        explicit_content_filter: models.Maybe[
             models.ExplicitContentFilterLevel | None
         ] = msgspec.UNSET,
-        afk_channel_id: values.Maybe[int | None] = msgspec.UNSET,
-        afk_timeout: values.Maybe[int] = msgspec.UNSET,
-        system_channel_id: values.Maybe[int | None] = msgspec.UNSET,
-        system_channel_flags: values.Maybe[
+        afk_channel_id: models.Maybe[int | None] = msgspec.UNSET,
+        afk_timeout: models.Maybe[int] = msgspec.UNSET,
+        system_channel_id: models.Maybe[int | None] = msgspec.UNSET,
+        system_channel_flags: models.Maybe[
             models.SystemChannelFlags
         ] = msgspec.UNSET,
-        rules_channel_id: values.Maybe[int | None] = msgspec.UNSET,
-        public_updates_channel_id: values.Maybe[int | None] = msgspec.UNSET,
-        safety_alerts_channel_id: values.Maybe[int | None] = msgspec.UNSET,
-        preferred_locale: values.Maybe[models.Locale | None] = msgspec.UNSET,
-        features: values.Maybe[Sequence[models.GuildFeature]] = msgspec.UNSET,
-        premium_progress_bar_enabled: values.Maybe[bool] = msgspec.UNSET,
+        rules_channel_id: models.Maybe[int | None] = msgspec.UNSET,
+        public_updates_channel_id: models.Maybe[int | None] = msgspec.UNSET,
+        safety_alerts_channel_id: models.Maybe[int | None] = msgspec.UNSET,
+        preferred_locale: models.Maybe[models.Locale | None] = msgspec.UNSET,
+        features: models.Maybe[Sequence[models.GuildFeature]] = msgspec.UNSET,
+        premium_progress_bar_enabled: models.Maybe[bool] = msgspec.UNSET,
         reason: str | None = None,
     ) -> models.Guild:
         """Changes the settings of a server.
@@ -121,38 +117,36 @@ class GuildMethods(base.Caller):
                 boosts are missing.
             reason: The text for the server's audit log.
         """
-        return models.decode(
-            await self.request(
-                "PATCH",
-                f"/guilds/{guild_id:d}",
-                json=values.given(
-                    name=name,
-                    description=description,
-                    icon=values.picture(icon),
-                    banner=values.picture(banner),
-                    splash=values.picture(splash),
-                    discovery_splash=values.picture(discovery_splash),
-                    verification_level=verification_level,
-                    default_message_notifications=default_message_notifications,
-                    explicit_content_filter=explicit_content_filter,
-                    afk_channel_id=values.snowflake(afk_channel_id),
-                    afk_timeout=afk_timeout,
-                    system_channel_id=values.snowflake(system_channel_id),
-                    system_channel_flags=system_channel_flags,
-                    rules_channel_id=values.snowflake(rules_channel_id),
-                    public_updates_channel_id=values.snowflake(
-                        public_updates_channel_id
-                    ),
-                    safety_alerts_channel_id=values.snowflake(
-                        safety_alerts_channel_id
-                    ),
-                    preferred_locale=preferred_locale,
-                    features=features,
-                    premium_progress_bar_enabled=premium_progress_bar_enabled,
-                ),
-                reason=reason,
-            ),
+        return await self._ask(
             models.Guild,
+            "PATCH",
+            f"/guilds/{guild_id:d}",
+            json=values.given(
+                name=name,
+                description=description,
+                icon=values.picture(icon),
+                banner=values.picture(banner),
+                splash=values.picture(splash),
+                discovery_splash=values.picture(discovery_splash),
+                verification_level=verification_level,
+                default_message_notifications=default_message_notifications,
+                explicit_content_filter=explicit_content_filter,
+                afk_channel_id=values.snowflake(afk_channel_id),
+                afk_timeout=afk_timeout,
+                system_channel_id=values.snowflake(system_channel_id),
+                system_channel_flags=system_channel_flags,
+                rules_channel_id=values.snowflake(rules_channel_id),
+                public_updates_channel_id=values.snowflake(
+                    public_updates_channel_id
+                ),
+                safety_alerts_channel_id=values.snowflake(
+                    safety_alerts_channel_id
+                ),
+                preferred_locale=preferred_locale,
+                features=features,
+                premium_progress_bar_enabled=premium_progress_bar_enabled,
+            ),
+            reason=reason,
         )
 
     async def get_guild_vanity_url(self, guild_id: int) -> models.VanityURL:
@@ -162,9 +156,8 @@ class GuildMethods(base.Caller):
 
         The bot needs the permission MANAGE_GUILD.
         """
-        return models.decode(
-            await self.request("GET", f"/guilds/{guild_id:d}/vanity-url"),
-            models.VanityURL,
+        return await self._ask(
+            models.VanityURL, "GET", f"/guilds/{guild_id:d}/vanity-url"
         )
 
     async def get_guild_voice_regions(
@@ -175,9 +168,8 @@ class GuildMethods(base.Caller):
         A few servers have more places than `list_voice_regions`
         returns.
         """
-        return models.decode(
-            await self.request("GET", f"/guilds/{guild_id:d}/regions"),
-            list[models.VoiceRegion],
+        return await self._ask(
+            list[models.VoiceRegion], "GET", f"/guilds/{guild_id:d}/regions"
         )
 
     async def get_guild_integrations(
@@ -189,9 +181,10 @@ class GuildMethods(base.Caller):
 
         The bot needs the permission MANAGE_GUILD.
         """
-        return models.decode(
-            await self.request("GET", f"/guilds/{guild_id:d}/integrations"),
+        return await self._ask(
             list[models.Integration],
+            "GET",
+            f"/guilds/{guild_id:d}/integrations",
         )
 
     async def delete_guild_integration(
@@ -216,17 +209,16 @@ class GuildMethods(base.Caller):
 
         The bot needs the permission MANAGE_GUILD.
         """
-        return models.decode(
-            await self.request("GET", f"/guilds/{guild_id:d}/widget"),
-            models.GuildWidgetSettings,
+        return await self._ask(
+            models.GuildWidgetSettings, "GET", f"/guilds/{guild_id:d}/widget"
         )
 
     async def modify_guild_widget(
         self,
         guild_id: int,
         *,
-        enabled: values.Maybe[bool | None] = msgspec.UNSET,
-        channel_id: values.Maybe[int | None] = msgspec.UNSET,
+        enabled: models.Maybe[bool | None] = msgspec.UNSET,
+        channel_id: models.Maybe[int | None] = msgspec.UNSET,
         reason: str | None = None,
     ) -> models.GuildWidgetSettings:
         """Turns the widget for websites on or off.
@@ -240,16 +232,14 @@ class GuildMethods(base.Caller):
                 has no invite.
             reason: The text for the server's audit log.
         """
-        return models.decode(
-            await self.request(
-                "PATCH",
-                f"/guilds/{guild_id:d}/widget",
-                json=values.given(
-                    enabled=enabled, channel_id=values.snowflake(channel_id)
-                ),
-                reason=reason,
-            ),
+        return await self._ask(
             models.GuildWidgetSettings,
+            "PATCH",
+            f"/guilds/{guild_id:d}/widget",
+            json=values.given(
+                enabled=enabled, channel_id=values.snowflake(channel_id)
+            ),
+            reason=reason,
         )
 
     async def get_guild_widget(self, guild_id: int) -> models.GuildWidget:
@@ -258,16 +248,15 @@ class GuildMethods(base.Caller):
         It works only while the widget is on, and it can make a new
         invite.
         """
-        return models.decode(
-            await self.request("GET", f"/guilds/{guild_id:d}/widget.json"),
-            models.GuildWidget,
+        return await self._ask(
+            models.GuildWidget, "GET", f"/guilds/{guild_id:d}/widget.json"
         )
 
     async def get_guild_widget_image(
         self,
         guild_id: int,
         *,
-        style: values.Maybe[models.GuildWidgetStyle] = msgspec.UNSET,
+        style: models.Maybe[models.GuildWidgetStyle] = msgspec.UNSET,
     ) -> bytes:
         """Returns a PNG picture of the server for a website.
 
@@ -288,18 +277,17 @@ class GuildMethods(base.Caller):
 
         While it is off, the bot needs the permission MANAGE_GUILD.
         """
-        return models.decode(
-            await self.request("GET", f"/guilds/{guild_id:d}/welcome-screen"),
-            models.WelcomeScreen,
+        return await self._ask(
+            models.WelcomeScreen, "GET", f"/guilds/{guild_id:d}/welcome-screen"
         )
 
     async def modify_guild_welcome_screen(
         self,
         guild_id: int,
         *,
-        enabled: values.Maybe[bool | None] = msgspec.UNSET,
-        description: values.Maybe[str | None] = msgspec.UNSET,
-        welcome_channels: values.Maybe[
+        enabled: models.Maybe[bool | None] = msgspec.UNSET,
+        description: models.Maybe[str | None] = msgspec.UNSET,
+        welcome_channels: models.Maybe[
             Sequence[models.WelcomeScreenChannel] | None
         ] = msgspec.UNSET,
         reason: str | None = None,
@@ -316,39 +304,36 @@ class GuildMethods(base.Caller):
                 Write each ID as `models.Snowflake(5)`.
             reason: The text for the server's audit log.
         """
-        return models.decode(
-            await self.request(
-                "PATCH",
-                f"/guilds/{guild_id:d}/welcome-screen",
-                json=values.given(
-                    enabled=enabled,
-                    description=description,
-                    welcome_channels=welcome_channels,
-                ),
-                reason=reason,
-            ),
+        return await self._ask(
             models.WelcomeScreen,
+            "PATCH",
+            f"/guilds/{guild_id:d}/welcome-screen",
+            json=values.given(
+                enabled=enabled,
+                description=description,
+                welcome_channels=welcome_channels,
+            ),
+            reason=reason,
         )
 
     async def get_guild_onboarding(
         self, guild_id: int
     ) -> models.GuildOnboarding:
         """Returns the questions that new members answer."""
-        return models.decode(
-            await self.request("GET", f"/guilds/{guild_id:d}/onboarding"),
-            models.GuildOnboarding,
+        return await self._ask(
+            models.GuildOnboarding, "GET", f"/guilds/{guild_id:d}/onboarding"
         )
 
     async def modify_guild_onboarding(
         self,
         guild_id: int,
         *,
-        prompts: values.Maybe[
+        prompts: models.Maybe[
             Sequence[models.OnboardingPrompt]
         ] = msgspec.UNSET,
-        default_channel_ids: values.Maybe[Sequence[int]] = msgspec.UNSET,
-        enabled: values.Maybe[bool] = msgspec.UNSET,
-        mode: values.Maybe[models.OnboardingMode] = msgspec.UNSET,
+        default_channel_ids: models.Maybe[Sequence[int]] = msgspec.UNSET,
+        enabled: models.Maybe[bool] = msgspec.UNSET,
+        mode: models.Maybe[models.OnboardingMode] = msgspec.UNSET,
         reason: str | None = None,
     ) -> models.GuildOnboarding:
         """Changes the questions that new members answer.
@@ -370,19 +355,17 @@ class GuildMethods(base.Caller):
                 seven.
             reason: The text for the server's audit log.
         """
-        return models.decode(
-            await self.request(
-                "PUT",
-                f"/guilds/{guild_id:d}/onboarding",
-                json=values.given(
-                    prompts=values.prompts(prompts),
-                    default_channel_ids=values.snowflakes(default_channel_ids),
-                    enabled=enabled,
-                    mode=mode,
-                ),
-                reason=reason,
-            ),
+        return await self._ask(
             models.GuildOnboarding,
+            "PUT",
+            f"/guilds/{guild_id:d}/onboarding",
+            json=values.given(
+                prompts=values.prompts(prompts),
+                default_channel_ids=values.snowflakes(default_channel_ids),
+                enabled=enabled,
+                mode=mode,
+            ),
+            reason=reason,
         )
 
     async def get_guild_new_member_welcome(
@@ -392,9 +375,6 @@ class GuildMethods(base.Caller):
 
         Discord does not explain this call in its documentation yet.
         """
-        return replies.read_if_any(
-            await self.request(
-                "GET", f"/guilds/{guild_id:d}/new-member-welcome"
-            ),
-            models.GuildHomeSettings,
-        )
+        path = f"/guilds/{guild_id:d}/new-member-welcome"
+        raw = await self.request("GET", path)
+        return self._read(raw, models.GuildHomeSettings, path) if raw else None

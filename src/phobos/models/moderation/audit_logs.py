@@ -8,10 +8,12 @@ import msgspec
 from phobos import errors
 from phobos.models.applications import commands
 from phobos.models.basics import base
+from phobos.models.basics import connected
 from phobos.models.basics import enums
 from phobos.models.basics import snowflakes
 from phobos.models.basics import unique
 from phobos.models.channels import channels
+from phobos.models.channels import overwrites
 from phobos.models.channels import webhooks as webhooks_lib
 from phobos.models.guilds import integrations as integrations_lib
 from phobos.models.guilds import roles
@@ -158,7 +160,9 @@ class AuditLogEvent(enums.OpenEnum):
     GUILD_PROFILE_UPDATE = 211
 
 
-class AuditLogChange(base.Model, frozen=True, kw_only=True):
+class AuditLogChange(
+    connected.Connected, base.Model, frozen=True, kw_only=True
+):
     """What happened to one field."""
 
     key: str | None = None
@@ -198,8 +202,14 @@ class AuditLogChange(base.Model, frozen=True, kw_only=True):
     def _read[T](self, value: object, kind: type[T]) -> T | None:
         if value is None:
             return None
+        origin = connected.find_origin(self)
         try:
-            return base.decode(base.encode(value), kind)
+            return base.decode(
+                base.encode(value),
+                kind,
+                client=origin.client,
+                guild_id=origin.guild_id,
+            )
         except errors.DecodeError as error:
             raise errors.DecodeError(
                 f"The change of {self.key} does not fit. {error}"
@@ -222,7 +232,7 @@ class AuditLogEntryInformation(base.Model, frozen=True, kw_only=True):
     id: snowflakes.Snowflake | None = None
     """The role or the member whose rights in a channel changed."""
 
-    type: channels.PermissionOverwriteType | None = None
+    type: overwrites.PermissionOverwriteType | None = None
     """What `id` is, a role or a member."""
 
     role_name: str | None = None

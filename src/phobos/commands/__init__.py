@@ -35,6 +35,7 @@ from phobos.options import attachment
 from phobos.options import boolean
 from phobos.options import channel
 from phobos.options import integer
+from phobos.options import member
 from phobos.options import number
 from phobos.options import role
 from phobos.options import string
@@ -71,6 +72,7 @@ __all__ = [
     "command",
     "guild_only",
     "integer",
+    "member",
     "message_command",
     "number",
     "role",

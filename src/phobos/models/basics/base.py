@@ -1,18 +1,23 @@
 """How Discord's JSON becomes typed objects, and how it goes back."""
 
-from typing import Any, Self
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, Self
 
 import msgspec
 
 from phobos import errors
+from phobos.models.basics import connected
+
+if TYPE_CHECKING:
+    from phobos.models.calls import calls
 
 
 class Model(msgspec.Struct, frozen=True, kw_only=True):
     """The base of everything that travels as JSON.
 
-    Nobody can change one. `msgspec.structs.replace` makes a new one.
-    A field without a word about None is None when Discord did not send
-    it.
+    Nobody can change one. `models.replace` makes a new one. A field
+    without a word about None is None when Discord did not send it.
     """
 
 
@@ -40,22 +45,37 @@ class Custom:
         raise NotImplementedError
 
 
-def decode[T](raw: bytes | msgspec.Raw, kind: type[T]) -> T:
+def decode[T](
+    raw: bytes | msgspec.Raw,
+    kind: type[T],
+    *,
+    client: calls.ModelCalls | None = None,
+    guild_id: int | None = None,
+) -> T:
     """Reads JSON into one type.
 
     Args:
         raw: The JSON.
         kind: What to make of it, such as `Message`.
+        client: What the methods of the objects use, such as a
+            `restful.RESTClient`. Without it, they cannot act.
+        guild_id: The server that all of this is about. An object that
+            names its server itself needs no help.
 
     Raises:
         errors.DecodeError: The JSON does not fit. The text names the
             field and never shows its value.
     """
+    origin = connected.Origin(client)
     try:
-        # Not strict, because Discord writes many numbers as text.
-        return msgspec.json.decode(
-            raw, type=kind, dec_hook=_read_custom, strict=False
-        )
+        with connected.read_from(origin):
+            # Not strict, because Discord writes many numbers as text.
+            thing = msgspec.json.decode(
+                raw, type=kind, dec_hook=_read_custom, strict=False
+            )
+        # Only now it is clear what the outermost object says about it.
+        origin.guild_id = connected.find_server(thing) or guild_id
+        return thing
     except (msgspec.MsgspecError, RecursionError) as error:
         reason = str(error)
     # Some tools print the variables of a function that failed, and the
@@ -63,6 +83,38 @@ def decode[T](raw: bytes | msgspec.Raw, kind: type[T]) -> T:
     del raw
     raise errors.DecodeError(
         f"This is not a valid {_write_kind(kind)}: {reason}"
+    )
+
+
+def connect[T: msgspec.Struct](
+    thing: T, client: calls.ModelCalls, *, guild_id: int | None = None
+) -> T:
+    """Returns a copy that can act, with everything in it.
+
+    Objects from an event or a REST call can do that already. This is
+    for those that you made yourself or read from a file.
+
+        role = models.Role(id=models.Snowflake(5))
+        await models.connect(role, rest, guild_id=1).delete()
+
+    Args:
+        thing: The object. It stays as it is.
+        client: What makes the calls, such as a `restful.RESTClient`.
+        guild_id: The server, for an object that does not say it.
+
+    Raises:
+        ValueError: This is no object from Discord, such as a list.
+    """
+    if not _is_struct(thing):
+        raise ValueError(
+            f"models.connect needs one object, but this is {type(thing)}. "
+            "For a list, call it for each object."
+        )
+    return decode(
+        encode(thing),
+        type(thing),
+        client=client,
+        guild_id=guild_id or connected.find_server(thing),
     )
 
 
@@ -82,6 +134,11 @@ def convert[T](value: object, kind: type[T]) -> T:
     return msgspec.convert(
         value, type=kind, dec_hook=_read_custom, strict=False
     )
+
+
+def _is_struct(value: object) -> bool:
+    """Whether it is an object. Type checkers can miss a mistake."""
+    return isinstance(value, msgspec.Struct)
 
 
 def _write_kind(kind: object) -> str:

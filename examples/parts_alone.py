@@ -23,12 +23,13 @@ async def main() -> None:
 
     async with (
         restful.RESTClient(token) as rest,
-        gateway.GatewayClient(token, intents=wanted) as client,
+        # With `rest=`, the objects in an event can act.
+        gateway.GatewayClient(token, intents=wanted, rest=rest) as client,
     ):
         async for event in client:
             if isinstance(event, events.MessageCreate):
                 if event.content == "!ping":
-                    await rest.send_message(event.channel_id, "Pong")
+                    await event.respond("Pong")
             elif isinstance(event, events.MessageDelete):
                 print("deleted", event.id)
 

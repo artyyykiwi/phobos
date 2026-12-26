@@ -10,6 +10,7 @@ from phobos.models.basics import images
 from phobos.models.basics import locales
 from phobos.models.basics import snowflakes
 from phobos.models.basics import unique
+from phobos.models.users import user_actions
 
 # How many default pictures there are, for new and for old names.
 _DEFAULT_AVATARS = 6
@@ -150,7 +151,7 @@ class UserPrimaryGuild(base.Model, frozen=True, kw_only=True):
         return images.find_image(folder, self.badge)
 
 
-class User(unique.Unique, frozen=True, kw_only=True):
+class User(user_actions.UserActions, unique.Unique, frozen=True, kw_only=True):
     """A person or a bot.
 
     Discord tells the last five fields only about the bot itself, and

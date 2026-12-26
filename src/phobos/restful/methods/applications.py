@@ -16,35 +16,33 @@ class ApplicationMethods(base.Caller):
 
     async def get_current_application(self) -> models.Application:
         """Returns the application of the bot, with its settings."""
-        return models.decode(
-            await self.request("GET", "/applications/@me"), models.Application
-        )
+        return await self._ask(models.Application, "GET", "/applications/@me")
 
     async def edit_current_application(
         self,
         *,
-        description: values.Maybe[str] = msgspec.UNSET,
-        icon: values.Maybe[bytes | None] = msgspec.UNSET,
-        cover_image: values.Maybe[bytes | None] = msgspec.UNSET,
-        tags: values.Maybe[Sequence[str]] = msgspec.UNSET,
-        flags: values.Maybe[models.ApplicationFlags] = msgspec.UNSET,
-        install_parameters: values.Maybe[
+        description: models.Maybe[str] = msgspec.UNSET,
+        icon: models.Maybe[bytes | None] = msgspec.UNSET,
+        cover_image: models.Maybe[bytes | None] = msgspec.UNSET,
+        tags: models.Maybe[Sequence[str]] = msgspec.UNSET,
+        flags: models.Maybe[models.ApplicationFlags] = msgspec.UNSET,
+        install_parameters: models.Maybe[
             models.InstallParameters
         ] = msgspec.UNSET,
-        integration_types_configuration: values.Maybe[
+        integration_types_configuration: models.Maybe[
             Mapping[
                 models.ApplicationIntegrationType,
                 models.ApplicationIntegrationTypeConfiguration,
             ]
         ] = msgspec.UNSET,
-        custom_install_url: values.Maybe[str] = msgspec.UNSET,
-        interactions_endpoint_url: values.Maybe[str] = msgspec.UNSET,
-        role_connections_verification_url: values.Maybe[str] = msgspec.UNSET,
-        event_webhooks_url: values.Maybe[str] = msgspec.UNSET,
-        event_webhooks_status: values.Maybe[
+        custom_install_url: models.Maybe[str] = msgspec.UNSET,
+        interactions_endpoint_url: models.Maybe[str] = msgspec.UNSET,
+        role_connections_verification_url: models.Maybe[str] = msgspec.UNSET,
+        event_webhooks_url: models.Maybe[str] = msgspec.UNSET,
+        event_webhooks_status: models.Maybe[
             models.ApplicationEventWebhookStatus
         ] = msgspec.UNSET,
-        event_webhooks_types: values.Maybe[
+        event_webhooks_types: models.Maybe[
             Sequence[models.WebhookEventType]
         ] = msgspec.UNSET,
     ) -> models.Application:
@@ -77,27 +75,25 @@ class ApplicationMethods(base.Caller):
             event_webhooks_status: Whether it gets them.
             event_webhooks_types: Which events it gets, all together.
         """
-        return models.decode(
-            await self.request(
-                "PATCH",
-                "/applications/@me",
-                json=values.given(
-                    description=description,
-                    icon=values.picture(icon),
-                    cover_image=values.picture(cover_image),
-                    tags=tags,
-                    flags=flags,
-                    install_params=install_parameters,
-                    integration_types_config=integration_types_configuration,
-                    custom_install_url=custom_install_url,
-                    interactions_endpoint_url=interactions_endpoint_url,
-                    role_connections_verification_url=role_connections_verification_url,
-                    event_webhooks_url=event_webhooks_url,
-                    event_webhooks_status=event_webhooks_status,
-                    event_webhooks_types=event_webhooks_types,
-                ),
-            ),
+        return await self._ask(
             models.Application,
+            "PATCH",
+            "/applications/@me",
+            json=values.given(
+                description=description,
+                icon=values.picture(icon),
+                cover_image=values.picture(cover_image),
+                tags=tags,
+                flags=flags,
+                install_params=install_parameters,
+                integration_types_config=integration_types_configuration,
+                custom_install_url=custom_install_url,
+                interactions_endpoint_url=interactions_endpoint_url,
+                role_connections_verification_url=role_connections_verification_url,
+                event_webhooks_url=event_webhooks_url,
+                event_webhooks_status=event_webhooks_status,
+                event_webhooks_types=event_webhooks_types,
+            ),
         )
 
     async def get_current_bot_application_information(
@@ -107,9 +103,8 @@ class ApplicationMethods(base.Caller):
 
         `get_current_application` does the same. This is the older way.
         """
-        return models.decode(
-            await self.request("GET", "/oauth2/applications/@me"),
-            models.Application,
+        return await self._ask(
+            models.Application, "GET", "/oauth2/applications/@me"
         )
 
     async def get_application_activity_instance(
@@ -120,13 +115,11 @@ class ApplicationMethods(base.Caller):
         With this, the server of a game can check that a room really
         exists. If it does not, this raises `errors.NotFoundError`.
         """
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/applications/{application_id:d}/activity-instances"
-                f"/{values.part(instance_id)}",
-            ),
+        return await self._ask(
             models.ActivityInstance,
+            "GET",
+            f"/applications/{application_id:d}/activity-instances"
+            f"/{values.part(instance_id)}",
         )
 
     async def upload_application_attachment(
@@ -140,35 +133,33 @@ class ApplicationMethods(base.Caller):
             application_id: The ID of the bot's application.
             file: The file.
         """
-        return models.decode(
-            await self.request(
-                "POST",
-                f"/applications/{application_id:d}/attachment",
-                files=values.given(file=file),
-            ),
+        return await self._ask(
             models.ActivityAttachment,
+            "POST",
+            f"/applications/{application_id:d}/attachment",
+            files=values.given(file=file),
         )
 
     async def list_application_emojis(
         self, application_id: int
     ) -> list[models.Emoji]:
         """Returns the bot's own emojis, which work everywhere."""
-        return models.decode(
-            await self.request(
-                "GET", f"/applications/{application_id:d}/emojis"
-            ),
-            replies.Items[models.Emoji],
+        return (
+            await self._ask(
+                replies.Items[models.Emoji],
+                "GET",
+                f"/applications/{application_id:d}/emojis",
+            )
         ).items
 
     async def get_application_emoji(
         self, application_id: int, emoji_id: int
     ) -> models.Emoji:
         """Returns one of the bot's own emojis."""
-        return models.decode(
-            await self.request(
-                "GET", f"/applications/{application_id:d}/emojis/{emoji_id:d}"
-            ),
+        return await self._ask(
             models.Emoji,
+            "GET",
+            f"/applications/{application_id:d}/emojis/{emoji_id:d}",
         )
 
     async def create_application_emoji(
@@ -182,13 +173,11 @@ class ApplicationMethods(base.Caller):
             image: The bytes of a PNG, JPEG, GIF, WebP or AVIF file, up
                 to 256 KiB. 128 x 128 pixels look best.
         """
-        return models.decode(
-            await self.request(
-                "POST",
-                f"/applications/{application_id:d}/emojis",
-                json=values.given(name=name, image=values.picture(image)),
-            ),
+        return await self._ask(
             models.Emoji,
+            "POST",
+            f"/applications/{application_id:d}/emojis",
+            json=values.given(name=name, image=values.picture(image)),
         )
 
     async def modify_application_emoji(
@@ -201,13 +190,11 @@ class ApplicationMethods(base.Caller):
             emoji_id: The emoji.
             name: How messages write it: `<:name:id>`.
         """
-        return models.decode(
-            await self.request(
-                "PATCH",
-                f"/applications/{application_id:d}/emojis/{emoji_id:d}",
-                json=values.given(name=name),
-            ),
+        return await self._ask(
             models.Emoji,
+            "PATCH",
+            f"/applications/{application_id:d}/emojis/{emoji_id:d}",
+            json=values.given(name=name),
         )
 
     async def delete_application_emoji(
@@ -222,12 +209,10 @@ class ApplicationMethods(base.Caller):
         self, application_id: int
     ) -> list[models.ApplicationRoleConnectionMetadata]:
         """Returns what servers can ask for before they give a role."""
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/applications/{application_id:d}/role-connections/metadata",
-            ),
+        return await self._ask(
             list[models.ApplicationRoleConnectionMetadata],
+            "GET",
+            f"/applications/{application_id:d}/role-connections/metadata",
         )
 
     async def update_application_role_connection_metadata_records(
@@ -243,13 +228,11 @@ class ApplicationMethods(base.Caller):
             records: Up to five, such as the level in a game. They
                 replace the old ones.
         """
-        return models.decode(
-            await self.request(
-                "PUT",
-                f"/applications/{application_id:d}/role-connections/metadata",
-                json=records,
-            ),
+        return await self._ask(
             list[models.ApplicationRoleConnectionMetadata],
+            "PUT",
+            f"/applications/{application_id:d}/role-connections/metadata",
+            json=records,
         )
 
     async def get_gateway(self) -> models.GatewayInformation:
@@ -257,18 +240,15 @@ class ApplicationMethods(base.Caller):
 
         `GatewayClient` finds it alone, so most bots do not need this.
         """
-        return models.decode(
-            await self.request("GET", "/gateway"), models.GatewayInformation
-        )
+        return await self._ask(models.GatewayInformation, "GET", "/gateway")
 
     async def get_gateway_bot(self) -> models.GatewayInformation:
         """Returns how many shards the bot needs, and more.
 
         It also says how many new sessions are left today.
         """
-        return models.decode(
-            await self.request("GET", "/gateway/bot"),
-            models.GatewayInformation,
+        return await self._ask(
+            models.GatewayInformation, "GET", "/gateway/bot"
         )
 
     async def get_public_keys(self) -> models.OAuth2Keys:
@@ -276,9 +256,7 @@ class ApplicationMethods(base.Caller):
 
         Discord does not explain this call in its documentation yet.
         """
-        return models.decode(
-            await self.request("GET", "/oauth2/keys"), models.OAuth2Keys
-        )
+        return await self._ask(models.OAuth2Keys, "GET", "/oauth2/keys")
 
     async def get_application_identities_by_user_id(
         self, user_id: int, application_id: int
@@ -288,13 +266,10 @@ class ApplicationMethods(base.Caller):
         They must have allowed it with the scope
         `application_identities.write`.
         """
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/users/{user_id:d}/application-identities"
-                f"/{application_id:d}",
-            ),
+        return await self._ask(
             models.ApplicationIdentities,
+            "GET",
+            f"/users/{user_id:d}/application-identities/{application_id:d}",
         )
 
     async def get_application_identities_by_external_id(
@@ -303,7 +278,7 @@ class ApplicationMethods(base.Caller):
         provider_type: str,
         provider_issued_user_id: str,
         *,
-        provider_id: values.Maybe[str] = msgspec.UNSET,
+        provider_id: models.Maybe[str] = msgspec.UNSET,
     ) -> models.ApplicationIdentities:
         """Finds the person behind an account in the bot's own game.
 
@@ -316,15 +291,13 @@ class ApplicationMethods(base.Caller):
             provider_issued_user_id: The ID of the person in the game.
             provider_id: Tells two providers of the same type apart.
         """
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/applications/{application_id:d}"
-                f"/application-identities/{values.part(provider_type)}"
-                f"/{values.part(provider_issued_user_id)}",
-                query=values.given(provider_id=provider_id),
-            ),
+        return await self._ask(
             models.ApplicationIdentities,
+            "GET",
+            f"/applications/{application_id:d}"
+            f"/application-identities/{values.part(provider_type)}"
+            f"/{values.part(provider_issued_user_id)}",
+            query=values.given(provider_id=provider_id),
         )
 
     async def get_application_identity_profile(
@@ -340,14 +313,12 @@ class ApplicationMethods(base.Caller):
             user_id: The person.
             provider_issued_user_id: The ID of the person in the game.
         """
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/applications/{application_id:d}/users/{user_id:d}"
-                f"/identities/{values.part(provider_issued_user_id)}"
-                "/profile",
-            ),
+        return await self._ask(
             models.ApplicationIdentityProfile,
+            "GET",
+            f"/applications/{application_id:d}/users/{user_id:d}"
+            f"/identities/{values.part(provider_issued_user_id)}"
+            "/profile",
         )
 
     async def update_application_identity_profile(
@@ -356,8 +327,8 @@ class ApplicationMethods(base.Caller):
         user_id: int,
         provider_issued_user_id: str,
         *,
-        username: values.Maybe[str] = msgspec.UNSET,
-        data: values.Maybe[models.GameProfileData] = msgspec.UNSET,
+        username: models.Maybe[str] = msgspec.UNSET,
+        data: models.Maybe[models.GameProfileData] = msgspec.UNSET,
     ) -> None:
         """Tells Discord about one player of the bot's own game.
 
@@ -387,7 +358,7 @@ class ApplicationMethods(base.Caller):
         provider_type: str,
         provider_issued_user_id: str,
         *,
-        provider_id: values.Maybe[str] = msgspec.UNSET,
+        provider_id: models.Maybe[str] = msgspec.UNSET,
     ) -> None:
         """Deletes an account of a person, and what the game told.
 

@@ -55,7 +55,10 @@ class Line:
 
 
 def read_all(
-    options: Options, text: str, files: Iterable[models.Attachment]
+    options: Options,
+    text: str,
+    files: Iterable[models.Attachment],
+    mentions: Iterable[models.MentionedUser] = (),
 ) -> dict[str, Any]:
     """Returns the values for one use of a command.
 
@@ -67,6 +70,7 @@ def read_all(
         options: What the command asks for.
         text: What stands after the name of the command.
         files: The files on the message. It may have more than needed.
+        mentions: The people whom the message mentions.
 
     Raises:
         errors.BadValueError: Something is missing, does not fit, or is
@@ -86,7 +90,7 @@ def read_all(
                     f"`{name}` is missing. Attach a file."
                 )
         elif written := _take(line, name, option, is_last=name in last):
-            values[name] = option.parse(name, written)
+            values[name] = _parse(name, option, written, mentions)
         elif option.is_required:
             raise errors.BadValueError(f"`{name}` is missing.")
     if not line.is_empty:
@@ -126,6 +130,25 @@ def _take(
         raise errors.BadValueError(
             f"`{name}` starts with a quote, but it does not end with one."
         ) from None
+
+
+def _parse(
+    name: str,
+    option: options_lib.Option[Any],
+    written: str,
+    mentions: Iterable[models.MentionedUser],
+) -> object:
+    """Returns the value for one option, or the member behind it."""
+    if not isinstance(option, options_lib.MemberOption):
+        return option.parse(name, written)
+    user_id = options_lib.user().parse(name, written)
+    for person in mentions:
+        # Discord sends the member only with a mention.
+        if person.id == user_id and person.member is not None:
+            return person.member
+    raise errors.BadValueError(
+        f"`{name}` must be a mention of someone who is in this server."
+    )
 
 
 def _is_file(option: options_lib.Option[Any]) -> bool:

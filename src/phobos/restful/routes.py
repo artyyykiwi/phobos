@@ -80,6 +80,12 @@ class Route:
         return f"Route({self._shown!r})"
 
 
+def find_guild(path: str) -> int | None:
+    """Returns the server that a path is about, if it names one."""
+    kind, _, number = _find_owner(path.strip("/").split("/")).partition("/")
+    return int(number) if kind == "guilds" else None
+
+
 def _find_owner(parts: list[str]) -> str:
     kind, number = (*parts, "", "")[:2]  # A path can be short.
     if kind in _OWNERS and number.isdecimal():

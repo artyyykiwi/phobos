@@ -43,6 +43,7 @@ class ShardedGateway:
         url: str = "wss://gateway.discord.gg",
         compress: bool = True,
         presence: gateway.Presence | None = None,
+        rest: models.ModelCalls | None = None,
     ) -> None:
         """Prepares the shards. Nothing connects before `async with`.
 
@@ -60,6 +61,8 @@ class ShardedGateway:
                 own address.
             compress: Whether Discord packs its data.
             presence: What people see of the bot from the start.
+            rest: A `restful.RESTClient`. With it, the objects in the
+                events can act, as in `event.respond("Hi")`.
 
         Raises:
             ValueError: The token, a number or the URL is impossible.
@@ -76,6 +79,7 @@ class ShardedGateway:
                 f"{count - 1}, but it is {chosen}."
             )
         self._intents = intents
+        self._rest = rest
         self._turns = turns.Turns(chosen, most=max_concurrency)
         self._count = count
         self._shards = {
@@ -87,6 +91,7 @@ class ShardedGateway:
                 shard=(number, count),
                 presence=presence,
                 before_identify=functools.partial(self._turns.take, number),
+                rest=rest,
             )
             for number in chosen
         }
@@ -102,6 +107,21 @@ class ShardedGateway:
     def intents(self) -> intents_lib.Intents:
         """Which events Discord sends."""
         return self._intents
+
+    @property
+    def rest(self) -> models.ModelCalls | None:
+        """What the objects in the events use to act.
+
+        None if they cannot. A change counts from the next connections
+        on.
+        """
+        return self._rest
+
+    @rest.setter
+    def rest(self, rest: models.ModelCalls | None) -> None:
+        self._rest = rest
+        for shard in self._shards.values():
+            shard.rest = rest
 
     @property
     def dropped(self) -> int:

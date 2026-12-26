@@ -1,10 +1,10 @@
 """Emojis that people put under a message, or take away."""
 
 from phobos import models
-from phobos.events import base
+from phobos.events.messages import about
 
 
-class ReactionEvent(base.Event):
+class ReactionEvent(about.AboutMessage):
     """The reactions under one message changed.
 
     These events need the intent `GUILD_MESSAGE_REACTIONS`, or
@@ -13,13 +13,11 @@ class ReactionEvent(base.Event):
 
     __slots__ = ()
 
-    channel_id: models.Snowflake
-    message_id: models.Snowflake
     guild_id: models.Snowflake | None
 
 
 class MessageReactionAdd(
-    models.Model, ReactionEvent, frozen=True, kw_only=True
+    ReactionEvent, models.Model, frozen=True, kw_only=True
 ):
     """Someone reacted to a message.
 
@@ -46,7 +44,7 @@ class MessageReactionAdd(
 
 
 class MessageReactionRemove(
-    models.Model, ReactionEvent, frozen=True, kw_only=True
+    ReactionEvent, models.Model, frozen=True, kw_only=True
 ):
     """One reaction of one person is gone.
 
@@ -66,7 +64,7 @@ class MessageReactionRemove(
 
 
 class MessageReactionRemoveAll(
-    models.Model, ReactionEvent, frozen=True, kw_only=True
+    ReactionEvent, models.Model, frozen=True, kw_only=True
 ):
     """Someone took all reactions away from a message."""
 
@@ -76,7 +74,7 @@ class MessageReactionRemoveAll(
 
 
 class MessageReactionRemoveEmoji(
-    models.Model, ReactionEvent, frozen=True, kw_only=True
+    ReactionEvent, models.Model, frozen=True, kw_only=True
 ):
     """A bot took one emoji away from a message, whoever chose it."""
 

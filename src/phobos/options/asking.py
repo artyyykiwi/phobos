@@ -221,6 +221,29 @@ def user(
 
 
 @overload
+def member(description: str = "") -> base.Option[models.Member]: ...
+@overload
+def member(
+    description: str = "", *, default: None
+) -> base.Option[models.Member | None]: ...
+def member(
+    description: str = "",
+    *,
+    default: msgspec.UnsetType | None = msgspec.UNSET,
+) -> base.Option[Any]:
+    """Asks for a person who is in this server.
+
+    The command gets the whole member, so it can use `member.ban()`. In
+    chat, people must mention somebody for that.
+
+    Args:
+        description: What people read beside the option.
+        default: `None` means that people may leave it out.
+    """
+    return kinds.MemberOption(description=description, default=default)
+
+
+@overload
 def channel(description: str = "") -> base.Option[ids.ChannelId]: ...
 @overload
 def channel(

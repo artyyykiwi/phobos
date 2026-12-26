@@ -7,6 +7,7 @@ from phobos import permissions as permissions_lib
 from phobos.models.basics import base
 from phobos.models.basics import images
 from phobos.models.basics import snowflakes
+from phobos.models.guilds import member_actions
 from phobos.models.users import users
 
 
@@ -47,7 +48,9 @@ class GuildMemberFlags(enum.IntFlag):
     """AutoMod blocks the server tag that they wear."""
 
 
-class Member(base.Model, frozen=True, kw_only=True):
+class Member(
+    member_actions.MemberActions, base.Model, frozen=True, kw_only=True
+):
     """What one server knows about a person."""
 
     user: users.User | None = None
@@ -120,42 +123,50 @@ class Member(base.Model, frozen=True, kw_only=True):
         end = self.communication_disabled_until
         return end is not None and end > datetime.datetime.now(datetime.UTC)
 
-    def find_avatar_url(self, guild_id: snowflakes.Snowflake) -> str | None:
+    def find_avatar_url(self, guild_id: int | None = None) -> str | None:
         """Finds the picture that this server shows.
 
         Without a picture for this server, it is the usual one.
 
         Args:
-            guild_id: The server that this member is from. A member does
-                not know it.
+            guild_id: The server that this member is from. A member from
+                an event or a REST call knows it already.
 
         Returns:
             The address, or None if `user` is None.
+
+        Raises:
+            errors.NotConnectedError: There is a picture for a server,
+                and nobody knows which one.
         """
         if self.user is None or self.avatar is None:
             return self.user.avatar_url if self.user else None
-        folder = f"{_find_folder(guild_id, self.user)}/avatars"
+        folder = f"{_find_folder(guild_id or self._server, self.user)}/avatars"
         return images.find_image(folder, self.avatar)
 
-    def find_banner_url(self, guild_id: snowflakes.Snowflake) -> str | None:
+    def find_banner_url(self, guild_id: int | None = None) -> str | None:
         """Finds the wide picture on the profile in this server.
 
         Without a banner for this server, it is the usual one.
 
         Args:
-            guild_id: The server that this member is from. A member does
-                not know it.
+            guild_id: The server that this member is from. A member from
+                an event or a REST call knows it already.
 
         Returns:
             The address. None if there is no banner, if `user` is None,
             or if Discord did not send the banner of `user`.
+
+        Raises:
+            errors.NotConnectedError: There is a banner for a server,
+                and nobody knows which one.
         """
         if self.user is None or self.banner is None:
             return self.user.banner_url if self.user else None
-        folder = f"{_find_folder(guild_id, self.user)}/banners"
+        folder = f"{_find_folder(guild_id or self._server, self.user)}/banners"
         return images.find_image(folder, self.banner)
 
 
-def _find_folder(guild_id: snowflakes.Snowflake, user: users.User) -> str:
+def _find_folder(guild_id: int, user: users.User) -> str:
     """Finds where the pictures of someone in one server are."""
     return f"guilds/{int(guild_id)}/users/{int(user.id)}"

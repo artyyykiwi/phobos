@@ -4,10 +4,13 @@ from phobos.models.basics import base
 from phobos.models.basics import images
 from phobos.models.basics import snowflakes
 from phobos.models.expressions import emojis
+from phobos.models.expressions import expression_actions
 from phobos.models.users import users
 
 
-class SoundboardSound(base.Model, frozen=True, kw_only=True):
+class SoundboardSound(
+    expression_actions.SoundActions, base.Model, frozen=True, kw_only=True
+):
     """A sound from Discord, or one that a server uploaded."""
 
     sound_id: snowflakes.Snowflake

@@ -11,11 +11,6 @@ import msgspec
 
 from phobos import models
 
-type Maybe[T] = T | msgspec.UnsetType
-"""A value that people can leave out. `None` is something else: it tells
-Discord to delete what is there.
-"""
-
 _PICTURES: Final[Mapping[bytes, str]] = {
     rb"\x89PNG": "image/png",
     rb"\xff\xd8\xff": "image/jpeg",
@@ -38,7 +33,7 @@ _SOUNDS: Final[Mapping[bytes, str]] = {
 """The same for sounds."""
 
 
-def given[T](**options: Maybe[T]) -> dict[str, T]:
+def given[T](**options: models.Maybe[T]) -> dict[str, T]:
     """Returns only the options that somebody gave.
 
     Raises:
@@ -67,14 +62,16 @@ def given[T](**options: Maybe[T]) -> dict[str, T]:
     }
 
 
-def snowflake(number: Maybe[int | None]) -> Maybe[models.Snowflake | None]:
+def snowflake(
+    number: models.Maybe[int | None],
+) -> models.Maybe[models.Snowflake | None]:
     """Turns a number into an ID, which Discord wants as text."""
     return models.Snowflake(number) if isinstance(number, int) else number
 
 
 def snowflakes(
-    numbers: Maybe[Sequence[int] | None],
-) -> Maybe[list[models.Snowflake] | None]:
+    numbers: models.Maybe[Sequence[int] | None],
+) -> models.Maybe[list[models.Snowflake] | None]:
     """Turns numbers into IDs."""
     if numbers is None or numbers is msgspec.UNSET:
         return numbers
@@ -82,8 +79,8 @@ def snowflakes(
 
 
 def trigger(
-    metadata: Maybe[models.AutoModerationTriggerMetadata],
-) -> Maybe[dict[str, object]]:
+    metadata: models.Maybe[models.AutoModerationTriggerMetadata],
+) -> models.Maybe[dict[str, object]]:
     """Writes the details of an AutoMod rule.
 
     Each kind of rule has its own fields. The empty ones of this kind
@@ -107,8 +104,8 @@ def trigger(
 
 
 def prompts(
-    questions: Maybe[Sequence[models.OnboardingPrompt]],
-) -> Maybe[list[object]]:
+    questions: models.Maybe[Sequence[models.OnboardingPrompt]],
+) -> models.Maybe[list[object]]:
     """Writes the emoji of each answer the way Discord accepts it.
 
     Discord sends `emoji`, but it wants three fields back. If a bot
@@ -133,14 +130,16 @@ def _write_answer(answer: models.OnboardingPromptOption) -> dict[str, object]:
     return fields
 
 
-def commas(numbers: Maybe[Sequence[int]]) -> Maybe[str | Sequence[int]]:
+def commas(
+    numbers: models.Maybe[Sequence[int]],
+) -> models.Maybe[str | Sequence[int]]:
     """Writes IDs in one text, as a few calls want them in the URL."""
     if not numbers:
         return numbers  # `calls.Call` says what is wrong with no IDs.
     return ",".join(str(number) for number in numbers)
 
 
-def picture(data: Maybe[bytes | None]) -> Maybe[str | None]:
+def picture(data: models.Maybe[bytes | None]) -> models.Maybe[str | None]:
     """Writes a picture as text.
 
     Raises:
@@ -151,7 +150,7 @@ def picture(data: Maybe[bytes | None]) -> Maybe[str | None]:
     )
 
 
-def sound(data: Maybe[bytes | None]) -> Maybe[str | None]:
+def sound(data: models.Maybe[bytes | None]) -> models.Maybe[str | None]:
     """Writes a sound as text.
 
     Raises:
@@ -173,8 +172,8 @@ def part(text: str) -> str:
 
 
 def _write_file(
-    data: Maybe[bytes | None], kinds: Mapping[bytes, str], wanted: str
-) -> Maybe[str | None]:
+    data: models.Maybe[bytes | None], kinds: Mapping[bytes, str], wanted: str
+) -> models.Maybe[str | None]:
     if data is None or data is msgspec.UNSET:
         return data
     for start, kind in kinds.items():

@@ -649,6 +649,7 @@ async def test_the_context_knows_the_person_and_the_place(
     context = interactions.InteractionContext(read(eve.use("roll")), rest)
 
     assert context.user.username == "eve"
+    assert context.member == context.event.member is not None
     assert context.guild_id == 20
     assert context.channel_id == 5
     allowed = await context.fetch_permissions()
@@ -662,7 +663,10 @@ async def test_a_direct_message_has_no_server_and_no_permissions(
     context = interactions.InteractionContext(read(eve.use("roll")), rest)
 
     assert context.user.username == "eve"
+    assert context.member is None
     assert context.guild_id is None
+    with pytest.raises(errors.CheckFailedError, match="works in a server"):
+        await context.fetch_guild()
     assert not await context.fetch_permissions()
 
 

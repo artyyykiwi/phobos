@@ -1,11 +1,13 @@
 """Addresses that post messages into a channel."""
 
+from phobos.models.basics import connected
 from phobos.models.basics import enums
 from phobos.models.basics import images
 from phobos.models.basics import secrets
 from phobos.models.basics import snowflakes
 from phobos.models.basics import unique
 from phobos.models.channels import channels
+from phobos.models.channels import webhook_actions
 from phobos.models.guilds import guilds
 from phobos.models.users import users
 
@@ -25,7 +27,9 @@ class WebhookType(enums.OpenEnum):
     """An app that answers interactions."""
 
 
-class Webhook(unique.Unique, frozen=True, kw_only=True):
+class Webhook(
+    webhook_actions.WebhookActions, unique.Unique, frozen=True, kw_only=True
+):
     """An address that posts messages into a channel."""
 
     type: WebhookType | None = None
@@ -68,6 +72,12 @@ class Webhook(unique.Unique, frozen=True, kw_only=True):
     """The whole address with the token in it. Discord sends it when
     someone gave your app a webhook through OAuth2.
     """
+
+    def __post_init__(self) -> None:
+        """Says that the news come from another server."""
+        super().__post_init__()
+        source = self.source_guild.id if self.source_guild else None
+        connected.move((self.source_guild, self.source_channel), source)
 
     @property
     def avatar_url(self) -> str | None:

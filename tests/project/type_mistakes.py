@@ -22,6 +22,7 @@ from phobos import gateway
 from phobos import hooks
 from phobos import intents
 from phobos import interactions
+from phobos import layouts
 from phobos import listeners
 from phobos import models
 from phobos import options
@@ -54,6 +55,7 @@ class Roll(commands.Command):
     note = options.string("A note", default=None)
     loud = options.boolean("Whether to shout", default=False)
     member = options.user("Who")
+    friend = options.member("Who else")
     channel = options.channel("Where")
     role = options.role("Which", default=None)
     file = options.attachment("What", default=None)
@@ -72,6 +74,7 @@ class Roll(commands.Command):
         assert_type(self.note, str | None)
         assert_type(self.loud, bool)
         assert_type(self.member, options.UserId)
+        assert_type(self.friend, models.Member)
         assert_type(self.channel, options.ChannelId)
         assert_type(self.role, options.RoleId | None)
         assert_type(self.file, models.Attachment | None)
@@ -336,6 +339,56 @@ async def use_calls(rest: restful.RESTClient) -> None:
         pass
     if isinstance(found, models.MessageSearchResults):
         assert_type(found.total_results, int)
+
+
+async def use_models(
+    guild: models.Guild,
+    member: models.Member,
+    channel: models.Channel,
+    message: events.MessageCreate,
+) -> None:
+    """Every object from Discord has methods."""
+    role = await guild.create_role(name="Mods", hoist=True, reason="More help")
+    assert_type(role, models.Role)
+    await member.add_role(role)
+    await member.add_role(5, reason="More help")
+    await member.ban(reason="spam", delete_message_seconds=3600)
+    await channel.send(layouts.Message(content="hi"))
+    async for old in channel.history(most=100):
+        assert_type(old, models.Message)
+    assert_type(await message.reply("hi"), models.Message)
+    assert_type(role.guild_id, models.Snowflake | None)
+    assert_type(member.user_id, models.Snowflake)
+    assert_type(await message.fetch_guild(), models.Guild)
+    await guild.create_role(nam="x")  # wrong
+    await guild.create_role("x")  # wrong
+    await guild.create_role(hoist="yes")  # wrong
+    await guild.ban(member, delete_message_seconds=None)  # wrong
+    await guild.ban(role)  # wrong
+    await guild.crate_role(name="x")  # wrong
+    await member.add_role("Mods")  # wrong
+    await member.ban("spam")  # wrong
+    await member.timeout(3600)  # wrong
+    await channel.send(6)  # wrong
+    await channel.send(embeds=[])  # wrong
+    async for _ in channel.fetch_message(5):  # wrong
+        pass
+    message.guild_id = member.guild_id  # wrong
+
+
+def use_connect(rest: restful.RESTClient, database: Database) -> None:
+    """Any client with the right calls can stand behind an object."""
+    calls: models.ModelCalls = rest
+    role = models.connect(models.Role(id=models.Snowflake(5)), rest)
+    assert_type(role, models.Role)
+    assert_type(models.replace(role, name="x"), models.Role)
+    models.connect(role, calls, guild_id=1)
+    models.connect(role, rest, 1)  # wrong
+    models.connect([role], rest)  # wrong
+    models.connect(role, database)  # wrong
+    models.decode(b"{}", models.Role, client=database)  # wrong
+    gateway.GatewayClient("x", intents=intents.UNPRIVILEGED, rest=rest)
+    gateway.GatewayClient("x", intents=intents.UNPRIVILEGED, rest="x")  # wrong
 
 
 async def use_commands(rest: restful.RESTClient) -> None:
@@ -802,6 +855,8 @@ async def bot_hears(event: events.MessageCreate) -> None:
     """The brackets change nothing about the types."""
     assert_type(app.me, models.User)
     assert_type(app.me in event.mentions, bool)
+    if app.me in event.mentions:
+        await event.respond("Pong!")
     await app.rest.send_message(event.channel_id, "Pong!")
     await app.rest.send_mesage(event.channel_id, "Pong!")  # wrong
 
@@ -814,6 +869,9 @@ async def bot_hears_nothing(event: str) -> None:
 @app.command()
 async def bot_command(context: interactions.Context) -> None:
     """Works like the one of a plugin."""
+    guild = await context.fetch_guild()
+    await guild.create_role(name="Mods")
+    assert_type(context.member, models.Member | None)
 
 
 @app.command  # wrong
@@ -863,6 +921,12 @@ async def use_testing(database: Database) -> None:
     assert_type(answers[0].content, str)
     assert_type(await testing.say("!roll", Roll(), throw), list[str])
     dispatcher.dispatch(testing.message("hi"))
+    assert_type(context.rest.calls, list[testing.Call])
+    assert_type(context.rest.connect(models.Member()), models.Member)
+    assert_type(context.rest.connect([models.Member()]), list[models.Member])
+    context.rest.answers["create_guild_role"] = models.Role(
+        id=models.Snowflake(5)
+    )
     await testing.run(Roll)  # wrong
     await testing.run("roll")  # wrong
     await testing.say(Roll())  # wrong

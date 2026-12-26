@@ -17,8 +17,8 @@ class InviteMethods(base.Caller):
         self,
         invite_code: str,
         *,
-        with_counts: values.Maybe[bool] = msgspec.UNSET,
-        guild_scheduled_event_id: values.Maybe[int] = msgspec.UNSET,
+        with_counts: models.Maybe[bool] = msgspec.UNSET,
+        guild_scheduled_event_id: models.Maybe[int] = msgspec.UNSET,
     ) -> models.Invite:
         """Returns an invite, also one of another server.
 
@@ -29,16 +29,14 @@ class InviteMethods(base.Caller):
             guild_scheduled_event_id: A planned event to show with the
                 invite.
         """
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/invites/{values.part(invite_code)}",
-                query=values.given(
-                    with_counts=with_counts,
-                    guild_scheduled_event_id=guild_scheduled_event_id,
-                ),
-            ),
+        return await self._ask(
             models.Invite,
+            "GET",
+            f"/invites/{values.part(invite_code)}",
+            query=values.given(
+                with_counts=with_counts,
+                guild_scheduled_event_id=guild_scheduled_event_id,
+            ),
         )
 
     async def delete_invite(
@@ -49,11 +47,11 @@ class InviteMethods(base.Caller):
         The bot needs the permission MANAGE_CHANNELS in the channel of
         the invite, or MANAGE_GUILD.
         """
-        return models.decode(
-            await self.request(
-                "DELETE", f"/invites/{values.part(invite_code)}", reason=reason
-            ),
+        return await self._ask(
             models.Invite,
+            "DELETE",
+            f"/invites/{values.part(invite_code)}",
+            reason=reason,
         )
 
     async def get_guild_invites(self, guild_id: int) -> list[models.Invite]:
@@ -62,9 +60,8 @@ class InviteMethods(base.Caller):
         The bot needs the permission MANAGE_GUILD or VIEW_AUDIT_LOG.
         Only with the first one it learns how often each was used.
         """
-        return models.decode(
-            await self.request("GET", f"/guilds/{guild_id:d}/invites"),
-            list[models.Invite],
+        return await self._ask(
+            list[models.Invite], "GET", f"/guilds/{guild_id:d}/invites"
         )
 
     async def get_channel_invites(
@@ -74,25 +71,24 @@ class InviteMethods(base.Caller):
 
         The bot needs the permission MANAGE_CHANNELS.
         """
-        return models.decode(
-            await self.request("GET", f"/channels/{channel_id:d}/invites"),
-            list[models.Invite],
+        return await self._ask(
+            list[models.Invite], "GET", f"/channels/{channel_id:d}/invites"
         )
 
     async def create_channel_invite(
         self,
         channel_id: int,
         *,
-        max_age: values.Maybe[int] = msgspec.UNSET,
-        max_uses: values.Maybe[int] = msgspec.UNSET,
-        temporary: values.Maybe[bool] = msgspec.UNSET,
-        unique: values.Maybe[bool] = msgspec.UNSET,
-        target_type: values.Maybe[models.InviteTargetType] = msgspec.UNSET,
-        target_user_id: values.Maybe[int] = msgspec.UNSET,
-        target_application_id: values.Maybe[int] = msgspec.UNSET,
-        target_user_ids: values.Maybe[Sequence[int]] = msgspec.UNSET,
-        target_users_file: values.Maybe[layouts.File] = msgspec.UNSET,
-        role_ids: values.Maybe[Sequence[int]] = msgspec.UNSET,
+        max_age: models.Maybe[int] = msgspec.UNSET,
+        max_uses: models.Maybe[int] = msgspec.UNSET,
+        temporary: models.Maybe[bool] = msgspec.UNSET,
+        unique: models.Maybe[bool] = msgspec.UNSET,
+        target_type: models.Maybe[models.InviteTargetType] = msgspec.UNSET,
+        target_user_id: models.Maybe[int] = msgspec.UNSET,
+        target_application_id: models.Maybe[int] = msgspec.UNSET,
+        target_user_ids: models.Maybe[Sequence[int]] = msgspec.UNSET,
+        target_users_file: models.Maybe[layouts.File] = msgspec.UNSET,
+        role_ids: models.Maybe[Sequence[int]] = msgspec.UNSET,
         reason: str | None = None,
     ) -> models.Invite:
         """Makes an invite to a channel of a server.
@@ -122,27 +118,23 @@ class InviteMethods(base.Caller):
                 MANAGE_ROLES for that.
             reason: The text for the server's audit log.
         """
-        return models.decode(
-            await self.request(
-                "POST",
-                f"/channels/{channel_id:d}/invites",
-                json=values.given(
-                    max_age=max_age,
-                    max_uses=max_uses,
-                    temporary=temporary,
-                    unique=unique,
-                    target_type=target_type,
-                    target_user_id=values.snowflake(target_user_id),
-                    target_application_id=values.snowflake(
-                        target_application_id
-                    ),
-                    target_user_ids=values.snowflakes(target_user_ids),
-                    role_ids=values.snowflakes(role_ids),
-                ),
-                files=values.given(target_users_file=target_users_file),
-                reason=reason,
-            ),
+        return await self._ask(
             models.Invite,
+            "POST",
+            f"/channels/{channel_id:d}/invites",
+            json=values.given(
+                max_age=max_age,
+                max_uses=max_uses,
+                temporary=temporary,
+                unique=unique,
+                target_type=target_type,
+                target_user_id=values.snowflake(target_user_id),
+                target_application_id=values.snowflake(target_application_id),
+                target_user_ids=values.snowflakes(target_user_ids),
+                role_ids=values.snowflakes(role_ids),
+            ),
+            files=values.given(target_users_file=target_users_file),
+            reason=reason,
         )
 
     async def get_invite_target_users(self, invite_code: str) -> bytes:
@@ -185,12 +177,10 @@ class InviteMethods(base.Caller):
         The bot must have made the invite, or needs the permission
         MANAGE_GUILD or VIEW_AUDIT_LOG.
         """
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/invites/{values.part(invite_code)}/target-users/job-status",
-            ),
+        return await self._ask(
             models.InviteTargetUsersJob,
+            "GET",
+            f"/invites/{values.part(invite_code)}/target-users/job-status",
         )
 
     async def add_invite_target_user(

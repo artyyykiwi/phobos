@@ -48,6 +48,7 @@ class GatewayClient:
         shard: tuple[int, int] | None = None,
         presence: presences_lib.Presence | None = None,
         before_identify: Callable[[], Awaitable[object]] | None = None,
+        rest: models.ModelCalls | None = None,
     ) -> None:
         """Prepares the client. Nothing connects before `async with`.
 
@@ -64,6 +65,8 @@ class GatewayClient:
                 starts, so that several clients can take turns. Resuming
                 does not call it. It is cancelled if the connection is
                 lost meanwhile.
+            rest: A `restful.RESTClient`. With it, the objects in the
+                events can act, as in `event.respond("Hi")`.
 
         Raises:
             ValueError: The token, the shard or the URL is impossible.
@@ -84,6 +87,11 @@ class GatewayClient:
             properties=frames.Properties(),
             shard=shard,
         )
+        self.rest = rest
+        """What the objects in the events use to act. None if they
+        cannot. A change counts from the next connection on.
+        """
+
         self._intents = intents
         self._compress = compress
         self._before_identify = before_identify
@@ -350,6 +358,7 @@ class GatewayClient:
                     inbox=self._inbox,
                     outbox=self._outbox,
                     before_identify=self._before_identify,
+                    rest=self.rest,
                 ).run()
         except sockets.LostError as lost:
             return lost

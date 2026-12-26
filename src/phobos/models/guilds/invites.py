@@ -5,6 +5,7 @@ import enum
 
 from phobos.models.applications import applications
 from phobos.models.basics import base
+from phobos.models.basics import connected
 from phobos.models.basics import enums
 from phobos.models.basics import links
 from phobos.models.basics import snowflakes
@@ -62,7 +63,7 @@ class InviteStageInstance(base.Model, frozen=True, kw_only=True):
     topic: str = ""
 
 
-class Invite(base.Model, frozen=True, kw_only=True):
+class Invite(connected.Connected, base.Model, frozen=True, kw_only=True):
     """A link into a server or a group."""
 
     type: InviteType = InviteType.GUILD
@@ -131,10 +132,28 @@ class Invite(base.Model, frozen=True, kw_only=True):
     friends_count: int | None = None
     """Only in an invite of the type `FRIEND`."""
 
+    def __post_init__(self) -> None:
+        """Tells its parts the server that people join with it."""
+        super().__post_init__()
+        guild_id = connected.find_server(self)
+        if guild_id is not None:
+            connected.move(self, guild_id)
+
     @property
     def url(self) -> str:
         """The link to send to people."""
         return links.find_invite(self.code)
+
+    async def delete(self, *, reason: str | None = None) -> "Invite":
+        """Ends this invite. Nobody can join with it any more.
+
+        The bot needs the permission MANAGE_CHANNELS in its channel, or
+        MANAGE_GUILD.
+
+        Args:
+            reason: The text for the server's audit log.
+        """
+        return await self._client.delete_invite(self.code, reason=reason)
 
 
 class InviteTargetUsersJobStatus(enums.OpenEnum):

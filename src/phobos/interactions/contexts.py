@@ -39,6 +39,7 @@ class Context(abc.ABC):
         self,
         *,
         user: models.User,
+        member: models.Member | None = None,
         guild_id: models.Snowflake | None = None,
         channel_id: models.Snowflake | None = None,
     ) -> None:
@@ -46,10 +47,14 @@ class Context(abc.ABC):
 
         Args:
             user: The person.
+            member: The same person, as the server knows them.
             guild_id: The server, or `None` in a direct message.
             channel_id: The channel.
         """
         self.user = user
+        self.member = member
+        """The person with their roles. None in a direct message."""
+
         self.guild_id = guild_id
         self.channel_id = channel_id
         self.is_private = False
@@ -129,6 +134,21 @@ class Context(abc.ABC):
             "command instead."
         )
 
+    async def fetch_guild(self) -> models.Guild:
+        """Asks Discord for the server, which has methods to change it.
+
+        Example:
+            guild = await context.fetch_guild()
+            await guild.create_role(name="Mods")
+
+        Raises:
+            errors.CheckFailedError: This is a direct message. The
+                person reads that.
+        """
+        if self.member is None:
+            raise errors.CheckFailedError("This only works in a server.")
+        return await self.member.fetch_guild()
+
     async def explain(self, text: str) -> None:
         """Says why something did not work. Phobos calls this.
 
@@ -197,6 +217,7 @@ class InteractionContext(Context):
         """
         super().__init__(
             user=event.person,
+            member=event.member,
             guild_id=event.guild_id,
             channel_id=event.channel_id,
         )

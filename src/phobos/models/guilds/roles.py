@@ -9,6 +9,7 @@ from phobos.models.basics import base
 from phobos.models.basics import images
 from phobos.models.basics import snowflakes
 from phobos.models.basics import unique
+from phobos.models.guilds import role_actions
 
 
 class RoleFlags(enum.IntFlag):
@@ -75,7 +76,7 @@ class RoleTags(base.Model, frozen=True, kw_only=True):
         return self._guild_connections is None
 
 
-class Role(unique.Unique, frozen=True, kw_only=True):
+class Role(role_actions.RoleActions, unique.Unique, frozen=True, kw_only=True):
     """A group of people with the same rights."""
 
     id: snowflakes.Snowflake

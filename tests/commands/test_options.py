@@ -94,6 +94,7 @@ def test_a_required_option_without_a_value_says_why() -> None:
             options.number("Text", min_value=0.5),
             {"type": 10, "required": True, "min_value": 0.5},
         ),
+        (options.member("Text"), {"type": 6, "required": True}),
         (options.attachment("Text"), {"type": 11, "required": True}),
     ],
 )
@@ -193,6 +194,7 @@ def test_text_from_a_chat_message(option, text, value) -> None:
         (options.role(), "<@&0>", "`x` must be a role."),
         (options.channel(), "<@1>", "`x` must be a channel."),
         (options.role(), "<@1>", "`x` must be a role."),
+        (options.member(), "7", "`x` must be a person from this server."),
         (options.attachment(), "a.txt", "`x` must be a file."),
         (options.integer(max_value=200), "999", "`x` can be at most 200."),
         (options.integer(min_value=2), "1", "`x` must be at least 2."),

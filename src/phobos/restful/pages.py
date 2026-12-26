@@ -8,17 +8,16 @@ import msgspec
 
 from phobos import errors
 from phobos import models
-from phobos.restful import values
 
 
 async def walk[Page, Item, Mark](
-    read: Callable[[values.Maybe[Mark], int], Awaitable[Page]],
+    read: Callable[[models.Maybe[Mark], int], Awaitable[Page]],
     items: Callable[[Page], Sequence[Item]],
     mark: Callable[[Item], Mark | None],
     *,
     size: int,
     most: int | None,
-    start: values.Maybe[Mark] = msgspec.UNSET,
+    start: models.Maybe[Mark] = msgspec.UNSET,
     least: int = 1,
     has_more: Callable[[Page], bool] | None = None,
 ) -> AsyncGenerator[Item]:

@@ -21,6 +21,7 @@ from phobos import events
 from phobos import gateway
 from phobos import intents
 from phobos import interactions
+from phobos import models
 from phobos import restful
 from phobos import testing
 
@@ -89,6 +90,33 @@ async def test_a_command_can_be_tested_without_discord() -> None:
     exec(find_code("testing.run"), names)
 
     await names["test_roll"]()
+
+
+async def test_objects_from_discord_can_act() -> None:
+    names = {"models": models}
+    exec(find_code("guild.create_role"), names)
+    user = {"id": "7", "username": "ada"}
+    role = {"id": "50", "name": "Mods"}
+    old = {"id": "3", "channel_id": "5", "author": user}
+    async with (
+        fake_discord.FakeREST() as discord,
+        restful.RESTClient(fake_rest.TOKEN, url=discord.url) as rest,
+    ):
+        discord.reply_next({"id": "20", "name": "Home"}, {"user": user}, old)
+        guild = await rest.get_guild(20)
+        member = await guild.fetch_member(7)
+        message = await rest.get_channel_message(5, 3)
+        discord.reply_next(role, None)
+        await names["promote"](guild, member, message)
+
+    created, given, replied = discord.calls[-3:]
+    assert created.path == "/guilds/20/roles"
+    assert created.json == {"name": "Mods", "hoist": True}
+    assert given.method == "PUT"
+    assert given.path == "/guilds/20/members/7/roles/50"
+    assert replied.path == "/channels/5/messages"
+    assert replied.json["content"] == "<@7> is a moderator now."
+    assert replied.json["message_reference"]["message_id"] == "3"
 
 
 async def test_the_gateway_alone_yields_events(capsys) -> None:

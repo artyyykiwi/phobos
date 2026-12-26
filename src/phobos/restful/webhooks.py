@@ -70,6 +70,9 @@ class WebhookClient:
     async def send(self, message: str | layouts.Message) -> models.Message:
         """Sends text, embeds, files, a poll or a layout.
 
+        The methods of the message that comes back do not work, because
+        they need a bot, and a webhook has none.
+
         Raises:
             errors.InvalidMessageError: Discord would refuse it, so
                 nothing was sent.

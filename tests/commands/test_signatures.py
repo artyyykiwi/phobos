@@ -62,6 +62,8 @@ def function_with(annotation, **parameters):
         (Literal[1, 2], options.integer(choices=[1, 2])),
         (Size, options.string(choices=["small", "large"])),
         (options.UserId, options.user()),
+        (models.Member, options.member()),
+        (models.Member | None, options.member(default=None)),
         (options.ChannelId, options.channel()),
         (options.RoleId, options.role()),
         (models.Attachment, options.attachment()),
@@ -326,7 +328,15 @@ talkative.__doc__ = f"Roll.\n\nArgs:\n    sides: {'x' * 101}\n"
         (function_with(list[int]), r"play: 'x' .*list\[int\].*Use str"),
         (function_with(int | str), r"play: 'x' .*int \| str"),
         (function_with(models.User), r"play: 'x' .*User\..*commands\.UserId"),
-        (function_with(models.Member), r"play: 'x' .*commands\.UserId"),
+        (
+            # Discord sees no difference, but the function gets an ID.
+            function_with(Annotated[models.Member, options.user("Who")]),
+            r"play: 'x' .*Member.*commands\.member.*not commands\.user",
+        ),
+        (
+            function_with(Annotated[options.UserId, options.member("Who")]),
+            r"play: 'x' .*UserId.*commands\.user.*not commands\.member",
+        ),
         (function_with(models.Channel), r"play: 'x' .*commands\.ChannelId"),
         (function_with(models.Role), r"play: 'x' .*commands\.RoleId"),
         (function_with([int]), r"play: 'x' .*\[<class 'int'>\]"),

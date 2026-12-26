@@ -7,7 +7,7 @@ from phobos import models
 from phobos.layouts import embeds as embeds_lib
 
 
-class File(models.Model, frozen=True, kw_only=True):
+class File(models.Upload, frozen=True, kw_only=True):
     """A file to upload."""
 
     name: str
@@ -47,7 +47,7 @@ class Mentions(models.Model, frozen=True, kw_only=True):
     """Both `@everyone` and `@here`."""
 
 
-class Message(models.Model, frozen=True, kw_only=True):
+class Message(models.Draft, frozen=True, kw_only=True):
     """What to send. It is classic, or it is a layout.
 
     A classic message has text, embeds, a poll and rows of buttons. A

@@ -35,6 +35,16 @@ def test_plain_text_is_small() -> None:
     }
 
 
+@pytest.mark.parametrize(
+    "wrong", [layouts.Embed(title="Hi"), models.Draft(), ["Hi"], None]
+)
+def test_something_else_is_no_message(wrong) -> None:
+    (problem,) = problems(wrong)
+
+    assert type(wrong).__name__ in problem
+    assert "layouts.Message(...)" in problem
+
+
 def test_an_embed_with_a_picture() -> None:
     sent = new(
         layouts.Message(

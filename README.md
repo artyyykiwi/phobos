@@ -42,7 +42,7 @@ app = bot.Bot(os.environ["DISCORD_TOKEN"])
 async def greet(event: events.MessageCreate) -> None:
     """Answers a person who mentions the bot."""
     if not event.author.bot and app.me in event.mentions:
-        await app.rest.send_message(event.channel_id, "Pong!")
+        await event.respond("Pong!")
 
 
 @app.command()
@@ -63,6 +63,21 @@ When the bot grows, give each feature its own file. This loads all of them, and 
 ```python
 app.run(lambda: app.plugins.load_folder("my_bot.plugins"))
 ```
+
+## Do things in a server
+
+What comes from Discord can also act. A server creates roles, a member gets one, and a message gets a reply:
+
+```python
+async def promote(
+    guild: models.Guild, member: models.Member, message: models.Message
+) -> None:
+    role = await guild.create_role(name="Mods", hoist=True, reason="More help")
+    await member.add_role(role)
+    await message.reply(f"{member.mention} is a moderator now.")
+```
+
+Events, commands, the cache and `app.rest` all give you such objects. In a command, `await context.fetch_guild()` returns the server, and a parameter `member: models.Member` asks people for a member. Your editor lists what each object can do. `app.rest` itself has every call that a bot can make.
 
 ## Write it your way
 
@@ -142,7 +157,7 @@ async with restful.WebhookClient(url) as hook:
 | `bot` | Puts all the others together, and starts and ends them in the right order |
 | `gateway` | Connects, stays connected, and yields all 79 events of Discord as typed objects |
 | `restful` | Sends messages, and has a typed method for every other call that a bot can make, within Discord's limits |
-| `models` | Every object that Discord sends, as a typed class with helpers such as `user.avatar_url` |
+| `models` | Every object that Discord sends, as a typed class with methods such as `guild.create_role` |
 | `layouts` | Builds embeds, polls and layouts, and checks them before they leave |
 | `listeners` | Sends events to your functions and classes, in any of six styles |
 | `commands` | Slash commands and right clicks, as classes or functions, with checks and cooldowns. A slow command shows "thinking" by itself |

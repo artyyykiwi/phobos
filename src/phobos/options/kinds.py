@@ -250,6 +250,25 @@ class UserOption(base.Option[ids.UserId], frozen=True, kw_only=True):
         return ids.UserId(_find_id(r"<@!?([0-9]+)>", text))
 
 
+class MemberOption(base.Option[models.Member], frozen=True, kw_only=True):
+    """A person, with everything that the server knows about them."""
+
+    kind = models.OptionType.USER
+    wanted = "a person from this server"
+
+    @override
+    def from_json(self, value: object) -> models.Member:
+        # Discord sends an ID here, and the member beside it. For
+        # somebody who is not in the server there is no member.
+        if not isinstance(value, models.Member):
+            raise ValueError("Expected a member")
+        return value
+
+    @override
+    def from_text(self, text: str) -> models.Member:
+        raise ValueError("Text is not a member")
+
+
 class ChannelOption(base.Option[ids.ChannelId], frozen=True, kw_only=True):
     """A channel."""
 

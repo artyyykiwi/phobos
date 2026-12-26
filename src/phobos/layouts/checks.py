@@ -32,9 +32,18 @@ def check(message: messages.Message) -> None:
         errors.InvalidMessageError: Something does not fit. The error
             names every problem, not only the first.
     """
+    if not _is_message(message):
+        raise errors.InvalidMessageError(
+            [f"{type(message)} is no message. Use layouts.Message(...)"]
+        )
     problems = tuple(_find_problems(message))
     if problems:
         raise errors.InvalidMessageError(problems)
+
+
+def _is_message(value: object) -> bool:
+    """Whether it is one. Type checkers can miss a mistake."""
+    return isinstance(value, messages.Message)
 
 
 def _find_problems(message: messages.Message) -> Iterator[str]:

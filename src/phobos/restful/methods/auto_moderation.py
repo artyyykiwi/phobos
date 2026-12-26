@@ -19,11 +19,10 @@ class AutoModerationMethods(base.Caller):
 
         The bot needs the permission MANAGE_GUILD.
         """
-        return models.decode(
-            await self.request(
-                "GET", f"/guilds/{guild_id:d}/auto-moderation/rules"
-            ),
+        return await self._ask(
             list[models.AutoModerationRule],
+            "GET",
+            f"/guilds/{guild_id:d}/auto-moderation/rules",
         )
 
     async def get_auto_moderation_rule(
@@ -33,12 +32,10 @@ class AutoModerationMethods(base.Caller):
 
         The bot needs the permission MANAGE_GUILD.
         """
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/guilds/{guild_id:d}/auto-moderation/rules/{rule_id:d}",
-            ),
+        return await self._ask(
             models.AutoModerationRule,
+            "GET",
+            f"/guilds/{guild_id:d}/auto-moderation/rules/{rule_id:d}",
         )
 
     async def create_auto_moderation_rule(
@@ -49,12 +46,12 @@ class AutoModerationMethods(base.Caller):
         event_type: models.AutoModerationEventType,
         trigger_type: models.AutoModerationTriggerType,
         actions: Sequence[models.AutoModerationAction],
-        trigger_metadata: values.Maybe[
+        trigger_metadata: models.Maybe[
             models.AutoModerationTriggerMetadata
         ] = msgspec.UNSET,
-        enabled: values.Maybe[bool] = msgspec.UNSET,
-        exempt_roles: values.Maybe[Sequence[int]] = msgspec.UNSET,
-        exempt_channels: values.Maybe[Sequence[int]] = msgspec.UNSET,
+        enabled: models.Maybe[bool] = msgspec.UNSET,
+        exempt_roles: models.Maybe[Sequence[int]] = msgspec.UNSET,
+        exempt_channels: models.Maybe[Sequence[int]] = msgspec.UNSET,
         reason: str | None = None,
     ) -> models.AutoModerationRule:
         """Makes a rule for Discord's AutoMod.
@@ -76,23 +73,21 @@ class AutoModerationMethods(base.Caller):
             exempt_channels: Where it does not count. Up to 50.
             reason: The text for the server's audit log.
         """
-        return models.decode(
-            await self.request(
-                "POST",
-                f"/guilds/{guild_id:d}/auto-moderation/rules",
-                json=values.given(
-                    name=name,
-                    event_type=event_type,
-                    trigger_type=trigger_type,
-                    actions=actions,
-                    trigger_metadata=values.trigger(trigger_metadata),
-                    enabled=enabled,
-                    exempt_roles=values.snowflakes(exempt_roles),
-                    exempt_channels=values.snowflakes(exempt_channels),
-                ),
-                reason=reason,
-            ),
+        return await self._ask(
             models.AutoModerationRule,
+            "POST",
+            f"/guilds/{guild_id:d}/auto-moderation/rules",
+            json=values.given(
+                name=name,
+                event_type=event_type,
+                trigger_type=trigger_type,
+                actions=actions,
+                trigger_metadata=values.trigger(trigger_metadata),
+                enabled=enabled,
+                exempt_roles=values.snowflakes(exempt_roles),
+                exempt_channels=values.snowflakes(exempt_channels),
+            ),
+            reason=reason,
         )
 
     async def modify_auto_moderation_rule(
@@ -100,19 +95,19 @@ class AutoModerationMethods(base.Caller):
         guild_id: int,
         rule_id: int,
         *,
-        name: values.Maybe[str] = msgspec.UNSET,
-        event_type: values.Maybe[
+        name: models.Maybe[str] = msgspec.UNSET,
+        event_type: models.Maybe[
             models.AutoModerationEventType
         ] = msgspec.UNSET,
-        trigger_metadata: values.Maybe[
+        trigger_metadata: models.Maybe[
             models.AutoModerationTriggerMetadata
         ] = msgspec.UNSET,
-        actions: values.Maybe[
+        actions: models.Maybe[
             Sequence[models.AutoModerationAction]
         ] = msgspec.UNSET,
-        enabled: values.Maybe[bool] = msgspec.UNSET,
-        exempt_roles: values.Maybe[Sequence[int]] = msgspec.UNSET,
-        exempt_channels: values.Maybe[Sequence[int]] = msgspec.UNSET,
+        enabled: models.Maybe[bool] = msgspec.UNSET,
+        exempt_roles: models.Maybe[Sequence[int]] = msgspec.UNSET,
+        exempt_channels: models.Maybe[Sequence[int]] = msgspec.UNSET,
         reason: str | None = None,
     ) -> models.AutoModerationRule:
         """Changes a rule of Discord's AutoMod.
@@ -136,22 +131,20 @@ class AutoModerationMethods(base.Caller):
             exempt_channels: Where it does not count. Up to 50.
             reason: The text for the server's audit log.
         """
-        return models.decode(
-            await self.request(
-                "PATCH",
-                f"/guilds/{guild_id:d}/auto-moderation/rules/{rule_id:d}",
-                json=values.given(
-                    name=name,
-                    event_type=event_type,
-                    trigger_metadata=values.trigger(trigger_metadata),
-                    actions=actions,
-                    enabled=enabled,
-                    exempt_roles=values.snowflakes(exempt_roles),
-                    exempt_channels=values.snowflakes(exempt_channels),
-                ),
-                reason=reason,
-            ),
+        return await self._ask(
             models.AutoModerationRule,
+            "PATCH",
+            f"/guilds/{guild_id:d}/auto-moderation/rules/{rule_id:d}",
+            json=values.given(
+                name=name,
+                event_type=event_type,
+                trigger_metadata=values.trigger(trigger_metadata),
+                actions=actions,
+                enabled=enabled,
+                exempt_roles=values.snowflakes(exempt_roles),
+                exempt_channels=values.snowflakes(exempt_channels),
+            ),
+            reason=reason,
         )
 
     async def delete_auto_moderation_rule(

@@ -151,6 +151,14 @@ class Entitlement(unique.Unique, frozen=True, kw_only=True):
             and (self.ends_at is None or now < self.ends_at)
         )
 
+    async def consume(self) -> None:
+        """Marks this as used up, such as 100 coins.
+
+        After that, the same person can buy it again.
+        """
+        application_id = self._need(self.application_id, "application_id")
+        await self._client.consume_entitlement(application_id, self.id)
+
 
 class SubscriptionStatus(enums.OpenEnum):
     """Whether someone still pays.

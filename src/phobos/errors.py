@@ -15,7 +15,11 @@ class DecodeError(PhobosError):
 
 
 class NotConnectedError(PhobosError):
-    """A client is used outside its `async with` block."""
+    """Something cannot reach Discord.
+
+    A client is used outside its `async with` block. Or an object has no
+    client, or does not know its server. `models.connect` helps then.
+    """
 
 
 class AlreadyUsedError(PhobosError):

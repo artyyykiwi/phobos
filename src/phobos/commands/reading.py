@@ -61,8 +61,16 @@ def _read(
     if given.name not in options:
         raise errors.BadValueError(OUTDATED)
     option = options[given.name]
-    value = given.value
     if option.kind is models.OptionType.ATTACHMENT:
-        files = {str(key): file for key, file in resolved.attachments.items()}
-        value = files.get(str(value))
-    return option.read(given.name, value)
+        return option.read(given.name, _find(resolved.attachments, given))
+    if isinstance(option, options_lib.MemberOption):
+        return option.read(given.name, _find(resolved.members, given))
+    return option.read(given.name, given.value)
+
+
+def _find[T](
+    things: Mapping[models.Snowflake, T], given: models.CommandInput
+) -> T | None:
+    """Returns what Discord sent beside an ID."""
+    known = {str(key): thing for key, thing in things.items()}
+    return known.get(str(given.value))

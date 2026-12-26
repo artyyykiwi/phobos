@@ -9,7 +9,6 @@ from phobos import models
 from phobos import permissions as permissions_lib
 from phobos.restful import base
 from phobos.restful import pages
-from phobos.restful import replies
 from phobos.restful import values
 
 
@@ -23,19 +22,16 @@ class MemberMethods(base.Caller):
 
         If the person is not there, this raises `errors.NotFoundError`.
         """
-        return models.decode(
-            await self.request(
-                "GET", f"/guilds/{guild_id:d}/members/{user_id:d}"
-            ),
-            models.Member,
+        return await self._ask(
+            models.Member, "GET", f"/guilds/{guild_id:d}/members/{user_id:d}"
         )
 
     async def list_guild_members(
         self,
         guild_id: int,
         *,
-        after: values.Maybe[int] = msgspec.UNSET,
-        limit: values.Maybe[int] = msgspec.UNSET,
+        after: models.Maybe[int] = msgspec.UNSET,
+        limit: models.Maybe[int] = msgspec.UNSET,
     ) -> list[models.Member]:
         """Returns some members of a server, by their ID.
 
@@ -47,13 +43,11 @@ class MemberMethods(base.Caller):
             after: Only people with a larger ID than this one.
             limit: How many, up to 1,000. It is only 1 without this.
         """
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/guilds/{guild_id:d}/members",
-                query=values.given(after=after, limit=limit),
-            ),
+        return await self._ask(
             list[models.Member],
+            "GET",
+            f"/guilds/{guild_id:d}/members",
+            query=values.given(after=after, limit=limit),
         )
 
     def guild_members(
@@ -83,7 +77,7 @@ class MemberMethods(base.Caller):
         guild_id: int,
         *,
         query: str,
-        limit: values.Maybe[int] = msgspec.UNSET,
+        limit: models.Maybe[int] = msgspec.UNSET,
     ) -> list[models.Member]:
         """Finds members by the first letters of their name.
 
@@ -92,13 +86,11 @@ class MemberMethods(base.Caller):
             query: How the name of the person or their nickname starts.
             limit: How many, up to 1,000. It is only 1 without this.
         """
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/guilds/{guild_id:d}/members/search",
-                query=values.given(query=query, limit=limit),
-            ),
+        return await self._ask(
             list[models.Member],
+            "GET",
+            f"/guilds/{guild_id:d}/members/search",
+            query=values.given(query=query, limit=limit),
         )
 
     async def get_guild_member_permissions(
@@ -108,11 +100,12 @@ class MemberMethods(base.Caller):
 
         A channel can have other rules. `fetch_permissions` knows them.
         """
-        return models.decode(
-            await self.request(
-                "GET", f"/guilds/{guild_id:d}/permissions/member/{user_id:d}"
-            ),
-            models.ComputedPermissions,
+        return (
+            await self._ask(
+                models.ComputedPermissions,
+                "GET",
+                f"/guilds/{guild_id:d}/permissions/member/{user_id:d}",
+            )
         ).permissions
 
     async def add_guild_member(
@@ -121,10 +114,10 @@ class MemberMethods(base.Caller):
         user_id: int,
         *,
         access_token: models.Secret,
-        nick: values.Maybe[str] = msgspec.UNSET,
-        roles: values.Maybe[Sequence[int]] = msgspec.UNSET,
-        mute: values.Maybe[bool] = msgspec.UNSET,
-        deaf: values.Maybe[bool] = msgspec.UNSET,
+        nick: models.Maybe[str] = msgspec.UNSET,
+        roles: models.Maybe[Sequence[int]] = msgspec.UNSET,
+        mute: models.Maybe[bool] = msgspec.UNSET,
+        deaf: models.Maybe[bool] = msgspec.UNSET,
     ) -> models.Member | None:
         """Puts a person into a server, if they allowed that before.
 
@@ -144,35 +137,34 @@ class MemberMethods(base.Caller):
             mute: Whether nobody can hear them in a call.
             deaf: Whether they can hear nobody in a call.
         """
-        return replies.read_if_any(
-            await self.request(
-                "PUT",
-                f"/guilds/{guild_id:d}/members/{user_id:d}",
-                json=values.given(
-                    access_token=access_token,
-                    nick=nick,
-                    roles=values.snowflakes(roles),
-                    mute=mute,
-                    deaf=deaf,
-                ),
+        path = f"/guilds/{guild_id:d}/members/{user_id:d}"
+        raw = await self.request(
+            "PUT",
+            path,
+            json=values.given(
+                access_token=access_token,
+                nick=nick,
+                roles=values.snowflakes(roles),
+                mute=mute,
+                deaf=deaf,
             ),
-            models.Member,
         )
+        return self._read(raw, models.Member, path) if raw else None
 
     async def modify_guild_member(
         self,
         guild_id: int,
         user_id: int,
         *,
-        nick: values.Maybe[str | None] = msgspec.UNSET,
-        roles: values.Maybe[Sequence[int] | None] = msgspec.UNSET,
-        communication_disabled_until: values.Maybe[
+        nick: models.Maybe[str | None] = msgspec.UNSET,
+        roles: models.Maybe[Sequence[int] | None] = msgspec.UNSET,
+        communication_disabled_until: models.Maybe[
             datetime.datetime | None
         ] = msgspec.UNSET,
-        channel_id: values.Maybe[int | None] = msgspec.UNSET,
-        mute: values.Maybe[bool | None] = msgspec.UNSET,
-        deaf: values.Maybe[bool | None] = msgspec.UNSET,
-        flags: values.Maybe[models.GuildMemberFlags | None] = msgspec.UNSET,
+        channel_id: models.Maybe[int | None] = msgspec.UNSET,
+        mute: models.Maybe[bool | None] = msgspec.UNSET,
+        deaf: models.Maybe[bool | None] = msgspec.UNSET,
+        flags: models.Maybe[models.GuildMemberFlags | None] = msgspec.UNSET,
         reason: str | None = None,
     ) -> models.Member:
         """Changes a member: their name, roles, voice or a timeout.
@@ -203,32 +195,30 @@ class MemberMethods(base.Caller):
                 MODERATE_MEMBERS, KICK_MEMBERS and BAN_MEMBERS.
             reason: The text for the server's audit log.
         """
-        return models.decode(
-            await self.request(
-                "PATCH",
-                f"/guilds/{guild_id:d}/members/{user_id:d}",
-                json=values.given(
-                    nick=nick,
-                    roles=values.snowflakes(roles),
-                    communication_disabled_until=communication_disabled_until,
-                    channel_id=values.snowflake(channel_id),
-                    mute=mute,
-                    deaf=deaf,
-                    flags=flags,
-                ),
-                reason=reason,
-            ),
+        return await self._ask(
             models.Member,
+            "PATCH",
+            f"/guilds/{guild_id:d}/members/{user_id:d}",
+            json=values.given(
+                nick=nick,
+                roles=values.snowflakes(roles),
+                communication_disabled_until=communication_disabled_until,
+                channel_id=values.snowflake(channel_id),
+                mute=mute,
+                deaf=deaf,
+                flags=flags,
+            ),
+            reason=reason,
         )
 
     async def modify_current_member(
         self,
         guild_id: int,
         *,
-        nick: values.Maybe[str | None] = msgspec.UNSET,
-        avatar: values.Maybe[bytes | None] = msgspec.UNSET,
-        banner: values.Maybe[bytes | None] = msgspec.UNSET,
-        bio: values.Maybe[str | None] = msgspec.UNSET,
+        nick: models.Maybe[str | None] = msgspec.UNSET,
+        avatar: models.Maybe[bytes | None] = msgspec.UNSET,
+        banner: models.Maybe[bytes | None] = msgspec.UNSET,
+        bio: models.Maybe[str | None] = msgspec.UNSET,
         reason: str | None = None,
     ) -> models.Member:
         """Changes how the bot looks in one server.
@@ -242,19 +232,17 @@ class MemberMethods(base.Caller):
             bio: What its profile says there. None removes it.
             reason: The text for the server's audit log.
         """
-        return models.decode(
-            await self.request(
-                "PATCH",
-                f"/guilds/{guild_id:d}/members/@me",
-                json=values.given(
-                    nick=nick,
-                    avatar=values.picture(avatar),
-                    banner=values.picture(banner),
-                    bio=bio,
-                ),
-                reason=reason,
-            ),
+        return await self._ask(
             models.Member,
+            "PATCH",
+            f"/guilds/{guild_id:d}/members/@me",
+            json=values.given(
+                nick=nick,
+                avatar=values.picture(avatar),
+                banner=values.picture(banner),
+                bio=bio,
+            ),
+            reason=reason,
         )
 
     async def add_guild_member_role(
@@ -317,12 +305,12 @@ class MemberMethods(base.Caller):
         self,
         guild_id: int,
         *,
-        status: values.Maybe[
+        status: models.Maybe[
             models.GuildJoinRequestApplicationStatus
         ] = msgspec.UNSET,
-        before: values.Maybe[int] = msgspec.UNSET,
-        after: values.Maybe[int] = msgspec.UNSET,
-        limit: values.Maybe[int] = msgspec.UNSET,
+        before: models.Maybe[int] = msgspec.UNSET,
+        after: models.Maybe[int] = msgspec.UNSET,
+        limit: models.Maybe[int] = msgspec.UNSET,
     ) -> models.GuildJoinRequestList:
         """Returns who asks to join a server.
 
@@ -336,15 +324,13 @@ class MemberMethods(base.Caller):
             after: Only requests that are newer than this ID.
             limit: How many, up to 100.
         """
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/guilds/{guild_id:d}/requests",
-                query=values.given(
-                    status=status, before=before, after=after, limit=limit
-                ),
-            ),
+        return await self._ask(
             models.GuildJoinRequestList,
+            "GET",
+            f"/guilds/{guild_id:d}/requests",
+            query=values.given(
+                status=status, before=before, after=after, limit=limit
+            ),
         )
 
     async def action_guild_join_request(
@@ -353,7 +339,7 @@ class MemberMethods(base.Caller):
         request_id: int,
         *,
         action: models.GuildJoinRequestApplicationStatus,
-        rejection_reason: values.Maybe[str | None] = msgspec.UNSET,
+        rejection_reason: models.Maybe[str | None] = msgspec.UNSET,
     ) -> models.GuildJoinRequest:
         """Lets someone join a server, or refuses.
 
@@ -365,13 +351,11 @@ class MemberMethods(base.Caller):
             action: `APPROVED` or `REJECTED`.
             rejection_reason: Why not, up to 160 characters.
         """
-        return models.decode(
-            await self.request(
-                "PATCH",
-                f"/guilds/{guild_id:d}/requests/{request_id:d}",
-                json=values.given(
-                    action=action, rejection_reason=rejection_reason
-                ),
-            ),
+        return await self._ask(
             models.GuildJoinRequest,
+            "PATCH",
+            f"/guilds/{guild_id:d}/requests/{request_id:d}",
+            json=values.given(
+                action=action, rejection_reason=rejection_reason
+            ),
         )

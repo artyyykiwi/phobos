@@ -7,7 +7,6 @@ import msgspec
 from phobos import models
 from phobos import permissions as permissions_lib
 from phobos.restful import base
-from phobos.restful import inputs
 from phobos.restful import values
 
 
@@ -19,9 +18,8 @@ class ChannelMethods(base.Caller):
 
         For a thread, the bot's own membership is in it too.
         """
-        return models.decode(
-            await self.request("GET", f"/channels/{channel_id:d}"),
-            models.Channel,
+        return await self._ask(
+            models.Channel, "GET", f"/channels/{channel_id:d}"
         )
 
     async def get_guild_channels(self, guild_id: int) -> list[models.Channel]:
@@ -29,9 +27,8 @@ class ChannelMethods(base.Caller):
 
         Threads are not there. `list_active_guild_threads` returns them.
         """
-        return models.decode(
-            await self.request("GET", f"/guilds/{guild_id:d}/channels"),
-            list[models.Channel],
+        return await self._ask(
+            list[models.Channel], "GET", f"/guilds/{guild_id:d}/channels"
         )
 
     async def create_guild_channel(
@@ -39,40 +36,40 @@ class ChannelMethods(base.Caller):
         guild_id: int,
         *,
         name: str,
-        type: values.Maybe[models.ChannelType | None] = msgspec.UNSET,
-        parent_id: values.Maybe[int | None] = msgspec.UNSET,
-        topic: values.Maybe[str | None] = msgspec.UNSET,
-        position: values.Maybe[int | None] = msgspec.UNSET,
-        permission_overwrites: values.Maybe[
+        type: models.Maybe[models.ChannelType | None] = msgspec.UNSET,
+        parent_id: models.Maybe[int | None] = msgspec.UNSET,
+        topic: models.Maybe[str | None] = msgspec.UNSET,
+        position: models.Maybe[int | None] = msgspec.UNSET,
+        permission_overwrites: models.Maybe[
             Sequence[models.PermissionOverwrite] | None
         ] = msgspec.UNSET,
-        nsfw: values.Maybe[bool | None] = msgspec.UNSET,
-        rate_limit_per_user: values.Maybe[int | None] = msgspec.UNSET,
-        bitrate: values.Maybe[int | None] = msgspec.UNSET,
-        user_limit: values.Maybe[int | None] = msgspec.UNSET,
-        rtc_region: values.Maybe[str | None] = msgspec.UNSET,
-        video_quality_mode: values.Maybe[
+        nsfw: models.Maybe[bool | None] = msgspec.UNSET,
+        rate_limit_per_user: models.Maybe[int | None] = msgspec.UNSET,
+        bitrate: models.Maybe[int | None] = msgspec.UNSET,
+        user_limit: models.Maybe[int | None] = msgspec.UNSET,
+        rtc_region: models.Maybe[str | None] = msgspec.UNSET,
+        video_quality_mode: models.Maybe[
             models.VideoQualityMode | None
         ] = msgspec.UNSET,
-        default_auto_archive_duration: values.Maybe[
+        default_auto_archive_duration: models.Maybe[
             models.ThreadAutoArchiveDuration | None
         ] = msgspec.UNSET,
-        default_thread_rate_limit_per_user: values.Maybe[
+        default_thread_rate_limit_per_user: models.Maybe[
             int | None
         ] = msgspec.UNSET,
-        available_tags: values.Maybe[
-            Sequence[inputs.NewForumTag] | None
+        available_tags: models.Maybe[
+            Sequence[models.NewForumTag] | None
         ] = msgspec.UNSET,
-        default_reaction_emoji: values.Maybe[
+        default_reaction_emoji: models.Maybe[
             models.DefaultReaction | None
         ] = msgspec.UNSET,
-        default_sort_order: values.Maybe[
+        default_sort_order: models.Maybe[
             models.ForumSortOrderType | None
         ] = msgspec.UNSET,
-        default_forum_layout: values.Maybe[
+        default_forum_layout: models.Maybe[
             models.ForumLayoutType | None
         ] = msgspec.UNSET,
-        flags: values.Maybe[models.ChannelFlags | None] = msgspec.UNSET,
+        flags: models.Maybe[models.ChannelFlags | None] = msgspec.UNSET,
         reason: str | None = None,
     ) -> models.Channel:
         """Makes a channel in a server.
@@ -118,80 +115,78 @@ class ChannelMethods(base.Caller):
                 label.
             reason: The text for the server's audit log.
         """
-        return models.decode(
-            await self.request(
-                "POST",
-                f"/guilds/{guild_id:d}/channels",
-                json=values.given(
-                    name=name,
-                    type=type,
-                    parent_id=values.snowflake(parent_id),
-                    topic=topic,
-                    position=position,
-                    permission_overwrites=permission_overwrites,
-                    nsfw=nsfw,
-                    rate_limit_per_user=rate_limit_per_user,
-                    bitrate=bitrate,
-                    user_limit=user_limit,
-                    rtc_region=rtc_region,
-                    video_quality_mode=video_quality_mode,
-                    default_auto_archive_duration=default_auto_archive_duration,
-                    default_thread_rate_limit_per_user=default_thread_rate_limit_per_user,
-                    available_tags=available_tags,
-                    default_reaction_emoji=default_reaction_emoji,
-                    default_sort_order=default_sort_order,
-                    default_forum_layout=default_forum_layout,
-                    flags=flags,
-                ),
-                reason=reason,
-            ),
+        return await self._ask(
             models.Channel,
+            "POST",
+            f"/guilds/{guild_id:d}/channels",
+            json=values.given(
+                name=name,
+                type=type,
+                parent_id=values.snowflake(parent_id),
+                topic=topic,
+                position=position,
+                permission_overwrites=permission_overwrites,
+                nsfw=nsfw,
+                rate_limit_per_user=rate_limit_per_user,
+                bitrate=bitrate,
+                user_limit=user_limit,
+                rtc_region=rtc_region,
+                video_quality_mode=video_quality_mode,
+                default_auto_archive_duration=default_auto_archive_duration,
+                default_thread_rate_limit_per_user=default_thread_rate_limit_per_user,
+                available_tags=available_tags,
+                default_reaction_emoji=default_reaction_emoji,
+                default_sort_order=default_sort_order,
+                default_forum_layout=default_forum_layout,
+                flags=flags,
+            ),
+            reason=reason,
         )
 
     async def modify_channel(
         self,
         channel_id: int,
         *,
-        name: values.Maybe[str] = msgspec.UNSET,
-        type: values.Maybe[models.ChannelType] = msgspec.UNSET,
-        parent_id: values.Maybe[int | None] = msgspec.UNSET,
-        topic: values.Maybe[str | None] = msgspec.UNSET,
-        position: values.Maybe[int | None] = msgspec.UNSET,
-        permission_overwrites: values.Maybe[
+        name: models.Maybe[str] = msgspec.UNSET,
+        type: models.Maybe[models.ChannelType] = msgspec.UNSET,
+        parent_id: models.Maybe[int | None] = msgspec.UNSET,
+        topic: models.Maybe[str | None] = msgspec.UNSET,
+        position: models.Maybe[int | None] = msgspec.UNSET,
+        permission_overwrites: models.Maybe[
             Sequence[models.PermissionOverwrite] | None
         ] = msgspec.UNSET,
-        nsfw: values.Maybe[bool | None] = msgspec.UNSET,
-        rate_limit_per_user: values.Maybe[int | None] = msgspec.UNSET,
-        bitrate: values.Maybe[int | None] = msgspec.UNSET,
-        user_limit: values.Maybe[int | None] = msgspec.UNSET,
-        rtc_region: values.Maybe[str | None] = msgspec.UNSET,
-        video_quality_mode: values.Maybe[
+        nsfw: models.Maybe[bool | None] = msgspec.UNSET,
+        rate_limit_per_user: models.Maybe[int | None] = msgspec.UNSET,
+        bitrate: models.Maybe[int | None] = msgspec.UNSET,
+        user_limit: models.Maybe[int | None] = msgspec.UNSET,
+        rtc_region: models.Maybe[str | None] = msgspec.UNSET,
+        video_quality_mode: models.Maybe[
             models.VideoQualityMode | None
         ] = msgspec.UNSET,
-        default_auto_archive_duration: values.Maybe[
+        default_auto_archive_duration: models.Maybe[
             models.ThreadAutoArchiveDuration | None
         ] = msgspec.UNSET,
-        default_thread_rate_limit_per_user: values.Maybe[int] = msgspec.UNSET,
-        available_tags: values.Maybe[
-            Sequence[models.ForumTag | inputs.NewForumTag]
+        default_thread_rate_limit_per_user: models.Maybe[int] = msgspec.UNSET,
+        available_tags: models.Maybe[
+            Sequence[models.ForumTag | models.NewForumTag]
         ] = msgspec.UNSET,
-        default_reaction_emoji: values.Maybe[
+        default_reaction_emoji: models.Maybe[
             models.DefaultReaction | None
         ] = msgspec.UNSET,
-        default_sort_order: values.Maybe[
+        default_sort_order: models.Maybe[
             models.ForumSortOrderType | None
         ] = msgspec.UNSET,
-        default_forum_layout: values.Maybe[
+        default_forum_layout: models.Maybe[
             models.ForumLayoutType
         ] = msgspec.UNSET,
-        flags: values.Maybe[models.ChannelFlags] = msgspec.UNSET,
-        archived: values.Maybe[bool] = msgspec.UNSET,
-        locked: values.Maybe[bool] = msgspec.UNSET,
-        invitable: values.Maybe[bool] = msgspec.UNSET,
-        auto_archive_duration: values.Maybe[
+        flags: models.Maybe[models.ChannelFlags] = msgspec.UNSET,
+        archived: models.Maybe[bool] = msgspec.UNSET,
+        locked: models.Maybe[bool] = msgspec.UNSET,
+        invitable: models.Maybe[bool] = msgspec.UNSET,
+        auto_archive_duration: models.Maybe[
             models.ThreadAutoArchiveDuration
         ] = msgspec.UNSET,
-        applied_tags: values.Maybe[Sequence[int]] = msgspec.UNSET,
+        applied_tags: models.Maybe[Sequence[int]] = msgspec.UNSET,
         reason: str | None = None,
     ) -> models.Channel:
         """Changes a channel or a thread.
@@ -249,39 +244,37 @@ class ChannelMethods(base.Caller):
                 labels, up to 5.
             reason: The text for the server's audit log.
         """
-        return models.decode(
-            await self.request(
-                "PATCH",
-                f"/channels/{channel_id:d}",
-                json=values.given(
-                    name=name,
-                    type=type,
-                    parent_id=values.snowflake(parent_id),
-                    topic=topic,
-                    position=position,
-                    permission_overwrites=permission_overwrites,
-                    nsfw=nsfw,
-                    rate_limit_per_user=rate_limit_per_user,
-                    bitrate=bitrate,
-                    user_limit=user_limit,
-                    rtc_region=rtc_region,
-                    video_quality_mode=video_quality_mode,
-                    default_auto_archive_duration=default_auto_archive_duration,
-                    default_thread_rate_limit_per_user=default_thread_rate_limit_per_user,
-                    available_tags=available_tags,
-                    default_reaction_emoji=default_reaction_emoji,
-                    default_sort_order=default_sort_order,
-                    default_forum_layout=default_forum_layout,
-                    flags=flags,
-                    archived=archived,
-                    locked=locked,
-                    invitable=invitable,
-                    auto_archive_duration=auto_archive_duration,
-                    applied_tags=values.snowflakes(applied_tags),
-                ),
-                reason=reason,
-            ),
+        return await self._ask(
             models.Channel,
+            "PATCH",
+            f"/channels/{channel_id:d}",
+            json=values.given(
+                name=name,
+                type=type,
+                parent_id=values.snowflake(parent_id),
+                topic=topic,
+                position=position,
+                permission_overwrites=permission_overwrites,
+                nsfw=nsfw,
+                rate_limit_per_user=rate_limit_per_user,
+                bitrate=bitrate,
+                user_limit=user_limit,
+                rtc_region=rtc_region,
+                video_quality_mode=video_quality_mode,
+                default_auto_archive_duration=default_auto_archive_duration,
+                default_thread_rate_limit_per_user=default_thread_rate_limit_per_user,
+                available_tags=available_tags,
+                default_reaction_emoji=default_reaction_emoji,
+                default_sort_order=default_sort_order,
+                default_forum_layout=default_forum_layout,
+                flags=flags,
+                archived=archived,
+                locked=locked,
+                invitable=invitable,
+                auto_archive_duration=auto_archive_duration,
+                applied_tags=values.snowflakes(applied_tags),
+            ),
+            reason=reason,
         )
 
     async def delete_channel(
@@ -296,18 +289,18 @@ class ChannelMethods(base.Caller):
         The bot needs the permission MANAGE_CHANNELS, or MANAGE_THREADS
         for a thread.
         """
-        return models.decode(
-            await self.request(
-                "DELETE", f"/channels/{channel_id:d}", reason=reason
-            ),
+        return await self._ask(
             models.Channel,
+            "DELETE",
+            f"/channels/{channel_id:d}",
+            reason=reason,
         )
 
     async def modify_guild_channel_positions(
         self,
         guild_id: int,
         *,
-        positions: Sequence[inputs.ChannelPosition],
+        positions: Sequence[models.ChannelPosition],
         reason: str | None = None,
     ) -> None:
         """Moves channels up, down or into another category.
@@ -336,8 +329,8 @@ class ChannelMethods(base.Caller):
         overwrite_id: int,
         *,
         type: models.PermissionOverwriteType,
-        allow: values.Maybe[permissions_lib.Permissions] = msgspec.UNSET,
-        deny: values.Maybe[permissions_lib.Permissions] = msgspec.UNSET,
+        allow: models.Maybe[permissions_lib.Permissions] = msgspec.UNSET,
+        deny: models.Maybe[permissions_lib.Permissions] = msgspec.UNSET,
         reason: str | None = None,
     ) -> None:
         """Sets what a role or a person may do in a channel.
@@ -381,7 +374,7 @@ class ChannelMethods(base.Caller):
         channel_id: int,
         role_id: int,
         *,
-        implicit: values.Maybe[bool] = msgspec.UNSET,
+        implicit: models.Maybe[bool] = msgspec.UNSET,
     ) -> permissions_lib.Permissions:
         """Returns what a role may do in a channel.
 
@@ -398,13 +391,13 @@ class ChannelMethods(base.Caller):
                 role cannot see or join the channel. It is True without
                 this.
         """
-        return models.decode(
-            await self.request(
+        return (
+            await self._ask(
+                models.ComputedPermissions,
                 "GET",
                 f"/channels/{channel_id:d}/permissions/role/{role_id:d}",
                 query=values.given(implicit=implicit),
-            ),
-            models.ComputedPermissions,
+            )
         ).permissions
 
     async def follow_announcement_channel(
@@ -424,16 +417,14 @@ class ChannelMethods(base.Caller):
             webhook_channel_id: The channel that gets the news.
             reason: The text for the server's audit log.
         """
-        return models.decode(
-            await self.request(
-                "POST",
-                f"/channels/{channel_id:d}/followers",
-                json=values.given(
-                    webhook_channel_id=values.snowflake(webhook_channel_id)
-                ),
-                reason=reason,
-            ),
+        return await self._ask(
             models.FollowedChannel,
+            "POST",
+            f"/channels/{channel_id:d}/followers",
+            json=values.given(
+                webhook_channel_id=values.snowflake(webhook_channel_id)
+            ),
+            reason=reason,
         )
 
     async def set_voice_channel_status(

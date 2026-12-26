@@ -10,6 +10,7 @@ from phobos import permissions as permissions_lib
 from phobos.models.applications import scopes as scopes_lib
 from phobos.models.applications import teams
 from phobos.models.basics import base
+from phobos.models.basics import connected
 from phobos.models.basics import enums
 from phobos.models.basics import images
 from phobos.models.basics import snowflakes
@@ -250,6 +251,12 @@ class Application(unique.Unique, frozen=True, kw_only=True):
 
     conjure_project_id: snowflakes.Snowflake | None = None
     """Discord does not say what it is."""
+
+    def __post_init__(self) -> None:
+        """Says that an app can have a server of its own."""
+        super().__post_init__()
+        if self.guild is not None:
+            connected.move(self.guild, self.guild.id)
 
     @property
     def icon_url(self) -> str | None:

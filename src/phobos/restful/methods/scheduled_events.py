@@ -18,7 +18,7 @@ class ScheduledEventMethods(base.Caller):
         self,
         guild_id: int,
         *,
-        with_user_count: values.Maybe[bool] = msgspec.UNSET,
+        with_user_count: models.Maybe[bool] = msgspec.UNSET,
     ) -> list[models.GuildScheduledEvent]:
         """Returns the planned events of a server.
 
@@ -29,13 +29,11 @@ class ScheduledEventMethods(base.Caller):
             with_user_count: Whether to tell how many people want to
                 hear about each.
         """
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/guilds/{guild_id:d}/scheduled-events",
-                query=values.given(with_user_count=with_user_count),
-            ),
+        return await self._ask(
             list[models.GuildScheduledEvent],
+            "GET",
+            f"/guilds/{guild_id:d}/scheduled-events",
+            query=values.given(with_user_count=with_user_count),
         )
 
     async def get_guild_scheduled_event(
@@ -43,7 +41,7 @@ class ScheduledEventMethods(base.Caller):
         guild_id: int,
         event_id: int,
         *,
-        with_user_count: values.Maybe[bool] = msgspec.UNSET,
+        with_user_count: models.Maybe[bool] = msgspec.UNSET,
     ) -> models.GuildScheduledEvent:
         """Returns one planned event.
 
@@ -53,13 +51,11 @@ class ScheduledEventMethods(base.Caller):
             with_user_count: Whether to tell how many people want to
                 hear about it.
         """
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/guilds/{guild_id:d}/scheduled-events/{event_id:d}",
-                query=values.given(with_user_count=with_user_count),
-            ),
+        return await self._ask(
             models.GuildScheduledEvent,
+            "GET",
+            f"/guilds/{guild_id:d}/scheduled-events/{event_id:d}",
+            query=values.given(with_user_count=with_user_count),
         )
 
     async def create_guild_scheduled_event(
@@ -70,14 +66,14 @@ class ScheduledEventMethods(base.Caller):
         entity_type: models.GuildScheduledEventEntityType,
         scheduled_start_time: datetime.datetime,
         privacy_level: models.GuildScheduledEventPrivacyLevel,
-        channel_id: values.Maybe[int] = msgspec.UNSET,
-        entity_metadata: values.Maybe[
+        channel_id: models.Maybe[int] = msgspec.UNSET,
+        entity_metadata: models.Maybe[
             models.GuildScheduledEventEntityMetadata
         ] = msgspec.UNSET,
-        scheduled_end_time: values.Maybe[datetime.datetime] = msgspec.UNSET,
-        description: values.Maybe[str] = msgspec.UNSET,
-        image: values.Maybe[bytes] = msgspec.UNSET,
-        recurrence_rule: values.Maybe[models.RecurrenceRule] = msgspec.UNSET,
+        scheduled_end_time: models.Maybe[datetime.datetime] = msgspec.UNSET,
+        description: models.Maybe[str] = msgspec.UNSET,
+        image: models.Maybe[bytes] = msgspec.UNSET,
+        recurrence_rule: models.Maybe[models.RecurrenceRule] = msgspec.UNSET,
         reason: str | None = None,
     ) -> models.GuildScheduledEvent:
         """Plans an event. A server can have 100 of them.
@@ -103,25 +99,23 @@ class ScheduledEventMethods(base.Caller):
             recurrence_rule: How it comes back, such as every week.
             reason: The text for the server's audit log.
         """
-        return models.decode(
-            await self.request(
-                "POST",
-                f"/guilds/{guild_id:d}/scheduled-events",
-                json=values.given(
-                    name=name,
-                    entity_type=entity_type,
-                    scheduled_start_time=scheduled_start_time,
-                    privacy_level=privacy_level,
-                    channel_id=values.snowflake(channel_id),
-                    entity_metadata=entity_metadata,
-                    scheduled_end_time=scheduled_end_time,
-                    description=description,
-                    image=values.picture(image),
-                    recurrence_rule=recurrence_rule,
-                ),
-                reason=reason,
-            ),
+        return await self._ask(
             models.GuildScheduledEvent,
+            "POST",
+            f"/guilds/{guild_id:d}/scheduled-events",
+            json=values.given(
+                name=name,
+                entity_type=entity_type,
+                scheduled_start_time=scheduled_start_time,
+                privacy_level=privacy_level,
+                channel_id=values.snowflake(channel_id),
+                entity_metadata=entity_metadata,
+                scheduled_end_time=scheduled_end_time,
+                description=description,
+                image=values.picture(image),
+                recurrence_rule=recurrence_rule,
+            ),
+            reason=reason,
         )
 
     async def modify_guild_scheduled_event(
@@ -129,23 +123,23 @@ class ScheduledEventMethods(base.Caller):
         guild_id: int,
         event_id: int,
         *,
-        status: values.Maybe[models.GuildScheduledEventStatus] = msgspec.UNSET,
-        name: values.Maybe[str] = msgspec.UNSET,
-        entity_type: values.Maybe[
+        status: models.Maybe[models.GuildScheduledEventStatus] = msgspec.UNSET,
+        name: models.Maybe[str] = msgspec.UNSET,
+        entity_type: models.Maybe[
             models.GuildScheduledEventEntityType
         ] = msgspec.UNSET,
-        scheduled_start_time: values.Maybe[datetime.datetime] = msgspec.UNSET,
-        scheduled_end_time: values.Maybe[datetime.datetime] = msgspec.UNSET,
-        privacy_level: values.Maybe[
+        scheduled_start_time: models.Maybe[datetime.datetime] = msgspec.UNSET,
+        scheduled_end_time: models.Maybe[datetime.datetime] = msgspec.UNSET,
+        privacy_level: models.Maybe[
             models.GuildScheduledEventPrivacyLevel
         ] = msgspec.UNSET,
-        channel_id: values.Maybe[int | None] = msgspec.UNSET,
-        entity_metadata: values.Maybe[
+        channel_id: models.Maybe[int | None] = msgspec.UNSET,
+        entity_metadata: models.Maybe[
             models.GuildScheduledEventEntityMetadata | None
         ] = msgspec.UNSET,
-        description: values.Maybe[str | None] = msgspec.UNSET,
-        image: values.Maybe[bytes] = msgspec.UNSET,
-        recurrence_rule: values.Maybe[
+        description: models.Maybe[str | None] = msgspec.UNSET,
+        image: models.Maybe[bytes] = msgspec.UNSET,
+        recurrence_rule: models.Maybe[
             models.RecurrenceRule | None
         ] = msgspec.UNSET,
         reason: str | None = None,
@@ -176,26 +170,24 @@ class ScheduledEventMethods(base.Caller):
                 only once.
             reason: The text for the server's audit log.
         """
-        return models.decode(
-            await self.request(
-                "PATCH",
-                f"/guilds/{guild_id:d}/scheduled-events/{event_id:d}",
-                json=values.given(
-                    status=status,
-                    name=name,
-                    entity_type=entity_type,
-                    scheduled_start_time=scheduled_start_time,
-                    scheduled_end_time=scheduled_end_time,
-                    privacy_level=privacy_level,
-                    channel_id=values.snowflake(channel_id),
-                    entity_metadata=entity_metadata,
-                    description=description,
-                    image=values.picture(image),
-                    recurrence_rule=recurrence_rule,
-                ),
-                reason=reason,
-            ),
+        return await self._ask(
             models.GuildScheduledEvent,
+            "PATCH",
+            f"/guilds/{guild_id:d}/scheduled-events/{event_id:d}",
+            json=values.given(
+                status=status,
+                name=name,
+                entity_type=entity_type,
+                scheduled_start_time=scheduled_start_time,
+                scheduled_end_time=scheduled_end_time,
+                privacy_level=privacy_level,
+                channel_id=values.snowflake(channel_id),
+                entity_metadata=entity_metadata,
+                description=description,
+                image=values.picture(image),
+                recurrence_rule=recurrence_rule,
+            ),
+            reason=reason,
         )
 
     async def delete_guild_scheduled_event(
@@ -217,10 +209,10 @@ class ScheduledEventMethods(base.Caller):
         guild_id: int,
         event_id: int,
         *,
-        with_member: values.Maybe[bool] = msgspec.UNSET,
-        before: values.Maybe[int] = msgspec.UNSET,
-        after: values.Maybe[int] = msgspec.UNSET,
-        limit: values.Maybe[int] = msgspec.UNSET,
+        with_member: models.Maybe[bool] = msgspec.UNSET,
+        before: models.Maybe[int] = msgspec.UNSET,
+        after: models.Maybe[int] = msgspec.UNSET,
+        limit: models.Maybe[int] = msgspec.UNSET,
     ) -> list[models.GuildScheduledEventUser]:
         """Returns who wants to hear about a planned event.
 
@@ -234,18 +226,16 @@ class ScheduledEventMethods(base.Caller):
             limit: How many, up to 100, which is also the number without
                 this.
         """
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/guilds/{guild_id:d}/scheduled-events/{event_id:d}/users",
-                query=values.given(
-                    with_member=with_member,
-                    before=before,
-                    after=after,
-                    limit=limit,
-                ),
-            ),
+        return await self._ask(
             list[models.GuildScheduledEventUser],
+            "GET",
+            f"/guilds/{guild_id:d}/scheduled-events/{event_id:d}/users",
+            query=values.given(
+                with_member=with_member,
+                before=before,
+                after=after,
+                limit=limit,
+            ),
         )
 
     def guild_scheduled_event_users(
@@ -253,7 +243,7 @@ class ScheduledEventMethods(base.Caller):
         guild_id: int,
         event_id: int,
         *,
-        with_member: values.Maybe[bool] = msgspec.UNSET,
+        with_member: models.Maybe[bool] = msgspec.UNSET,
         most: int | None = None,
     ) -> AsyncGenerator[models.GuildScheduledEventUser]:
         """Reads everyone who wants to hear about a planned event.
@@ -284,7 +274,7 @@ class ScheduledEventMethods(base.Caller):
         guild_id: int,
         event_id: int,
         *,
-        guild_scheduled_event_exception_ids: values.Maybe[
+        guild_scheduled_event_exception_ids: models.Maybe[
             Sequence[int]
         ] = msgspec.UNSET,
     ) -> models.GuildScheduledEventUserCount:
@@ -298,16 +288,13 @@ class ScheduledEventMethods(base.Caller):
             guild_scheduled_event_exception_ids: Count for these single
                 dates too, up to 10.
         """
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/guilds/{guild_id:d}/scheduled-events/{event_id:d}"
-                "/users/counts",
-                query=values.given(
-                    guild_scheduled_event_exception_ids=guild_scheduled_event_exception_ids
-                ),
-            ),
+        return await self._ask(
             models.GuildScheduledEventUserCount,
+            "GET",
+            f"/guilds/{guild_id:d}/scheduled-events/{event_id:d}/users/counts",
+            query=values.given(
+                guild_scheduled_event_exception_ids=guild_scheduled_event_exception_ids
+            ),
         )
 
     async def create_guild_scheduled_event_exception(
@@ -316,13 +303,13 @@ class ScheduledEventMethods(base.Caller):
         event_id: int,
         *,
         original_scheduled_start_time: datetime.datetime,
-        scheduled_start_time: values.Maybe[
+        scheduled_start_time: models.Maybe[
             datetime.datetime | None
         ] = msgspec.UNSET,
-        scheduled_end_time: values.Maybe[
+        scheduled_end_time: models.Maybe[
             datetime.datetime | None
         ] = msgspec.UNSET,
-        is_canceled: values.Maybe[bool | None] = msgspec.UNSET,
+        is_canceled: models.Maybe[bool | None] = msgspec.UNSET,
     ) -> models.GuildScheduledEventException:
         """Changes or cancels one date of a repeated event.
 
@@ -337,19 +324,16 @@ class ScheduledEventMethods(base.Caller):
             scheduled_end_time: When it ends instead.
             is_canceled: Whether it does not happen.
         """
-        return models.decode(
-            await self.request(
-                "POST",
-                f"/guilds/{guild_id:d}/scheduled-events/{event_id:d}"
-                "/exceptions",
-                json=values.given(
-                    original_scheduled_start_time=original_scheduled_start_time,
-                    scheduled_start_time=scheduled_start_time,
-                    scheduled_end_time=scheduled_end_time,
-                    is_canceled=is_canceled,
-                ),
-            ),
+        return await self._ask(
             models.GuildScheduledEventException,
+            "POST",
+            f"/guilds/{guild_id:d}/scheduled-events/{event_id:d}/exceptions",
+            json=values.given(
+                original_scheduled_start_time=original_scheduled_start_time,
+                scheduled_start_time=scheduled_start_time,
+                scheduled_end_time=scheduled_end_time,
+                is_canceled=is_canceled,
+            ),
         )
 
     async def update_guild_scheduled_event_exception(
@@ -358,13 +342,13 @@ class ScheduledEventMethods(base.Caller):
         event_id: int,
         exception_id: int,
         *,
-        scheduled_start_time: values.Maybe[
+        scheduled_start_time: models.Maybe[
             datetime.datetime | None
         ] = msgspec.UNSET,
-        scheduled_end_time: values.Maybe[
+        scheduled_end_time: models.Maybe[
             datetime.datetime | None
         ] = msgspec.UNSET,
-        is_canceled: values.Maybe[bool | None] = msgspec.UNSET,
+        is_canceled: models.Maybe[bool | None] = msgspec.UNSET,
     ) -> models.GuildScheduledEventException:
         """Changes one date of a repeated event once more.
 
@@ -378,18 +362,16 @@ class ScheduledEventMethods(base.Caller):
             scheduled_end_time: When it ends instead.
             is_canceled: Whether it does not happen.
         """
-        return models.decode(
-            await self.request(
-                "PATCH",
-                f"/guilds/{guild_id:d}/scheduled-events/{event_id:d}"
-                f"/exceptions/{exception_id:d}",
-                json=values.given(
-                    scheduled_start_time=scheduled_start_time,
-                    scheduled_end_time=scheduled_end_time,
-                    is_canceled=is_canceled,
-                ),
-            ),
+        return await self._ask(
             models.GuildScheduledEventException,
+            "PATCH",
+            f"/guilds/{guild_id:d}/scheduled-events/{event_id:d}"
+            f"/exceptions/{exception_id:d}",
+            json=values.given(
+                scheduled_start_time=scheduled_start_time,
+                scheduled_end_time=scheduled_end_time,
+                is_canceled=is_canceled,
+            ),
         )
 
     async def delete_guild_scheduled_event_exception(
@@ -411,10 +393,10 @@ class ScheduledEventMethods(base.Caller):
         event_id: int,
         exception_id: int,
         *,
-        with_member: values.Maybe[bool] = msgspec.UNSET,
-        before: values.Maybe[int] = msgspec.UNSET,
-        after: values.Maybe[int] = msgspec.UNSET,
-        limit: values.Maybe[int] = msgspec.UNSET,
+        with_member: models.Maybe[bool] = msgspec.UNSET,
+        before: models.Maybe[int] = msgspec.UNSET,
+        after: models.Maybe[int] = msgspec.UNSET,
+        limit: models.Maybe[int] = msgspec.UNSET,
     ) -> list[models.GuildScheduledEventUser]:
         """Returns who wants to hear about one date of an event.
 
@@ -429,17 +411,15 @@ class ScheduledEventMethods(base.Caller):
             after: Only people with a larger ID than this one.
             limit: How many, up to 100.
         """
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/guilds/{guild_id:d}/scheduled-events/{event_id:d}"
-                f"/{exception_id:d}/users",
-                query=values.given(
-                    with_member=with_member,
-                    before=before,
-                    after=after,
-                    limit=limit,
-                ),
-            ),
+        return await self._ask(
             list[models.GuildScheduledEventUser],
+            "GET",
+            f"/guilds/{guild_id:d}/scheduled-events/{event_id:d}"
+            f"/{exception_id:d}/users",
+            query=values.given(
+                with_member=with_member,
+                before=before,
+                after=after,
+                limit=limit,
+            ),
         )

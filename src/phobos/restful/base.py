@@ -1,5 +1,6 @@
 """What every group of calls builds on: one open client."""
 
+import abc
 from collections.abc import Mapping
 from typing import Final, Self
 
@@ -17,7 +18,7 @@ _TOKEN_OF_A_PERSON: Final = 50_025
 """Discord's code for an OAuth2 token that does not work."""
 
 
-class Caller:
+class Caller(abc.ABC):
     """Makes calls with the token of a bot.
 
     The methods write each ID with `:d` into the path. An ID that is
@@ -93,6 +94,70 @@ class Caller:
                 reason=reason,
             )
         )
+
+    @property
+    @abc.abstractmethod
+    def _model_calls(self) -> models.ModelCalls:
+        """This client, for the objects that it returns."""
+
+    async def _ask[Kind](
+        self,
+        kind: type[Kind],
+        method: str,
+        path: str,
+        *,
+        json: object = None,
+        files: Mapping[str, layouts.File] | None = None,
+        fields: Mapping[str, str] | None = None,
+        query: calls.Query | None = None,
+        reason: str | None = None,
+    ) -> Kind:
+        """Makes a call like `request`, and reads the answer."""
+        return self._read(
+            await self.request(
+                method,
+                path,
+                json=json,
+                files=files,
+                fields=fields,
+                query=query,
+                reason=reason,
+            ),
+            kind,
+            path,
+        )
+
+    def _read[Kind](
+        self, raw: bytes, kind: type[Kind], path: str = ""
+    ) -> Kind:
+        """Reads an answer. The objects in it can act with this client.
+
+        Args:
+            raw: The JSON.
+            kind: What to make of it.
+            path: Where it came from. A role and a member do not say
+                what their server is, but the path does.
+        """
+        try:
+            return models.decode(
+                raw,
+                kind,
+                client=self._model_calls,
+                guild_id=routes.find_guild(path),
+            )
+        except errors.DecodeError:
+            # Some tools print the variables of a function that failed,
+            # and the JSON may hold a token.
+            del raw
+            raise
+
+    def _read_search[Kind](
+        self, raw: bytes, kind: type[Kind], path: str
+    ) -> Kind | models.SearchIndexNotReady:
+        """Reads what a search found, if Discord can search already."""
+        # Only the answer without results has a code.
+        not_ready = self._read(raw, models.SearchIndexNotReady)
+        return not_ready if not_ready.code else self._read(raw, kind, path)
 
     async def _call(self, call: calls.Call) -> bytes:
         """Makes a call. A wrong token for the bot ends everything."""

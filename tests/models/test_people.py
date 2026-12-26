@@ -5,6 +5,7 @@ import datetime
 import msgspec
 import pytest
 
+from phobos import errors
 from phobos import models
 
 CDN = "https://cdn.discordapp.com"
@@ -137,6 +138,27 @@ def test_a_member_has_the_pictures_that_the_server_shows() -> None:
     assert special.find_banner_url(GUILD) == (
         f"{CDN}/guilds/7/users/5/banners/jkl.png"
     )
+
+
+def test_a_member_from_discord_needs_no_id_for_its_pictures() -> None:
+    raw = models.encode(member(user={"id": "5"}, avatar="a_ghi", banner="jkl"))
+    special = models.decode(raw, models.Member, guild_id=GUILD)
+
+    assert special.find_avatar_url() == special.find_avatar_url(GUILD)
+    assert special.find_banner_url() == special.find_banner_url(GUILD)
+
+
+def test_a_picture_of_an_unknown_server_is_no_guess() -> None:
+    user = {"id": "5", "avatar": "abc", "banner": "def"}
+    usual = member(user=user)
+    special = member(user=user, avatar="a_ghi", banner="jkl")
+
+    assert usual.find_avatar_url() == f"{CDN}/avatars/5/abc.png"
+    assert usual.find_banner_url() == f"{CDN}/banners/5/def.png"
+    with pytest.raises(errors.NotConnectedError, match="find_avatar_url"):
+        special.find_avatar_url()
+    with pytest.raises(errors.NotConnectedError, match="find_banner_url"):
+        special.find_banner_url()
 
 
 def test_a_member_without_any_picture() -> None:

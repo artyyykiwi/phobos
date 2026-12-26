@@ -4,18 +4,24 @@ from collections.abc import Mapping
 
 import msgspec
 
-from phobos import models
-from phobos.restful import values
+from phobos.models.basics import base
+from phobos.models.basics import snowflakes
+from phobos.models.games import lobbies
+
+type Maybe[T] = T | msgspec.UnsetType
+"""A value that people can leave out. `None` is something else: it tells
+Discord to delete what is there.
+"""
 
 
-class _Ids(models.Model, frozen=True, kw_only=True):
+class _Ids(base.Model, frozen=True, kw_only=True):
     """Takes plain numbers as IDs. Discord wants them as text."""
 
     def __post_init__(self) -> None:
         for name in ("id", "parent_id", "emoji_id"):
             number = getattr(self, name, None)
             if isinstance(number, int):
-                number = models.Snowflake(number)
+                number = snowflakes.Snowflake(number)
                 msgspec.structs.force_setattr(self, name, number)
 
 
@@ -41,15 +47,15 @@ class ChannelPosition(_Ids, frozen=True, kw_only=True):
     id: int
     """The channel."""
 
-    position: values.Maybe[int | None] = msgspec.UNSET
+    position: Maybe[int | None] = msgspec.UNSET
     """Its place in the list. 0 is at the top."""
 
-    parent_id: values.Maybe[int | None] = msgspec.UNSET
+    parent_id: Maybe[int | None] = msgspec.UNSET
     """The category to move it to. None takes it out. Only one channel
     at a time can move like this.
     """
 
-    lock_permissions: values.Maybe[bool | None] = msgspec.UNSET
+    lock_permissions: Maybe[bool | None] = msgspec.UNSET
     """Whether it takes over the permissions of the new category. The
     bot needs MANAGE_ROLES for that.
     """
@@ -73,14 +79,14 @@ class LobbyMemberUpdate(_Ids, frozen=True, kw_only=True):
     id: int
     """The person."""
 
-    metadata: values.Maybe[Mapping[str, str] | None] = msgspec.UNSET
+    metadata: Maybe[Mapping[str, str] | None] = msgspec.UNSET
     """Notes of the game about this person."""
 
-    flags: values.Maybe[models.LobbyMemberFlags] = msgspec.UNSET
-    additional_name: values.Maybe[str | None] = msgspec.UNSET
+    flags: Maybe[lobbies.LobbyMemberFlags] = msgspec.UNSET
+    additional_name: Maybe[str | None] = msgspec.UNSET
     """Another name, such as the one of their character. None removes
     it.
     """
 
-    remove_member: values.Maybe[bool] = msgspec.UNSET
+    remove_member: Maybe[bool] = msgspec.UNSET
     """Whether the person has to leave."""

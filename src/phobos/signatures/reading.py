@@ -20,6 +20,7 @@ _PLAIN: Final[Mapping[object, options_lib.Option[Any]]] = {
     float: options_lib.number(),
     bool: options_lib.boolean(),
     options_lib.UserId: options_lib.user(),
+    models.Member: options_lib.member(),
     options_lib.ChannelId: options_lib.channel(),
     options_lib.RoleId: options_lib.role(),
     models.Attachment: options_lib.attachment(),
@@ -27,8 +28,7 @@ _PLAIN: Final[Mapping[object, options_lib.Option[Any]]] = {
 """The option for each type that a parameter can have."""
 
 _INSTEAD: Final[Mapping[object, str]] = {
-    models.User: "Use commands.UserId.",
-    models.Member: "Use commands.UserId.",
+    models.User: "Use commands.UserId or models.Member.",
     models.Channel: "Use commands.ChannelId.",
     models.Role: "Use commands.RoleId.",
 }
@@ -251,7 +251,7 @@ class _CommandReader:
         plain = self._find_plain(name, hint.base)
         if option is None:
             return plain
-        if option.kind is not plain.kind:
+        if _ask(option) != _ask(plain):
             raise self._function.error(
                 f"{name!r} is {hints.describe(hint.base)}, so its option "
                 f"must be {_ask(plain)}, not {_ask(option)}."
@@ -273,7 +273,8 @@ class _CommandReader:
         """Finds the option that a type alone stands for."""
         advice = (
             "Use str, int, float, bool, Literal, commands.UserId, "
-            "commands.ChannelId, commands.RoleId or models.Attachment."
+            "commands.ChannelId, commands.RoleId, models.Member or "
+            "models.Attachment."
         )
         if typing.get_origin(base) is Literal:
             values = typing.get_args(base)
@@ -341,6 +342,9 @@ def _is_for_options(hint: hints.Hint) -> bool:
 
 def _ask(option: options_lib.Option[Any]) -> str:
     """Returns how people ask for this kind of option."""
+    # Discord knows no difference between a person and a member.
+    if isinstance(option, options_lib.MemberOption):
+        return "commands.member(...)"
     return f"commands.{option.kind.name.lower()}(...)"
 
 

@@ -168,6 +168,8 @@ async def test_me_follows_a_new_name(room) -> None:
         await room.discord.send("USER_UPDATE", {"id": "1", "username": "new"})
         async with asyncio.timeout(5):
             me, mentioned = await heard.get()
+        room.api.reply_next({"id": "1", "username": "newer"})
+        assert (await me.fetch()).username == "newer"
 
     assert me.username == "new"
     assert type(me) is models.User

@@ -9,7 +9,6 @@ import msgspec
 from phobos import models
 from phobos.restful import base
 from phobos.restful import pages
-from phobos.restful import replies
 from phobos.restful import values
 
 
@@ -27,43 +26,42 @@ class MessageMethods(base.Caller):
         The bot needs the permissions VIEW_CHANNEL and
         READ_MESSAGE_HISTORY.
         """
-        return models.decode(
-            await self.request(
-                "GET", f"/channels/{channel_id:d}/messages/{message_id:d}"
-            ),
+        return await self._ask(
             models.Message,
+            "GET",
+            f"/channels/{channel_id:d}/messages/{message_id:d}",
         )
 
     async def search_guild_messages(
         self,
         guild_id: int,
         *,
-        content: values.Maybe[str] = msgspec.UNSET,
-        slop: values.Maybe[int] = msgspec.UNSET,
-        channel_id: values.Maybe[Sequence[int]] = msgspec.UNSET,
-        author_id: values.Maybe[Sequence[int]] = msgspec.UNSET,
-        author_type: values.Maybe[Sequence[str]] = msgspec.UNSET,
-        mentions: values.Maybe[Sequence[int]] = msgspec.UNSET,
-        mentions_role_id: values.Maybe[Sequence[int]] = msgspec.UNSET,
-        mention_everyone: values.Maybe[bool] = msgspec.UNSET,
-        replied_to_user_id: values.Maybe[Sequence[int]] = msgspec.UNSET,
-        replied_to_message_id: values.Maybe[Sequence[int]] = msgspec.UNSET,
-        pinned: values.Maybe[bool] = msgspec.UNSET,
-        has: values.Maybe[Sequence[str]] = msgspec.UNSET,
-        embed_type: values.Maybe[
+        content: models.Maybe[str] = msgspec.UNSET,
+        slop: models.Maybe[int] = msgspec.UNSET,
+        channel_id: models.Maybe[Sequence[int]] = msgspec.UNSET,
+        author_id: models.Maybe[Sequence[int]] = msgspec.UNSET,
+        author_type: models.Maybe[Sequence[str]] = msgspec.UNSET,
+        mentions: models.Maybe[Sequence[int]] = msgspec.UNSET,
+        mentions_role_id: models.Maybe[Sequence[int]] = msgspec.UNSET,
+        mention_everyone: models.Maybe[bool] = msgspec.UNSET,
+        replied_to_user_id: models.Maybe[Sequence[int]] = msgspec.UNSET,
+        replied_to_message_id: models.Maybe[Sequence[int]] = msgspec.UNSET,
+        pinned: models.Maybe[bool] = msgspec.UNSET,
+        has: models.Maybe[Sequence[str]] = msgspec.UNSET,
+        embed_type: models.Maybe[
             Sequence[models.SearchEmbedType]
         ] = msgspec.UNSET,
-        embed_provider: values.Maybe[Sequence[str]] = msgspec.UNSET,
-        link_hostname: values.Maybe[Sequence[str]] = msgspec.UNSET,
-        attachment_filename: values.Maybe[Sequence[str]] = msgspec.UNSET,
-        attachment_extension: values.Maybe[Sequence[str]] = msgspec.UNSET,
-        include_nsfw: values.Maybe[bool] = msgspec.UNSET,
-        min_id: values.Maybe[int] = msgspec.UNSET,
-        max_id: values.Maybe[int] = msgspec.UNSET,
-        sort_by: values.Maybe[models.SearchSortMode] = msgspec.UNSET,
-        sort_order: values.Maybe[Literal["asc", "desc"]] = msgspec.UNSET,
-        limit: values.Maybe[int] = msgspec.UNSET,
-        offset: values.Maybe[int] = msgspec.UNSET,
+        embed_provider: models.Maybe[Sequence[str]] = msgspec.UNSET,
+        link_hostname: models.Maybe[Sequence[str]] = msgspec.UNSET,
+        attachment_filename: models.Maybe[Sequence[str]] = msgspec.UNSET,
+        attachment_extension: models.Maybe[Sequence[str]] = msgspec.UNSET,
+        include_nsfw: models.Maybe[bool] = msgspec.UNSET,
+        min_id: models.Maybe[int] = msgspec.UNSET,
+        max_id: models.Maybe[int] = msgspec.UNSET,
+        sort_by: models.Maybe[models.SearchSortMode] = msgspec.UNSET,
+        sort_order: models.Maybe[Literal["asc", "desc"]] = msgspec.UNSET,
+        limit: models.Maybe[int] = msgspec.UNSET,
+        offset: models.Maybe[int] = msgspec.UNSET,
     ) -> models.MessageSearchResults | models.SearchIndexNotReady:
         """Searches for messages in a whole server.
 
@@ -114,39 +112,38 @@ class MessageMethods(base.Caller):
             offset: How many to skip, up to 9,975. For more, use
                 `max_id`.
         """
-        return replies.read_search(
-            await self.request(
-                "GET",
-                f"/guilds/{guild_id:d}/messages/search",
-                query=values.given(
-                    content=content,
-                    slop=slop,
-                    channel_id=channel_id,
-                    author_id=author_id,
-                    author_type=author_type,
-                    mentions=mentions,
-                    mentions_role_id=mentions_role_id,
-                    mention_everyone=mention_everyone,
-                    replied_to_user_id=replied_to_user_id,
-                    replied_to_message_id=replied_to_message_id,
-                    pinned=pinned,
-                    has=has,
-                    embed_type=embed_type,
-                    embed_provider=embed_provider,
-                    link_hostname=link_hostname,
-                    attachment_filename=attachment_filename,
-                    attachment_extension=attachment_extension,
-                    include_nsfw=include_nsfw,
-                    min_id=min_id,
-                    max_id=max_id,
-                    sort_by=sort_by,
-                    sort_order=sort_order,
-                    limit=limit,
-                    offset=offset,
-                ),
+        path = f"/guilds/{guild_id:d}/messages/search"
+        raw = await self.request(
+            "GET",
+            path,
+            query=values.given(
+                content=content,
+                slop=slop,
+                channel_id=channel_id,
+                author_id=author_id,
+                author_type=author_type,
+                mentions=mentions,
+                mentions_role_id=mentions_role_id,
+                mention_everyone=mention_everyone,
+                replied_to_user_id=replied_to_user_id,
+                replied_to_message_id=replied_to_message_id,
+                pinned=pinned,
+                has=has,
+                embed_type=embed_type,
+                embed_provider=embed_provider,
+                link_hostname=link_hostname,
+                attachment_filename=attachment_filename,
+                attachment_extension=attachment_extension,
+                include_nsfw=include_nsfw,
+                min_id=min_id,
+                max_id=max_id,
+                sort_by=sort_by,
+                sort_order=sort_order,
+                limit=limit,
+                offset=offset,
             ),
-            models.MessageSearchResults,
         )
+        return self._read_search(raw, models.MessageSearchResults, path)
 
     async def crosspost_message(
         self, channel_id: int, message_id: int
@@ -157,12 +154,10 @@ class MessageMethods(base.Caller):
         permission SEND_MESSAGES, and MANAGE_MESSAGES too if someone
         else wrote the message.
         """
-        return models.decode(
-            await self.request(
-                "POST",
-                f"/channels/{channel_id:d}/messages/{message_id:d}/crosspost",
-            ),
+        return await self._ask(
             models.Message,
+            "POST",
+            f"/channels/{channel_id:d}/messages/{message_id:d}/crosspost",
         )
 
     async def bulk_delete_messages(
@@ -195,8 +190,8 @@ class MessageMethods(base.Caller):
         self,
         channel_id: int,
         *,
-        before: values.Maybe[datetime.datetime] = msgspec.UNSET,
-        limit: values.Maybe[int] = msgspec.UNSET,
+        before: models.Maybe[datetime.datetime] = msgspec.UNSET,
+        limit: models.Maybe[int] = msgspec.UNSET,
     ) -> models.ChannelPins:
         """Returns what is pinned to a channel, the newest pin first.
 
@@ -210,13 +205,11 @@ class MessageMethods(base.Caller):
             before: Only what was pinned before this moment.
             limit: How many, up to 50.
         """
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/channels/{channel_id:d}/messages/pins",
-                query=values.given(before=before, limit=limit),
-            ),
+        return await self._ask(
             models.ChannelPins,
+            "GET",
+            f"/channels/{channel_id:d}/messages/pins",
+            query=values.given(before=before, limit=limit),
         )
 
     def channel_pins(
@@ -279,9 +272,9 @@ class MessageMethods(base.Caller):
         message_id: int,
         emoji: str,
         *,
-        type: values.Maybe[models.ReactionType] = msgspec.UNSET,
-        after: values.Maybe[int] = msgspec.UNSET,
-        limit: values.Maybe[int] = msgspec.UNSET,
+        type: models.Maybe[models.ReactionType] = msgspec.UNSET,
+        after: models.Maybe[int] = msgspec.UNSET,
+        limit: models.Maybe[int] = msgspec.UNSET,
     ) -> list[models.User]:
         """Returns who reacted to a message with one emoji.
 
@@ -294,14 +287,12 @@ class MessageMethods(base.Caller):
             after: Only people with a larger ID than this one.
             limit: How many, up to 100. It is 25 without this.
         """
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/channels/{channel_id:d}/messages/{message_id:d}"
-                f"/reactions/{values.part(emoji)}",
-                query=values.given(type=type, after=after, limit=limit),
-            ),
+        return await self._ask(
             list[models.User],
+            "GET",
+            f"/channels/{channel_id:d}/messages/{message_id:d}"
+            f"/reactions/{values.part(emoji)}",
+            query=values.given(type=type, after=after, limit=limit),
         )
 
     def reactions(
@@ -310,7 +301,7 @@ class MessageMethods(base.Caller):
         message_id: int,
         emoji: str,
         *,
-        type: values.Maybe[models.ReactionType] = msgspec.UNSET,
+        type: models.Maybe[models.ReactionType] = msgspec.UNSET,
         most: int | None = None,
     ) -> AsyncGenerator[models.User]:
         """Reads everyone who reacted to a message with one emoji.
@@ -393,8 +384,8 @@ class MessageMethods(base.Caller):
         message_id: int,
         answer_id: int,
         *,
-        after: values.Maybe[int] = msgspec.UNSET,
-        limit: values.Maybe[int] = msgspec.UNSET,
+        after: models.Maybe[int] = msgspec.UNSET,
+        limit: models.Maybe[int] = msgspec.UNSET,
     ) -> models.PollAnswerVoters:
         """Returns who chose one answer of a poll.
 
@@ -405,14 +396,12 @@ class MessageMethods(base.Caller):
             after: Only people with a larger ID than this one.
             limit: How many, up to 100. It is 25 without this.
         """
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/channels/{channel_id:d}/polls/{message_id:d}"
-                f"/answers/{answer_id:d}",
-                query=values.given(after=after, limit=limit),
-            ),
+        return await self._ask(
             models.PollAnswerVoters,
+            "GET",
+            f"/channels/{channel_id:d}/polls/{message_id:d}"
+            f"/answers/{answer_id:d}",
+            query=values.given(after=after, limit=limit),
         )
 
     def answer_voters(
@@ -449,9 +438,8 @@ class MessageMethods(base.Caller):
 
         Nobody can vote any more. Polls of other people cannot be ended.
         """
-        return models.decode(
-            await self.request(
-                "POST", f"/channels/{channel_id:d}/polls/{message_id:d}/expire"
-            ),
+        return await self._ask(
             models.Message,
+            "POST",
+            f"/channels/{channel_id:d}/polls/{message_id:d}/expire",
         )

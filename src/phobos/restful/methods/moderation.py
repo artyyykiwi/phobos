@@ -18,9 +18,9 @@ class ModerationMethods(base.Caller):
         self,
         guild_id: int,
         *,
-        before: values.Maybe[int] = msgspec.UNSET,
-        after: values.Maybe[int] = msgspec.UNSET,
-        limit: values.Maybe[int] = msgspec.UNSET,
+        before: models.Maybe[int] = msgspec.UNSET,
+        after: models.Maybe[int] = msgspec.UNSET,
+        limit: models.Maybe[int] = msgspec.UNSET,
     ) -> list[models.Ban]:
         """Returns some bans of a server, by the ID of the person.
 
@@ -35,13 +35,11 @@ class ModerationMethods(base.Caller):
             limit: How many, up to 1,000, which is also the number
                 without this.
         """
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/guilds/{guild_id:d}/bans",
-                query=values.given(before=before, after=after, limit=limit),
-            ),
+        return await self._ask(
             list[models.Ban],
+            "GET",
+            f"/guilds/{guild_id:d}/bans",
+            query=values.given(before=before, after=after, limit=limit),
         )
 
     def guild_bans(
@@ -72,11 +70,8 @@ class ModerationMethods(base.Caller):
         If the person has none, this raises `errors.NotFoundError`. The
         bot needs the permission BAN_MEMBERS or VIEW_AUDIT_LOG.
         """
-        return models.decode(
-            await self.request(
-                "GET", f"/guilds/{guild_id:d}/bans/{user_id:d}"
-            ),
-            models.Ban,
+        return await self._ask(
+            models.Ban, "GET", f"/guilds/{guild_id:d}/bans/{user_id:d}"
         )
 
     async def create_guild_ban(
@@ -84,7 +79,7 @@ class ModerationMethods(base.Caller):
         guild_id: int,
         user_id: int,
         *,
-        delete_message_seconds: values.Maybe[int] = msgspec.UNSET,
+        delete_message_seconds: models.Maybe[int] = msgspec.UNSET,
         reason: str | None = None,
     ) -> None:
         """Bans someone, so that they cannot come back.
@@ -126,7 +121,7 @@ class ModerationMethods(base.Caller):
         guild_id: int,
         *,
         user_ids: Sequence[int],
-        delete_message_seconds: values.Maybe[int] = msgspec.UNSET,
+        delete_message_seconds: models.Maybe[int] = msgspec.UNSET,
         reason: str | None = None,
     ) -> models.BulkBan:
         """Bans up to 200 people at once.
@@ -145,25 +140,23 @@ class ModerationMethods(base.Caller):
                 bring that back.
             reason: The text for the server's audit log.
         """
-        return models.decode(
-            await self.request(
-                "POST",
-                f"/guilds/{guild_id:d}/bulk-ban",
-                json=values.given(
-                    user_ids=values.snowflakes(user_ids),
-                    delete_message_seconds=delete_message_seconds,
-                ),
-                reason=reason,
-            ),
+        return await self._ask(
             models.BulkBan,
+            "POST",
+            f"/guilds/{guild_id:d}/bulk-ban",
+            json=values.given(
+                user_ids=values.snowflakes(user_ids),
+                delete_message_seconds=delete_message_seconds,
+            ),
+            reason=reason,
         )
 
     async def get_guild_prune_count(
         self,
         guild_id: int,
         *,
-        days: values.Maybe[int] = msgspec.UNSET,
-        include_roles: values.Maybe[Sequence[int]] = msgspec.UNSET,
+        days: models.Maybe[int] = msgspec.UNSET,
+        include_roles: models.Maybe[Sequence[int]] = msgspec.UNSET,
     ) -> models.GuildPrune:
         """Counts who `begin_guild_prune` would kick now.
 
@@ -178,24 +171,22 @@ class ModerationMethods(base.Caller):
             include_roles: Count people with these roles too. Without
                 this, only people without any role.
         """
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/guilds/{guild_id:d}/prune",
-                query=values.given(
-                    days=days, include_roles=values.commas(include_roles)
-                ),
-            ),
+        return await self._ask(
             models.GuildPrune,
+            "GET",
+            f"/guilds/{guild_id:d}/prune",
+            query=values.given(
+                days=days, include_roles=values.commas(include_roles)
+            ),
         )
 
     async def begin_guild_prune(
         self,
         guild_id: int,
         *,
-        days: values.Maybe[int] = msgspec.UNSET,
-        include_roles: values.Maybe[Sequence[int]] = msgspec.UNSET,
-        compute_prune_count: values.Maybe[bool] = msgspec.UNSET,
+        days: models.Maybe[int] = msgspec.UNSET,
+        include_roles: models.Maybe[Sequence[int]] = msgspec.UNSET,
+        compute_prune_count: models.Maybe[bool] = msgspec.UNSET,
         reason: str | None = None,
     ) -> models.GuildPrune:
         """Kicks everyone who was away for some days.
@@ -215,28 +206,26 @@ class ModerationMethods(base.Caller):
                 people. Say False in a large server.
             reason: The text for the server's audit log.
         """
-        return models.decode(
-            await self.request(
-                "POST",
-                f"/guilds/{guild_id:d}/prune",
-                json=values.given(
-                    days=days,
-                    include_roles=values.snowflakes(include_roles),
-                    compute_prune_count=compute_prune_count,
-                ),
-                reason=reason,
-            ),
+        return await self._ask(
             models.GuildPrune,
+            "POST",
+            f"/guilds/{guild_id:d}/prune",
+            json=values.given(
+                days=days,
+                include_roles=values.snowflakes(include_roles),
+                compute_prune_count=compute_prune_count,
+            ),
+            reason=reason,
         )
 
     async def modify_guild_incident_actions(
         self,
         guild_id: int,
         *,
-        invites_disabled_until: values.Maybe[
+        invites_disabled_until: models.Maybe[
             datetime.datetime | None
         ] = msgspec.UNSET,
-        dms_disabled_until: values.Maybe[
+        dms_disabled_until: models.Maybe[
             datetime.datetime | None
         ] = msgspec.UNSET,
     ) -> models.IncidentsData:
@@ -252,28 +241,26 @@ class ModerationMethods(base.Caller):
                 other outside the server, for 24 hours at most. None
                 ends it now.
         """
-        return models.decode(
-            await self.request(
-                "PUT",
-                f"/guilds/{guild_id:d}/incident-actions",
-                json=values.given(
-                    invites_disabled_until=invites_disabled_until,
-                    dms_disabled_until=dms_disabled_until,
-                ),
-            ),
+        return await self._ask(
             models.IncidentsData,
+            "PUT",
+            f"/guilds/{guild_id:d}/incident-actions",
+            json=values.given(
+                invites_disabled_until=invites_disabled_until,
+                dms_disabled_until=dms_disabled_until,
+            ),
         )
 
     async def get_guild_audit_log(
         self,
         guild_id: int,
         *,
-        user_id: values.Maybe[int] = msgspec.UNSET,
-        target_id: values.Maybe[int] = msgspec.UNSET,
-        action_type: values.Maybe[models.AuditLogEvent] = msgspec.UNSET,
-        before: values.Maybe[int] = msgspec.UNSET,
-        after: values.Maybe[int] = msgspec.UNSET,
-        limit: values.Maybe[int] = msgspec.UNSET,
+        user_id: models.Maybe[int] = msgspec.UNSET,
+        target_id: models.Maybe[int] = msgspec.UNSET,
+        action_type: models.Maybe[models.AuditLogEvent] = msgspec.UNSET,
+        before: models.Maybe[int] = msgspec.UNSET,
+        after: models.Maybe[int] = msgspec.UNSET,
+        limit: models.Maybe[int] = msgspec.UNSET,
     ) -> models.AuditLog:
         """Returns who changed what in a server, the newest first.
 
@@ -293,29 +280,27 @@ class ModerationMethods(base.Caller):
                 oldest comes first.
             limit: How many, up to 100. It is 50 without this.
         """
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/guilds/{guild_id:d}/audit-logs",
-                query=values.given(
-                    user_id=user_id,
-                    target_id=target_id,
-                    action_type=action_type,
-                    before=before,
-                    after=after,
-                    limit=limit,
-                ),
-            ),
+        return await self._ask(
             models.AuditLog,
+            "GET",
+            f"/guilds/{guild_id:d}/audit-logs",
+            query=values.given(
+                user_id=user_id,
+                target_id=target_id,
+                action_type=action_type,
+                before=before,
+                after=after,
+                limit=limit,
+            ),
         )
 
     def guild_audit_log(
         self,
         guild_id: int,
         *,
-        user_id: values.Maybe[int] = msgspec.UNSET,
-        target_id: values.Maybe[int] = msgspec.UNSET,
-        action_type: values.Maybe[models.AuditLogEvent] = msgspec.UNSET,
+        user_id: models.Maybe[int] = msgspec.UNSET,
+        target_id: models.Maybe[int] = msgspec.UNSET,
+        action_type: models.Maybe[models.AuditLogEvent] = msgspec.UNSET,
         most: int | None = None,
     ) -> AsyncGenerator[models.AuditLogEntry]:
         """Reads who changed what in a server, the newest first.

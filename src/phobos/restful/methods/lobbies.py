@@ -6,7 +6,6 @@ import msgspec
 
 from phobos import models
 from phobos.restful import base
-from phobos.restful import inputs
 from phobos.restful import values
 
 
@@ -16,9 +15,9 @@ class LobbyMethods(base.Caller):
     async def create_lobby(
         self,
         *,
-        members: values.Maybe[Sequence[models.LobbyMember]] = msgspec.UNSET,
-        metadata: values.Maybe[Mapping[str, str] | None] = msgspec.UNSET,
-        idle_timeout_seconds: values.Maybe[int] = msgspec.UNSET,
+        members: models.Maybe[Sequence[models.LobbyMember]] = msgspec.UNSET,
+        metadata: models.Maybe[Mapping[str, str] | None] = msgspec.UNSET,
+        idle_timeout_seconds: models.Maybe[int] = msgspec.UNSET,
     ) -> models.Lobby:
         """Makes a room for the players of a game.
 
@@ -33,32 +32,28 @@ class LobbyMethods(base.Caller):
             idle_timeout_seconds: How long it stays when nobody is
                 there, from 5 to 604,800 seconds.
         """
-        return models.decode(
-            await self.request(
-                "POST",
-                "/lobbies",
-                json=values.given(
-                    members=members,
-                    metadata=metadata,
-                    idle_timeout_seconds=idle_timeout_seconds,
-                ),
-            ),
+        return await self._ask(
             models.Lobby,
+            "POST",
+            "/lobbies",
+            json=values.given(
+                members=members,
+                metadata=metadata,
+                idle_timeout_seconds=idle_timeout_seconds,
+            ),
         )
 
     async def get_lobby(self, lobby_id: int) -> models.Lobby:
         """Returns a room and the players in it."""
-        return models.decode(
-            await self.request("GET", f"/lobbies/{lobby_id:d}"), models.Lobby
-        )
+        return await self._ask(models.Lobby, "GET", f"/lobbies/{lobby_id:d}")
 
     async def modify_lobby(
         self,
         lobby_id: int,
         *,
-        members: values.Maybe[Sequence[models.LobbyMember]] = msgspec.UNSET,
-        metadata: values.Maybe[Mapping[str, str] | None] = msgspec.UNSET,
-        idle_timeout_seconds: values.Maybe[int] = msgspec.UNSET,
+        members: models.Maybe[Sequence[models.LobbyMember]] = msgspec.UNSET,
+        metadata: models.Maybe[Mapping[str, str] | None] = msgspec.UNSET,
+        idle_timeout_seconds: models.Maybe[int] = msgspec.UNSET,
     ) -> models.Lobby:
         """Changes a room. What you leave out stays as it is.
 
@@ -71,17 +66,15 @@ class LobbyMethods(base.Caller):
             idle_timeout_seconds: How long it stays when nobody is
                 there, from 5 to 604,800 seconds.
         """
-        return models.decode(
-            await self.request(
-                "PATCH",
-                f"/lobbies/{lobby_id:d}",
-                json=values.given(
-                    members=members,
-                    metadata=metadata,
-                    idle_timeout_seconds=idle_timeout_seconds,
-                ),
-            ),
+        return await self._ask(
             models.Lobby,
+            "PATCH",
+            f"/lobbies/{lobby_id:d}",
+            json=values.given(
+                members=members,
+                metadata=metadata,
+                idle_timeout_seconds=idle_timeout_seconds,
+            ),
         )
 
     async def delete_lobby(self, lobby_id: int) -> None:
@@ -96,9 +89,9 @@ class LobbyMethods(base.Caller):
         lobby_id: int,
         user_id: int,
         *,
-        metadata: values.Maybe[Mapping[str, str] | None] = msgspec.UNSET,
-        flags: values.Maybe[models.LobbyMemberFlags] = msgspec.UNSET,
-        additional_name: values.Maybe[str | None] = msgspec.UNSET,
+        metadata: models.Maybe[Mapping[str, str] | None] = msgspec.UNSET,
+        flags: models.Maybe[models.LobbyMemberFlags] = msgspec.UNSET,
+        additional_name: models.Maybe[str | None] = msgspec.UNSET,
     ) -> models.LobbyMember:
         """Puts a player into a room, or changes one who is there.
 
@@ -110,17 +103,15 @@ class LobbyMethods(base.Caller):
             additional_name: Another name, such as the one of their
                 character. None removes it.
         """
-        return models.decode(
-            await self.request(
-                "PUT",
-                f"/lobbies/{lobby_id:d}/members/{user_id:d}",
-                json=values.given(
-                    metadata=metadata,
-                    flags=flags,
-                    additional_name=additional_name,
-                ),
-            ),
+        return await self._ask(
             models.LobbyMember,
+            "PUT",
+            f"/lobbies/{lobby_id:d}/members/{user_id:d}",
+            json=values.given(
+                metadata=metadata,
+                flags=flags,
+                additional_name=additional_name,
+            ),
         )
 
     async def remove_member_from_lobby(
@@ -135,7 +126,7 @@ class LobbyMethods(base.Caller):
         )
 
     async def bulk_update_lobby_members(
-        self, lobby_id: int, *, members: Sequence[inputs.LobbyMemberUpdate]
+        self, lobby_id: int, *, members: Sequence[models.LobbyMemberUpdate]
     ) -> list[models.LobbyMember]:
         """Adds, changes or removes up to 25 players at once.
 
@@ -146,11 +137,11 @@ class LobbyMethods(base.Caller):
             lobby_id: The room.
             members: What happens to each player, from 1 to 25.
         """
-        return models.decode(
-            await self.request(
-                "POST", f"/lobbies/{lobby_id:d}/members/bulk", json=members
-            ),
+        return await self._ask(
             list[models.LobbyMember],
+            "POST",
+            f"/lobbies/{lobby_id:d}/members/bulk",
+            json=members,
         )
 
     async def create_lobby_channel_invite_for_user(
@@ -160,11 +151,10 @@ class LobbyMethods(base.Caller):
 
         Only this player can use it, only once, and only for an hour.
         """
-        return models.decode(
-            await self.request(
-                "POST", f"/lobbies/{lobby_id:d}/members/{user_id:d}/invites"
-            ),
+        return await self._ask(
             models.LobbyInvite,
+            "POST",
+            f"/lobbies/{lobby_id:d}/members/{user_id:d}/invites",
         )
 
     async def update_lobby_message_moderation_metadata(

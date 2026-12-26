@@ -7,6 +7,7 @@ import msgspec
 
 from phobos.models.applications import applications
 from phobos.models.basics import base
+from phobos.models.basics import connected
 from phobos.models.basics import links
 from phobos.models.basics import snowflakes
 from phobos.models.basics import unique
@@ -17,6 +18,7 @@ from phobos.models.guilds import members as members_lib
 from phobos.models.guilds import roles as roles_lib
 from phobos.models.messages import attachments as attachments_lib
 from phobos.models.messages import embeds as embeds_lib
+from phobos.models.messages import message_actions
 from phobos.models.messages import message_details
 from phobos.models.messages import message_types
 from phobos.models.messages import polls
@@ -44,6 +46,10 @@ class ForwardedMessage(base.Model, frozen=True, kw_only=True):
     sticker_items: tuple[stickers_lib.StickerItem, ...] = ()
     stickers: tuple[stickers_lib.Sticker, ...] = ()
 
+    def __post_init__(self) -> None:
+        """Says that the stickers can be from any server."""
+        connected.move(self.stickers, None)
+
 
 class MessageSnapshot(base.Model, frozen=True, kw_only=True):
     """A copy of a message, from the moment when someone forwarded it.
@@ -54,7 +60,9 @@ class MessageSnapshot(base.Model, frozen=True, kw_only=True):
     message: ForwardedMessage = ForwardedMessage()
 
 
-class Message(unique.Unique, frozen=True, kw_only=True):
+class Message(
+    message_actions.MessageActions, unique.Unique, frozen=True, kw_only=True
+):
     """A message in a channel."""
 
     channel_id: snowflakes.Snowflake
@@ -193,10 +201,18 @@ class Message(unique.Unique, frozen=True, kw_only=True):
     """
 
     def __post_init__(self) -> None:
-        """Tells the member who it is, because Discord does not."""
+        """Tells its parts what Discord does not tell them."""
+        super().__post_init__()
         if self.member is not None and self.member.user is None:
-            member = msgspec.structs.replace(self.member, user=self.author)
+            member = connected.replace(self.member, user=self.author)
             msgspec.structs.force_setattr(self, "member", member)
+        reference = self.message_reference
+        source = reference.guild_id if reference else None
+        connected.move(self.stickers, None)  # They can be from anywhere.
+        if self.flags & message_types.MessageFlags.IS_CROSSPOST:
+            connected.move((self.interaction, self.resolved), source)
+        if source is not None and source != self.guild_id:
+            connected.move(self.referenced_message, source)
 
     @property
     def referenced_message(self) -> "Message | None":
@@ -295,7 +311,7 @@ class Resolved(base.Model, frozen=True, kw_only=True):
         """Tells the members who they are, because Discord does not."""
         if self.members:
             members = {
-                key: msgspec.structs.replace(
+                key: connected.replace(
                     member, user=member.user or self.users.get(key)
                 )
                 for key, member in self.members.items()

@@ -2,8 +2,6 @@
 
 from typing import ClassVar, override
 
-import msgspec
-
 from phobos import events
 from phobos import models
 from phobos.cache import base
@@ -64,7 +62,7 @@ class Guilds(base.Table[models.Guild]):
     @override
     def learn(self, event: events.Event) -> None:
         if isinstance(event, events.GuildCreate | events.GuildUpdate):
-            self._put(base.copy_as(models.Guild, event))
+            self._put(models.copy_as(models.Guild, event))
         elif isinstance(event, events.GuildDelete):  # An outage.
             self._change(event.id, unavailable=True)
         elif isinstance(event, events.GuildEmojisUpdate):
@@ -86,12 +84,12 @@ class Guilds(base.Table[models.Guild]):
     def _change(self, guild_id: int, **fields: object) -> None:
         """Changes only these fields of a server, if it is here."""
         if guild := self._items.get(guild_id):
-            self._items[guild_id] = msgspec.structs.replace(guild, **fields)
+            self._items[guild_id] = models.replace(guild, **fields)
 
     def _put(self, guild: models.Guild) -> None:
         """Keeps a server, with its newest roles and channels."""
         channels, roles = self._channels, self._roles
-        self._items[guild.id] = msgspec.structs.replace(
+        self._items[guild.id] = models.replace(
             guild,
             channels=channels.of(guild.id) if channels else (),
             roles=roles.of(guild.id) if roles else (),

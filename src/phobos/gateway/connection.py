@@ -42,6 +42,7 @@ class Connection:
         inbox: queues.Inbox,
         outbox: queues.Outbox,
         before_identify: Callable[[], Awaitable[object]] | None,
+        rest: models.ModelCalls | None,
     ) -> None:
         """Joins the parts. Nothing happens before `run`.
 
@@ -51,12 +52,14 @@ class Connection:
             inbox: Takes the events.
             outbox: What to send once Discord has accepted the client.
             before_identify: Awaited before a new session starts.
+            rest: What the objects in the events use to act.
         """
         self._socket = socket
         self._session = session
         self._inbox = inbox
         self._outbox = outbox
         self._before_identify = before_identify
+        self._rest = rest
         self._clock = asyncio.get_running_loop()
         self._limiter = limits.SendLimiter()
         self._heartbeat = heartbeats.Heartbeat(self._beat)
@@ -175,7 +178,7 @@ class Connection:
         self._session.advance(frame.sequence)
         name = frame.name or ""
         try:
-            event = events.decode(name, frame.payload)
+            event = events.decode(name, frame.payload, client=self._rest)
         except errors.DecodeError as error:
             if name in _ANSWERS:
                 raise

@@ -6,11 +6,13 @@ import datetime
 import msgspec
 
 from phobos.models.basics import base
+from phobos.models.basics import connected
 from phobos.models.basics import enums
 from phobos.models.basics import images
 from phobos.models.basics import snowflakes
 from phobos.models.basics import unique
 from phobos.models.guilds import members
+from phobos.models.guilds import schedule_actions
 from phobos.models.users import users
 
 
@@ -167,7 +169,7 @@ class GuildScheduledEventUser(base.Model, frozen=True, kw_only=True):
     def __post_init__(self) -> None:
         """Tells the member who it is, because Discord does not."""
         if self.member is not None and self.member.user is None:
-            member = msgspec.structs.replace(self.member, user=self.user)
+            member = connected.replace(self.member, user=self.user)
             msgspec.structs.force_setattr(self, "member", member)
 
 
@@ -197,7 +199,12 @@ class GuildScheduledEventUserCount(base.Model, frozen=True, kw_only=True):
     """The same for single dates, by the ID of the exception."""
 
 
-class GuildScheduledEvent(unique.Unique, frozen=True, kw_only=True):
+class GuildScheduledEvent(
+    schedule_actions.GuildScheduledEventActions,
+    unique.Unique,
+    frozen=True,
+    kw_only=True,
+):
     """Something that will happen in a server."""
 
     guild_id: snowflakes.Snowflake | None = None

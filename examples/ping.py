@@ -17,7 +17,7 @@ app = bot.Bot(os.environ["DISCORD_TOKEN"])
 async def greet(event: events.MessageCreate) -> None:
     """Answers a person who mentions the bot."""
     if not event.author.bot and app.me in event.mentions:
-        await app.rest.send_message(event.channel_id, "Pong!")
+        await event.respond("Pong!")
 
 
 @app.command()

@@ -69,9 +69,13 @@ from phobos.models.applications.teams import TeamMemberRole
 from phobos.models.applications.teams import TeamMembershipState
 from phobos.models.basics.base import Custom
 from phobos.models.basics.base import Model
+from phobos.models.basics.base import connect
 from phobos.models.basics.base import convert
 from phobos.models.basics.base import decode
 from phobos.models.basics.base import encode
+from phobos.models.basics.connected import Connected
+from phobos.models.basics.connected import copy_as
+from phobos.models.basics.connected import replace
 from phobos.models.basics.enums import OpenEnum
 from phobos.models.basics.enums import OpenTextEnum
 from phobos.models.basics.images import with_size
@@ -79,6 +83,7 @@ from phobos.models.basics.locales import Locale
 from phobos.models.basics.secrets import Secret
 from phobos.models.basics.snowflakes import Snowflake
 from phobos.models.basics.unique import Unique
+from phobos.models.calls.calls import ModelCalls
 from phobos.models.channels.channels import Channel
 from phobos.models.channels.channels import ChannelFlags
 from phobos.models.channels.channels import ChannelType
@@ -88,10 +93,10 @@ from phobos.models.channels.channels import FollowedChannel
 from phobos.models.channels.channels import ForumLayoutType
 from phobos.models.channels.channels import ForumSortOrderType
 from phobos.models.channels.channels import ForumTag
-from phobos.models.channels.channels import PermissionOverwrite
-from phobos.models.channels.channels import PermissionOverwriteType
 from phobos.models.channels.channels import ThreadSearchTagSetting
 from phobos.models.channels.channels import VideoQualityMode
+from phobos.models.channels.overwrites import PermissionOverwrite
+from phobos.models.channels.overwrites import PermissionOverwriteType
 from phobos.models.channels.stages import StageInstance
 from phobos.models.channels.stages import StageInstancePrivacyLevel
 from phobos.models.channels.thread_lists import CreatedThread
@@ -326,6 +331,13 @@ from phobos.models.moderation.auto_moderation import AutoModerationTriggerType
 from phobos.models.moderation.bans import Ban
 from phobos.models.moderation.bans import BulkBan
 from phobos.models.moderation.bans import GuildPrune
+from phobos.models.sending.drafts import Draft
+from phobos.models.sending.drafts import Upload
+from phobos.models.sending.inputs import ChannelPosition
+from phobos.models.sending.inputs import LobbyMemberUpdate
+from phobos.models.sending.inputs import Maybe
+from phobos.models.sending.inputs import NewForumTag
+from phobos.models.sending.inputs import RolePosition
 from phobos.models.users.connections import ApplicationRoleConnection
 from phobos.models.users.connections import ApplicationRoleConnectionMetadata
 from phobos.models.users.connections import (
@@ -414,6 +426,7 @@ __all__ = [
     "ChannelFlags",
     "ChannelMention",
     "ChannelPins",
+    "ChannelPosition",
     "ChannelSelect",
     "ChannelType",
     "Checkbox",
@@ -431,6 +444,7 @@ __all__ = [
     "Component",
     "ComponentType",
     "ComputedPermissions",
+    "Connected",
     "Connection",
     "ConnectionService",
     "ConnectionVisibility",
@@ -441,6 +455,7 @@ __all__ = [
     "Custom",
     "DefaultMessageNotificationLevel",
     "DefaultReaction",
+    "Draft",
     "DynamicGameProfileField",
     "DynamicGameProfileFieldType",
     "Embed",
@@ -537,8 +552,10 @@ __all__ = [
     "LobbyInvite",
     "LobbyMember",
     "LobbyMemberFlags",
+    "LobbyMemberUpdate",
     "LobbyMessage",
     "Locale",
+    "Maybe",
     "Media",
     "MediaFlags",
     "MediaGallery",
@@ -563,8 +580,10 @@ __all__ = [
     "MessageSnapshot",
     "MessageType",
     "Model",
+    "ModelCalls",
     "Nameplate",
     "NameplatePalette",
+    "NewForumTag",
     "NewMemberAction",
     "NewMemberActionType",
     "OAuth2Key",
@@ -611,6 +630,7 @@ __all__ = [
     "Role",
     "RoleColors",
     "RoleFlags",
+    "RolePosition",
     "RoleSelect",
     "RoleSubscriptionData",
     "RoleTags",
@@ -664,6 +684,7 @@ __all__ = [
     "ThumbnailSize",
     "Unique",
     "UnknownComponent",
+    "Upload",
     "User",
     "UserFlags",
     "UserPrimaryGuild",
@@ -680,8 +701,11 @@ __all__ = [
     "WebhookType",
     "WelcomeScreen",
     "WelcomeScreenChannel",
+    "connect",
     "convert",
+    "copy_as",
     "decode",
     "encode",
+    "replace",
     "with_size",
 ]

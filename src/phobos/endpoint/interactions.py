@@ -52,7 +52,13 @@ class InteractionEndpoint:
             ...  # Your web server calls `door.handle` for each request.
     """
 
-    def __init__(self, public_key: str, handler: InteractionHandler) -> None:
+    def __init__(
+        self,
+        public_key: str,
+        handler: InteractionHandler,
+        *,
+        rest: models.ModelCalls | None = None,
+    ) -> None:
         """Reads the key, but starts nothing.
 
         Args:
@@ -62,6 +68,8 @@ class InteractionEndpoint:
                 do it with its `handle`. A bot with commands and buttons
                 needs an `async def` that calls `handle` of both. Each
                 one ignores what belongs to the other.
+            rest: A `restful.RESTClient`. With it, the objects in an
+                interaction can act, as in `event.member.ban()`.
 
         Raises:
             ValueError: This cannot be a public key.
@@ -81,6 +89,7 @@ class InteractionEndpoint:
                 "def, so it can wait."
             )
         self._handler = handler
+        self._rest = rest
         # Python may drop a task that nobody keeps.
         self._running: set[asyncio.Task[None]] = set()
 
@@ -137,7 +146,9 @@ class InteractionEndpoint:
             kind = models.decode(body, Interaction).type
             if kind is models.InteractionType.PING:
                 return http.HTTPStatus.OK, _PONG
-            event = models.decode(body, events.InteractionCreate)
+            event = models.decode(
+                body, events.InteractionCreate, client=self._rest
+            )
         except errors.DecodeError as error:
             _log.error(
                 "Phobos cannot read an interaction, so nobody answers it. %s",

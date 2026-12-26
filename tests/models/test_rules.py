@@ -37,8 +37,10 @@ NEEDED = {
     "Message.author",
     "Message.channel_id",
     "MessagePin.message",
+    "NewForumTag.name",
     "PollAnswer.answer_id",
     "Presence.user",
+    "RolePosition.position",
     "SearchMessage.author",
     "SearchMessage.channel_id",
     "SelectDefaultValue.type",
@@ -78,7 +80,23 @@ def kinds_in(annotation: object) -> Iterator[object]:
 
 
 def test_every_public_name_of_every_file_is_exported() -> None:
-    kept_inside = {"find_image", "find_invite", "find_message"}
+    # How things work inside, for the files of this part.
+    kept_inside = {
+        "Origin",
+        "Server",
+        "ServerID",
+        "find_guild_id",
+        "find_id",
+        "find_ids",
+        "find_image",
+        "find_invite",
+        "find_message",
+        "find_origin",
+        "find_server",
+        "find_user_id",
+        "move",
+        "read_from",
+    }
     found = set[str]()
     for file in pkgutil.walk_packages(models.__path__, "phobos.models."):
         module = importlib.import_module(file.name)
@@ -90,6 +108,11 @@ def test_every_public_name_of_every_file_is_exported() -> None:
             or isinstance(value, typing.TypeAliasType)
             if value.__module__ == module.__name__ and name[0] != "_"
         }
+
+    # `Member.ban` is public. The class that it is written in is not.
+    kept_inside |= {name for name in found if name.endswith("Actions")}
+    kept_inside |= {name for name in found if name.endswith("Calls")}
+    kept_inside.remove("ModelCalls")
 
     assert found - kept_inside == set(models.__all__)
 

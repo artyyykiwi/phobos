@@ -17,7 +17,7 @@ class CommandMethods(base.Caller):
         self,
         application_id: int,
         *,
-        with_localizations: values.Maybe[bool] = msgspec.UNSET,
+        with_localizations: models.Maybe[bool] = msgspec.UNSET,
     ) -> list[models.ApplicationCommand]:
         """Returns the bot's commands that work in every server.
 
@@ -26,25 +26,21 @@ class CommandMethods(base.Caller):
             with_localizations: Whether to return the names in all
                 languages, and not only in one.
         """
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/applications/{application_id:d}/commands",
-                query=values.given(with_localizations=with_localizations),
-            ),
+        return await self._ask(
             list[models.ApplicationCommand],
+            "GET",
+            f"/applications/{application_id:d}/commands",
+            query=values.given(with_localizations=with_localizations),
         )
 
     async def get_global_application_command(
         self, application_id: int, command_id: int
     ) -> models.ApplicationCommand:
         """Returns one of the commands that work in every server."""
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/applications/{application_id:d}/commands/{command_id:d}",
-            ),
+        return await self._ask(
             models.ApplicationCommand,
+            "GET",
+            f"/applications/{application_id:d}/commands/{command_id:d}",
         )
 
     async def create_global_application_command(
@@ -52,26 +48,26 @@ class CommandMethods(base.Caller):
         application_id: int,
         *,
         name: str,
-        type: values.Maybe[models.CommandType] = msgspec.UNSET,
-        description: values.Maybe[str] = msgspec.UNSET,
-        options: values.Maybe[Sequence[models.CommandOption]] = msgspec.UNSET,
-        default_member_permissions: values.Maybe[
+        type: models.Maybe[models.CommandType] = msgspec.UNSET,
+        description: models.Maybe[str] = msgspec.UNSET,
+        options: models.Maybe[Sequence[models.CommandOption]] = msgspec.UNSET,
+        default_member_permissions: models.Maybe[
             permissions_lib.Permissions | None
         ] = msgspec.UNSET,
-        nsfw: values.Maybe[bool] = msgspec.UNSET,
-        integration_types: values.Maybe[
+        nsfw: models.Maybe[bool] = msgspec.UNSET,
+        integration_types: models.Maybe[
             Sequence[models.ApplicationIntegrationType]
         ] = msgspec.UNSET,
-        contexts: values.Maybe[
+        contexts: models.Maybe[
             Sequence[models.InteractionContextType]
         ] = msgspec.UNSET,
-        handler: values.Maybe[
+        handler: models.Maybe[
             models.EntryPointCommandHandlerType
         ] = msgspec.UNSET,
-        name_localizations: values.Maybe[
+        name_localizations: models.Maybe[
             Mapping[models.Locale, str] | None
         ] = msgspec.UNSET,
-        description_localizations: values.Maybe[
+        description_localizations: models.Maybe[
             Mapping[models.Locale, str] | None
         ] = msgspec.UNSET,
     ) -> models.ApplicationCommand:
@@ -104,25 +100,23 @@ class CommandMethods(base.Caller):
             description_localizations: The description in other
                 languages, like the names.
         """
-        return models.decode(
-            await self.request(
-                "POST",
-                f"/applications/{application_id:d}/commands",
-                json=values.given(
-                    name=name,
-                    type=type,
-                    description=description,
-                    options=options,
-                    default_member_permissions=default_member_permissions,
-                    nsfw=nsfw,
-                    integration_types=integration_types,
-                    contexts=contexts,
-                    handler=handler,
-                    name_localizations=name_localizations,
-                    description_localizations=description_localizations,
-                ),
-            ),
+        return await self._ask(
             models.ApplicationCommand,
+            "POST",
+            f"/applications/{application_id:d}/commands",
+            json=values.given(
+                name=name,
+                type=type,
+                description=description,
+                options=options,
+                default_member_permissions=default_member_permissions,
+                nsfw=nsfw,
+                integration_types=integration_types,
+                contexts=contexts,
+                handler=handler,
+                name_localizations=name_localizations,
+                description_localizations=description_localizations,
+            ),
         )
 
     async def edit_global_application_command(
@@ -130,26 +124,26 @@ class CommandMethods(base.Caller):
         application_id: int,
         command_id: int,
         *,
-        name: values.Maybe[str] = msgspec.UNSET,
-        description: values.Maybe[str] = msgspec.UNSET,
-        options: values.Maybe[Sequence[models.CommandOption]] = msgspec.UNSET,
-        default_member_permissions: values.Maybe[
+        name: models.Maybe[str] = msgspec.UNSET,
+        description: models.Maybe[str] = msgspec.UNSET,
+        options: models.Maybe[Sequence[models.CommandOption]] = msgspec.UNSET,
+        default_member_permissions: models.Maybe[
             permissions_lib.Permissions | None
         ] = msgspec.UNSET,
-        nsfw: values.Maybe[bool] = msgspec.UNSET,
-        integration_types: values.Maybe[
+        nsfw: models.Maybe[bool] = msgspec.UNSET,
+        integration_types: models.Maybe[
             Sequence[models.ApplicationIntegrationType]
         ] = msgspec.UNSET,
-        contexts: values.Maybe[
+        contexts: models.Maybe[
             Sequence[models.InteractionContextType]
         ] = msgspec.UNSET,
-        handler: values.Maybe[
+        handler: models.Maybe[
             models.EntryPointCommandHandlerType
         ] = msgspec.UNSET,
-        name_localizations: values.Maybe[
+        name_localizations: models.Maybe[
             Mapping[models.Locale, str] | None
         ] = msgspec.UNSET,
-        description_localizations: values.Maybe[
+        description_localizations: models.Maybe[
             Mapping[models.Locale, str] | None
         ] = msgspec.UNSET,
     ) -> models.ApplicationCommand:
@@ -180,24 +174,22 @@ class CommandMethods(base.Caller):
             description_localizations: The description in other
                 languages, like the names.
         """
-        return models.decode(
-            await self.request(
-                "PATCH",
-                f"/applications/{application_id:d}/commands/{command_id:d}",
-                json=values.given(
-                    name=name,
-                    description=description,
-                    options=options,
-                    default_member_permissions=default_member_permissions,
-                    nsfw=nsfw,
-                    integration_types=integration_types,
-                    contexts=contexts,
-                    handler=handler,
-                    name_localizations=name_localizations,
-                    description_localizations=description_localizations,
-                ),
-            ),
+        return await self._ask(
             models.ApplicationCommand,
+            "PATCH",
+            f"/applications/{application_id:d}/commands/{command_id:d}",
+            json=values.given(
+                name=name,
+                description=description,
+                options=options,
+                default_member_permissions=default_member_permissions,
+                nsfw=nsfw,
+                integration_types=integration_types,
+                contexts=contexts,
+                handler=handler,
+                name_localizations=name_localizations,
+                description_localizations=description_localizations,
+            ),
         )
 
     async def delete_global_application_command(
@@ -217,7 +209,7 @@ class CommandMethods(base.Caller):
         application_id: int,
         guild_id: int,
         *,
-        with_localizations: values.Maybe[bool] = msgspec.UNSET,
+        with_localizations: models.Maybe[bool] = msgspec.UNSET,
     ) -> list[models.ApplicationCommand]:
         """Returns the bot's commands that work in one server.
 
@@ -227,27 +219,22 @@ class CommandMethods(base.Caller):
             with_localizations: Whether to return the names in all
                 languages, and not only in one.
         """
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/applications/{application_id:d}/guilds/{guild_id:d}"
-                "/commands",
-                query=values.given(with_localizations=with_localizations),
-            ),
+        return await self._ask(
             list[models.ApplicationCommand],
+            "GET",
+            f"/applications/{application_id:d}/guilds/{guild_id:d}/commands",
+            query=values.given(with_localizations=with_localizations),
         )
 
     async def get_guild_application_command(
         self, application_id: int, guild_id: int, command_id: int
     ) -> models.ApplicationCommand:
         """Returns one of the commands that work in one server."""
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/applications/{application_id:d}/guilds/{guild_id:d}"
-                f"/commands/{command_id:d}",
-            ),
+        return await self._ask(
             models.ApplicationCommand,
+            "GET",
+            f"/applications/{application_id:d}/guilds/{guild_id:d}"
+            f"/commands/{command_id:d}",
         )
 
     async def create_guild_application_command(
@@ -256,17 +243,17 @@ class CommandMethods(base.Caller):
         guild_id: int,
         *,
         name: str,
-        type: values.Maybe[models.CommandType] = msgspec.UNSET,
-        description: values.Maybe[str] = msgspec.UNSET,
-        options: values.Maybe[Sequence[models.CommandOption]] = msgspec.UNSET,
-        default_member_permissions: values.Maybe[
+        type: models.Maybe[models.CommandType] = msgspec.UNSET,
+        description: models.Maybe[str] = msgspec.UNSET,
+        options: models.Maybe[Sequence[models.CommandOption]] = msgspec.UNSET,
+        default_member_permissions: models.Maybe[
             permissions_lib.Permissions | None
         ] = msgspec.UNSET,
-        nsfw: values.Maybe[bool] = msgspec.UNSET,
-        name_localizations: values.Maybe[
+        nsfw: models.Maybe[bool] = msgspec.UNSET,
+        name_localizations: models.Maybe[
             Mapping[models.Locale, str] | None
         ] = msgspec.UNSET,
-        description_localizations: values.Maybe[
+        description_localizations: models.Maybe[
             Mapping[models.Locale, str] | None
         ] = msgspec.UNSET,
     ) -> models.ApplicationCommand:
@@ -294,23 +281,20 @@ class CommandMethods(base.Caller):
             description_localizations: The description in other
                 languages, like the names.
         """
-        return models.decode(
-            await self.request(
-                "POST",
-                f"/applications/{application_id:d}/guilds/{guild_id:d}"
-                "/commands",
-                json=values.given(
-                    name=name,
-                    type=type,
-                    description=description,
-                    options=options,
-                    default_member_permissions=default_member_permissions,
-                    nsfw=nsfw,
-                    name_localizations=name_localizations,
-                    description_localizations=description_localizations,
-                ),
-            ),
+        return await self._ask(
             models.ApplicationCommand,
+            "POST",
+            f"/applications/{application_id:d}/guilds/{guild_id:d}/commands",
+            json=values.given(
+                name=name,
+                type=type,
+                description=description,
+                options=options,
+                default_member_permissions=default_member_permissions,
+                nsfw=nsfw,
+                name_localizations=name_localizations,
+                description_localizations=description_localizations,
+            ),
         )
 
     async def edit_guild_application_command(
@@ -319,17 +303,17 @@ class CommandMethods(base.Caller):
         guild_id: int,
         command_id: int,
         *,
-        name: values.Maybe[str] = msgspec.UNSET,
-        description: values.Maybe[str] = msgspec.UNSET,
-        options: values.Maybe[Sequence[models.CommandOption]] = msgspec.UNSET,
-        default_member_permissions: values.Maybe[
+        name: models.Maybe[str] = msgspec.UNSET,
+        description: models.Maybe[str] = msgspec.UNSET,
+        options: models.Maybe[Sequence[models.CommandOption]] = msgspec.UNSET,
+        default_member_permissions: models.Maybe[
             permissions_lib.Permissions | None
         ] = msgspec.UNSET,
-        nsfw: values.Maybe[bool] = msgspec.UNSET,
-        name_localizations: values.Maybe[
+        nsfw: models.Maybe[bool] = msgspec.UNSET,
+        name_localizations: models.Maybe[
             Mapping[models.Locale, str] | None
         ] = msgspec.UNSET,
-        description_localizations: values.Maybe[
+        description_localizations: models.Maybe[
             Mapping[models.Locale, str] | None
         ] = msgspec.UNSET,
     ) -> models.ApplicationCommand:
@@ -355,22 +339,20 @@ class CommandMethods(base.Caller):
             description_localizations: The description in other
                 languages, like the names.
         """
-        return models.decode(
-            await self.request(
-                "PATCH",
-                f"/applications/{application_id:d}/guilds/{guild_id:d}"
-                f"/commands/{command_id:d}",
-                json=values.given(
-                    name=name,
-                    description=description,
-                    options=options,
-                    default_member_permissions=default_member_permissions,
-                    nsfw=nsfw,
-                    name_localizations=name_localizations,
-                    description_localizations=description_localizations,
-                ),
-            ),
+        return await self._ask(
             models.ApplicationCommand,
+            "PATCH",
+            f"/applications/{application_id:d}/guilds/{guild_id:d}"
+            f"/commands/{command_id:d}",
+            json=values.given(
+                name=name,
+                description=description,
+                options=options,
+                default_member_permissions=default_member_permissions,
+                nsfw=nsfw,
+                name_localizations=name_localizations,
+                description_localizations=description_localizations,
+            ),
         )
 
     async def delete_guild_application_command(
@@ -403,14 +385,11 @@ class CommandMethods(base.Caller):
             commands: The new commands. An empty list deletes all old
                 ones.
         """
-        return models.decode(
-            await self.request(
-                "PUT",
-                f"/applications/{application_id:d}/guilds/{guild_id:d}"
-                "/commands",
-                json=commands,
-            ),
+        return await self._ask(
             list[models.ApplicationCommand],
+            "PUT",
+            f"/applications/{application_id:d}/guilds/{guild_id:d}/commands",
+            json=commands,
         )
 
     async def get_guild_application_command_permissions(
@@ -420,13 +399,11 @@ class CommandMethods(base.Caller):
 
         Commands that nobody changed are missing.
         """
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/applications/{application_id:d}/guilds/{guild_id:d}"
-                "/commands/permissions",
-            ),
+        return await self._ask(
             list[models.GuildApplicationCommandPermissions],
+            "GET",
+            f"/applications/{application_id:d}/guilds/{guild_id:d}"
+            "/commands/permissions",
         )
 
     async def get_application_command_permissions(
@@ -436,11 +413,9 @@ class CommandMethods(base.Caller):
 
         If nobody changed that, this raises `errors.NotFoundError`.
         """
-        return models.decode(
-            await self.request(
-                "GET",
-                f"/applications/{application_id:d}/guilds/{guild_id:d}"
-                f"/commands/{command_id:d}/permissions",
-            ),
+        return await self._ask(
             models.GuildApplicationCommandPermissions,
+            "GET",
+            f"/applications/{application_id:d}/guilds/{guild_id:d}"
+            f"/commands/{command_id:d}/permissions",
         )

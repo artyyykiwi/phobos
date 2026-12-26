@@ -85,3 +85,17 @@ class Integration(unique.Unique, frozen=True, kw_only=True):
 
     guild: guilds.Guild | None = None
     """The server. Only someone's linked accounts have it."""
+
+    async def delete(self, *, reason: str | None = None) -> None:
+        """Removes this service or this bot from the server.
+
+        Its webhooks go too, and its bot is kicked.
+
+        The bot needs the permission MANAGE_GUILD.
+
+        Args:
+            reason: The text for the server's audit log.
+        """
+        await self._client.delete_guild_integration(
+            self._server, self.id, reason=reason
+        )

@@ -1,7 +1,5 @@
 """Which account the bot has."""
 
-import msgspec
-
 from phobos import errors
 from phobos import events
 from phobos import listeners
@@ -38,4 +36,4 @@ class Account(listeners.NamedListener):
         """Learns a new name or picture."""
         # Two objects are equal only if one has the class of the other.
         # So the event itself would equal no user in a message.
-        self._user = models.User(**msgspec.structs.asdict(event))
+        self._user = models.copy_as(models.User, event)

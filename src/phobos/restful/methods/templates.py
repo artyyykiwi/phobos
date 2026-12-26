@@ -14,11 +14,10 @@ class TemplateMethods(base.Caller):
         self, template_code: str
     ) -> models.GuildTemplate:
         """Returns a template, also one of another server."""
-        return models.decode(
-            await self.request(
-                "GET", f"/guilds/templates/{values.part(template_code)}"
-            ),
+        return await self._ask(
             models.GuildTemplate,
+            "GET",
+            f"/guilds/templates/{values.part(template_code)}",
         )
 
     async def get_guild_templates(
@@ -28,9 +27,10 @@ class TemplateMethods(base.Caller):
 
         The bot needs the permission MANAGE_GUILD.
         """
-        return models.decode(
-            await self.request("GET", f"/guilds/{guild_id:d}/templates"),
+        return await self._ask(
             list[models.GuildTemplate],
+            "GET",
+            f"/guilds/{guild_id:d}/templates",
         )
 
     async def create_guild_template(
@@ -38,7 +38,7 @@ class TemplateMethods(base.Caller):
         guild_id: int,
         *,
         name: str,
-        description: values.Maybe[str | None] = msgspec.UNSET,
+        description: models.Maybe[str | None] = msgspec.UNSET,
     ) -> models.GuildTemplate:
         """Makes a template of a server: its channels and its roles.
 
@@ -52,13 +52,11 @@ class TemplateMethods(base.Caller):
             name: Up to 100 characters.
             description: What it is for, up to 120 characters.
         """
-        return models.decode(
-            await self.request(
-                "POST",
-                f"/guilds/{guild_id:d}/templates",
-                json=values.given(name=name, description=description),
-            ),
+        return await self._ask(
             models.GuildTemplate,
+            "POST",
+            f"/guilds/{guild_id:d}/templates",
+            json=values.given(name=name, description=description),
         )
 
     async def sync_guild_template(
@@ -68,12 +66,10 @@ class TemplateMethods(base.Caller):
 
         The bot needs the permission MANAGE_GUILD.
         """
-        return models.decode(
-            await self.request(
-                "PUT",
-                f"/guilds/{guild_id:d}/templates/{values.part(template_code)}",
-            ),
+        return await self._ask(
             models.GuildTemplate,
+            "PUT",
+            f"/guilds/{guild_id:d}/templates/{values.part(template_code)}",
         )
 
     async def modify_guild_template(
@@ -81,8 +77,8 @@ class TemplateMethods(base.Caller):
         guild_id: int,
         template_code: str,
         *,
-        name: values.Maybe[str] = msgspec.UNSET,
-        description: values.Maybe[str | None] = msgspec.UNSET,
+        name: models.Maybe[str] = msgspec.UNSET,
+        description: models.Maybe[str | None] = msgspec.UNSET,
     ) -> models.GuildTemplate:
         """Changes the name or the description of a template.
 
@@ -95,13 +91,11 @@ class TemplateMethods(base.Caller):
             description: What it is for, up to 120 characters. None
                 removes it.
         """
-        return models.decode(
-            await self.request(
-                "PATCH",
-                f"/guilds/{guild_id:d}/templates/{values.part(template_code)}",
-                json=values.given(name=name, description=description),
-            ),
+        return await self._ask(
             models.GuildTemplate,
+            "PATCH",
+            f"/guilds/{guild_id:d}/templates/{values.part(template_code)}",
+            json=values.given(name=name, description=description),
         )
 
     async def delete_guild_template(
@@ -111,10 +105,8 @@ class TemplateMethods(base.Caller):
 
         The bot needs the permission MANAGE_GUILD.
         """
-        return models.decode(
-            await self.request(
-                "DELETE",
-                f"/guilds/{guild_id:d}/templates/{values.part(template_code)}",
-            ),
+        return await self._ask(
             models.GuildTemplate,
+            "DELETE",
+            f"/guilds/{guild_id:d}/templates/{values.part(template_code)}",
         )

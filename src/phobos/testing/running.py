@@ -1,6 +1,8 @@
 """Uses commands as a person would, but without any network."""
 
+from collections.abc import Iterator
 import itertools
+import re
 from typing import Any, Final, override
 
 from phobos import chat
@@ -9,6 +11,7 @@ from phobos import errors
 from phobos import events
 from phobos import interactions
 from phobos import models
+from phobos.testing import calls
 from phobos.testing import contexts
 
 _PREFIX: Final = "!"
@@ -36,7 +39,8 @@ async def run(
         context: Who uses it. Without one, somebody who may do nothing
             special, in a server.
         **options: What the person enters, as Discord would send it. A
-            person, a channel or a role is an ID, and a file is a
+            person, a channel or a role is an ID. For an option of the
+            type `models.Member` it is one, and a file is a
             `models.Attachment`.
 
     Returns:
@@ -46,6 +50,8 @@ async def run(
         errors.BadValueError: Discord would not let anybody enter that.
         errors.CommandError: Something in the command is wrong.
         errors.NotSharedError: `shared` of the context misses a value.
+        ValueError: `rest.answers` of the context misses an answer that
+            the command needs.
         Exception: What the command raised and nobody has handled.
     """
     if not _is_command(command):
@@ -62,7 +68,11 @@ async def run(
         checks=tuple(command.checks),
         hooks=tuple(command.hooks),
     )
-    await stage.registry.run(found, context, _read(command, options))
+    values = {
+        name: context.rest.connect(value)
+        for name, value in _read(command, options).items()
+    }
+    await stage.registry.run(found, context, values)
     return stage.finish()
 
 
@@ -106,17 +116,22 @@ def message(
         dispatcher.dispatch(testing.message("hi"))
 
     Args:
-        text: What they wrote.
+        text: What they wrote. A person in it, such as `<@5>`, is in
+            `mentions` too.
         context: Who wrote it, and where.
     """
     context = context or contexts.FakeContext()
     number = models.Snowflake(next(_ids))
-    return events.MessageCreate(
-        id=number,
-        channel_id=context.channel_id or number,
-        guild_id=context.guild_id,
-        author=context.user,
-        content=text,
+    return context.rest.connect(
+        events.MessageCreate(
+            id=number,
+            channel_id=context.channel_id or number,
+            guild_id=context.guild_id,
+            author=context.user,
+            member=context.member,
+            content=text,
+            mentions=tuple(_find_mentions(text, context)),
+        )
     )
 
 
@@ -149,6 +164,7 @@ class _Stage:
     def finish(self) -> list[contexts.Answer]:
         """Returns the answers, or raises what went wrong."""
         if self._error is not None:
+            calls.explain(self._error, self._context.rest)
             raise self._error
         return self._context.answers
 
@@ -176,6 +192,18 @@ class _Reader(chat.ChatReader):
         self, event: events.MessageCreate
     ) -> interactions.Context:
         return self._context
+
+
+def _find_mentions(
+    text: str, context: contexts.FakeContext
+) -> Iterator[models.MentionedUser]:
+    """Finds everybody in a text, as Discord does."""
+    for number in dict.fromkeys(re.findall(r"<@!?([0-9]+)>", text)):
+        yield models.MentionedUser(
+            id=models.Snowflake(number),
+            username=f"person{number}",
+            member=models.Member() if context.guild_id else None,
+        )
 
 
 def _is_command(value: object) -> bool:

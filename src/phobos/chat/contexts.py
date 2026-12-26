@@ -95,6 +95,7 @@ class ChatContext(interactions.Context):
         """
         super().__init__(
             user=event.author,
+            member=event.member,
             guild_id=event.guild_id,
             channel_id=event.channel_id,
         )

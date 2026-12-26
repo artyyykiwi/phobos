@@ -11,6 +11,7 @@ from phobos import interactions
 from phobos import layouts
 from phobos import models
 from phobos import permissions as permissions_lib
+from phobos.testing import calls
 
 _NOTHING: Final = permissions_lib.Permissions(0)
 _ids: Final = itertools.count(1)
@@ -33,6 +34,9 @@ class Answer(msgspec.Struct, frozen=True, kw_only=True):
 
 class FakeContext(interactions.Context):
     """Pretends to be someone, and keeps every answer.
+
+    `rest.calls` is what a command did with the methods of models, such
+    as `member.ban`. See `FakeRESTClient`.
 
     Example:
         moderator = testing.FakeContext(
@@ -64,8 +68,13 @@ class FakeContext(interactions.Context):
         """
         if user is None:
             user = models.User(id=models.Snowflake(next(_ids)), username="ada")
+        self.rest = calls.FakeRESTClient(guild_id=guild_id)
+        """What the methods of models call, such as `user.send`."""
+
+        member = None if guild_id is None else models.Member(user=user)
         super().__init__(
-            user=user,
+            user=self.rest.connect(user),
+            member=self.rest.connect(member),
             guild_id=None if guild_id is None else models.Snowflake(guild_id),
             channel_id=models.Snowflake(channel_id),
         )
@@ -83,6 +92,7 @@ class FakeContext(interactions.Context):
     def start_again(self, *, in_chat: bool = False) -> None:
         """Forgets the last use. `run` and `say` call this."""
         self.answers = []
+        self.rest.calls = []
         self.form = None
         self.is_in_chat = in_chat
         self.is_answered = self.is_private = False

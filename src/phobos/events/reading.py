@@ -131,12 +131,19 @@ _WITH_PRESENCES: Final[frozenset[type[base.Event]]] = frozenset(
 )
 
 
-def decode(name: str, raw: bytes | msgspec.Raw) -> base.Event:
+def decode(
+    name: str,
+    raw: bytes | msgspec.Raw,
+    *,
+    client: models.ModelCalls | None = None,
+) -> base.Event:
     """Reads one event.
 
     Args:
         name: Discord's name, such as `MESSAGE_CREATE`.
         raw: The JSON of the event itself, without the frame around it.
+        client: What the objects in the event use to act, such as a
+            `restful.RESTClient`. Without it, they cannot.
 
     Returns:
         The event, or an `UnknownEvent` that keeps the JSON.
@@ -150,8 +157,9 @@ def decode(name: str, raw: bytes | msgspec.Raw) -> base.Event:
     if bytes(raw) == b"null":
         raw = b"{}"  # Some events carry no data at all.
     try:
-        return models.decode(raw, kind)
+        return models.decode(raw, kind, client=client)
     except errors.DecodeError:
         if kind not in _WITH_PRESENCES:
             raise
-    return models.decode(presences.drop_strange(bytes(raw)), kind)
+    known = presences.drop_strange(bytes(raw))
+    return models.decode(known, kind, client=client)

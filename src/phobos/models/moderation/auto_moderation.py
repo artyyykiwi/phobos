@@ -4,6 +4,7 @@ from phobos.models.basics import base
 from phobos.models.basics import enums
 from phobos.models.basics import snowflakes
 from phobos.models.basics import unique
+from phobos.models.moderation import rule_actions
 
 
 class AutoModerationEventType(enums.OpenEnum):
@@ -142,7 +143,12 @@ class AutoModerationAction(
     metadata: AutoModerationActionMetadata = AutoModerationActionMetadata()
 
 
-class AutoModerationRule(unique.Unique, frozen=True, kw_only=True):
+class AutoModerationRule(
+    rule_actions.AutoModerationRuleActions,
+    unique.Unique,
+    frozen=True,
+    kw_only=True,
+):
     """What is forbidden in a server, and what happens then.
 
     A bot needs the permission `MANAGE_GUILD` to see or change rules.

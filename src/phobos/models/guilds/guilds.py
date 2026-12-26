@@ -15,6 +15,7 @@ from phobos.models.channels import channels as channels_lib
 from phobos.models.expressions import emojis as emojis_lib
 from phobos.models.expressions import stickers as stickers_lib
 from phobos.models.guilds import features as features_lib
+from phobos.models.guilds import guild_actions
 from phobos.models.guilds import onboarding
 from phobos.models.guilds import roles as roles_lib
 
@@ -176,7 +177,9 @@ class GuildPreview(unique.Unique, frozen=True, kw_only=True):
         )
 
 
-class Guild(GuildPreview, frozen=True, kw_only=True):
+class Guild(
+    guild_actions.GuildActions, GuildPreview, frozen=True, kw_only=True
+):
     """A server.
 
     Many places hold only a part of one. A server that is `unavailable`

@@ -3,6 +3,7 @@
 from phobos.models.basics import enums
 from phobos.models.basics import snowflakes
 from phobos.models.basics import unique
+from phobos.models.channels import stage_actions
 
 
 class StageInstancePrivacyLevel(enums.OpenEnum):
@@ -15,7 +16,12 @@ class StageInstancePrivacyLevel(enums.OpenEnum):
     """Only people in the server."""
 
 
-class StageInstance(unique.Unique, frozen=True, kw_only=True):
+class StageInstance(
+    stage_actions.StageInstanceActions,
+    unique.Unique,
+    frozen=True,
+    kw_only=True,
+):
     """A talk that is live in a stage channel."""
 
     guild_id: snowflakes.Snowflake | None = None
