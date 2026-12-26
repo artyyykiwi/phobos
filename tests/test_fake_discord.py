@@ -249,3 +249,49 @@ async def test_the_fake_turns_a_follow_up_after_thinking_into_an_edit():
         await rest.delete_answer(9, one_time)
         with pytest.raises(errors.NotFoundError):
             await rest.edit_answer(9, one_time, "Gone")
+
+
+async def greet(url: str, shard: tuple[int, int]) -> dict | int | None:
+    """Starts one shard, and returns the answer or the close code."""
+    async with (
+        aiohttp.ClientSession() as http,
+        http.ws_connect(url) as socket,
+    ):
+        await socket.receive_json()  # HELLO
+        await socket.send_json(
+            {"op": 2, "d": {"token": "fake-token", "shard": shard}}
+        )
+        answer = await socket.receive()
+        if answer.type is aiohttp.WSMsgType.TEXT:
+            return json.loads(answer.data)
+        return socket.close_code
+
+
+async def test_the_fake_refuses_shards_that_start_too_early():
+    async with fake_discord.FakeGateway() as discord:
+        discord.max_concurrency = 2
+        first = await greet(discord.url, (0, 4))
+        other_group = await greet(discord.url, (1, 4))
+        too_early = await greet(discord.url, (2, 4))
+        discord.start_pause = 0
+        in_time = await greet(discord.url, (2, 4))
+
+        assert discord.refused_starts == 1
+        assert discord.find_session(2) is discord.session
+
+    assert isinstance(first, dict)
+    assert isinstance(other_group, dict)
+    assert isinstance(in_time, dict)
+    assert first["d"]["shard"] == [0, 4]
+    assert other_group["d"]["shard"] == [1, 4]
+    assert too_early == {"op": 9, "d": False, "s": None, "t": None}
+    assert in_time["d"]["shard"] == [2, 4]
+
+
+async def test_the_fake_can_refuse_one_shard():
+    async with fake_discord.FakeGateway() as discord:
+        discord.refusals = {1: 4010}
+
+        assert isinstance(await greet(discord.url, (0, 2)), dict)
+        assert await greet(discord.url, (1, 2)) == 4010
+        assert [session.shard for session in discord.sessions] == [(0, 2)]

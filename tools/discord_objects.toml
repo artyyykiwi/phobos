@@ -487,6 +487,21 @@ examples = [
 docs = ["resources/webhook.mdx#Webhook Types"]
 api = ["WebhookTypes"]
 
+[classes."events.ThreadListSync"]
+docs = ["events/gateway-events.mdx#Thread List Sync Event Fields"]
+
+[classes."events.ThreadCreate"]
+docs = ["resources/channel.mdx#Channel Structure"]
+
+[classes."events.ThreadCreate".differences]
+newly_created = "Only a sentence under Thread Create names it"
+
+[classes."events.ThreadDelete"]
+partial_of = ["resources/channel.mdx#Channel Structure"]
+
+[classes."events.ThreadUpdate"]
+docs = ["resources/channel.mdx#Channel Structure"]
+
 [classes."events.ChannelCreate"]
 docs = ["resources/channel.mdx#Channel Structure"]
 
@@ -1262,6 +1277,21 @@ guilds = "Discord calls them unavailable guilds, which have no table. A Guild wi
 
 [classes."events.GuildMemberRemove"]
 docs = ["events/gateway-events.mdx#Guild Member Remove Event Fields"]
+
+[classes."events.GuildMemberUpdate"]
+docs = ["events/gateway-events.mdx#Guild Member Update Event Fields"]
+
+[classes."events.GuildRoleCreate"]
+docs = ["events/gateway-events.mdx#Guild Role Create Event Fields"]
+
+[classes."events.GuildRoleUpdate"]
+docs = ["events/gateway-events.mdx#Guild Role Update Event Fields"]
+
+[classes."events.GuildRoleDelete"]
+docs = ["events/gateway-events.mdx#Guild Role Delete Event Fields"]
+
+[classes."events.MessageDeleteBulk"]
+docs = ["events/gateway-events.mdx#Message Delete Bulk Event Fields"]
 
 [classes."events.MessageDelete"]
 docs = ["events/gateway-events.mdx#Message Delete Event Fields"]

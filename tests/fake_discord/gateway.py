@@ -186,6 +186,10 @@ class FakeSession:
         """Starts with no events."""
         self.name = name
         self.identify = identify
+        self.shard: tuple[int, int] = tuple(identify.get("shard", (0, 1)))
+        """The number of the connection, and how many there are."""
+
+        self.started_at = asyncio.get_running_loop().time()
         self.is_over = False
         """Discord refuses to resume a session that is over."""
 
@@ -250,6 +254,16 @@ class FakeGateway:
         self.refusal: int | None = None
         """Answers every greeting with this close code."""
 
+        self.refusals: dict[int, int] = {}
+        """A close code for each shard that may not start."""
+
+        self.max_concurrency: int | None = None
+        """How many shards may start at once. A greeting that comes too
+        early is refused with INVALID_SESSION. `None` allows any number."""
+
+        self.start_pause = 5.0
+        """The seconds between two starts that Discord counts together."""
+
         self.ready: dict[str, object] = {}
         """Fields of READY that replace the usual ones."""
 
@@ -258,6 +272,9 @@ class FakeGateway:
 
         self.sessions: list[FakeSession] = []
         """Every session that started. The newest is last."""
+
+        self.refused_starts = 0
+        """How many greetings came too early."""
 
         self._runner: web.AppRunner | None = None
 
@@ -297,6 +314,14 @@ class FakeGateway:
         """Sends an event to the newest session. Waits for the first."""
         await waiting.until(lambda: self.sessions)
         await self.session.send(name, data)
+
+    def find_session(self, number: int) -> FakeSession:
+        """Returns the newest session of one shard."""
+        return next(
+            session
+            for session in reversed(self.sessions)
+            if session.shard[0] == number
+        )
 
     async def _answer(self, request: web.Request) -> web.StreamResponse:
         """Serves one connection until it ends."""
@@ -369,8 +394,15 @@ class FakeGateway:
     async def _start(
         self, connection: FakeConnection, identify: dict[str, Any]
     ) -> None:
-        """Starts a session."""
+        """Starts a session, or refuses it."""
         session = FakeSession(f"session-{len(self.sessions)}", identify)
+        if session.shard[0] in self.refusals:
+            await connection.close(self.refusals[session.shard[0]])
+            return
+        if self._is_too_early(session):
+            self.refused_starts += 1
+            await connection.send(Opcode.INVALID_SESSION, False)
+            return
         session.connection = connection
         self.sessions.append(session)
         ready: dict[str, object] = {
@@ -380,7 +412,18 @@ class FakeGateway:
             "session_id": session.name,
             "resume_gateway_url": f"{self.url}/resume",
         }
+        if "shard" in identify:
+            ready["shard"] = identify["shard"]
         await session.send("READY", ready | self.ready)
+
+    def _is_too_early(self, session: FakeSession) -> bool:
+        """Compares it with the starts that Discord counts with it."""
+        most = self.max_concurrency
+        return most is not None and any(
+            other.shard[0] % most == session.shard[0] % most
+            and session.started_at - other.started_at < self.start_pause
+            for other in self.sessions
+        )
 
     async def _resume(
         self, connection: FakeConnection, resume: dict[str, Any]

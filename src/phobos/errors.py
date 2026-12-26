@@ -157,6 +157,10 @@ class NoValueError(PhobosError, AttributeError):
     """An option has no value, because nobody used the command yet."""
 
 
+class NotCachedError(PhobosError):
+    """A cache is asked for something that it does not keep."""
+
+
 def did_you_mean(written: str, known: Iterable[str]) -> str:
     """Returns ` Did you mean ...?`, or nothing if no name is close.
 

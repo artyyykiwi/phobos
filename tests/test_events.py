@@ -70,6 +70,71 @@ def test_an_outage_is_not_a_goodbye() -> None:
     assert not goodbye.is_outage
 
 
+def test_threads_tell_what_a_cache_needs() -> None:
+    thread = {"id": "7", "type": 11, "guild_id": "1", "parent_id": "2"}
+    created = read("THREAD_CREATE", thread | {"newly_created": True})
+    updated = read(
+        "THREAD_UPDATE",
+        thread | {"thread_metadata": {"archived": True, "locked": False}},
+    )
+    deleted = read("THREAD_DELETE", thread)
+
+    assert isinstance(created, events.ThreadCreate)
+    assert created.newly_created
+    assert created.thread_metadata is None
+    assert isinstance(updated, events.ThreadUpdate)
+    assert updated.thread_metadata is not None
+    assert updated.thread_metadata.archived
+    assert isinstance(deleted, events.ThreadDelete)
+    assert deleted.type is models.ChannelType.PUBLIC_THREAD
+    assert deleted.parent_id == 2
+
+
+def test_a_thread_sync_tells_a_whole_server_from_no_channel() -> None:
+    whole = read("THREAD_LIST_SYNC", {"guild_id": "1", "threads": []})
+    some = read("THREAD_LIST_SYNC", {"guild_id": "1", "channel_ids": ["2"]})
+
+    assert isinstance(whole, events.ThreadListSync)
+    assert whole.channel_ids is None
+    assert isinstance(some, events.ThreadListSync)
+    assert some.channel_ids == (2,)
+
+
+def test_roles_and_members_name_their_server() -> None:
+    role = {"id": "5", "name": "Helper"}
+    created = read("GUILD_ROLE_CREATE", {"guild_id": "1", "role": role})
+    updated = read("GUILD_ROLE_UPDATE", {"guild_id": "1", "role": role})
+    deleted = read("GUILD_ROLE_DELETE", {"guild_id": "1", "role_id": "5"})
+    member = read(
+        "GUILD_MEMBER_UPDATE",
+        {"guild_id": "1", "user": {"id": "100"}, "roles": ["5"]},
+    )
+
+    assert isinstance(created, events.GuildRoleCreate)
+    assert isinstance(updated, events.GuildRoleUpdate)
+    assert created.role.name == updated.role.name == "Helper"
+    assert isinstance(deleted, events.GuildRoleDelete)
+    assert deleted.role_id == 5
+    assert isinstance(member, events.GuildMemberUpdate)
+    assert member.roles == (5,)
+
+
+def test_many_messages_can_go_at_once() -> None:
+    event = read("MESSAGE_DELETE_BULK", {"ids": ["1", "2"], "channel_id": "3"})
+
+    assert isinstance(event, events.MessageDeleteBulk)
+    assert event.ids == (1, 2)
+
+
+def test_ready_names_the_shard() -> None:
+    event = read(
+        "READY", {"user": {"id": "1"}, "session_id": "s", "shard": [1, 4]}
+    )
+
+    assert isinstance(event, events.Ready)
+    assert event.shard == (1, 4)
+
+
 def test_the_name_comes_from_the_class() -> None:
     assert events.KINDS["MESSAGE_CREATE"] is events.MessageCreate
     assert events.KINDS["GUILD_MEMBER_ADD"] is events.GuildMemberAdd

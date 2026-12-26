@@ -4,14 +4,17 @@
 about each line that ends with `# wrong`, and about nothing else.
 """
 
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, AsyncIterator
 import contextlib
-from typing import Annotated, assert_type, override
+from typing import Annotated, Protocol, assert_type, override
 
+from phobos import cache
 from phobos import chat
 from phobos import commands
+from phobos import endpoint
 from phobos import errors
 from phobos import events
+from phobos import gateway
 from phobos import hooks
 from phobos import interactions
 from phobos import listeners
@@ -19,6 +22,7 @@ from phobos import models
 from phobos import options
 from phobos import permissions
 from phobos import restful
+from phobos import sharding
 from phobos import shared
 
 type Context = interactions.Context
@@ -271,6 +275,24 @@ def use_chat(
     chat.ChatReader(rest, registry)  # wrong
 
 
+async def use_endpoint(key: str, registry: commands.CommandRegistry) -> None:
+    """Takes a request the way a web server does."""
+    async with endpoint.InteractionEndpoint(key, registry.handle) as door:
+        status, body = await door.handle(b"{}", "signature", "timestamp")
+        await door.handle(b"{}", None, None)
+        await door.handle("{}", "signature", "timestamp")  # wrong
+        assert_type(status, int)
+        assert_type(body, bytes)
+    endpoint.InteractionEndpoint(key, use)  # wrong
+    endpoint.InteractionEndpoint(key, by_type)  # wrong
+    endpoint.InteractionEndpoint(key, registry)  # wrong
+    endpoint.InteractionEndpoint(key, no_answer)  # wrong
+
+
+def no_answer(event: events.InteractionCreate) -> None:
+    """This has no `async`."""
+
+
 async def use_commands(rest: restful.RESTClient) -> None:
     """Adds commands the way a user does."""
     registry = commands.CommandRegistry(rest)
@@ -345,3 +367,41 @@ async def use_commands(rest: restful.RESTClient) -> None:
     hooks.Needs(permissions.Permissions.BAN_MEMBERS)
     hooks.Needs("BAN_MEMBERS")  # wrong
     raise errors.CheckFailedError("No.")
+
+
+memory = cache.Cache(members=True)
+assert_type(memory.guilds[1].name, str)
+assert_type(memory.members[1][2].nick, str | None)
+memory.guilds[1] = memory.guilds[2]  # wrong
+dispatcher.add_listener(memory)
+
+
+class Gateway(Protocol):
+    """What a bot needs from its connection."""
+
+    @property
+    def dropped(self) -> int:
+        """How many events were lost."""
+        ...
+
+    def __aiter__(self) -> AsyncIterator[events.Event]:
+        """Yields the events."""
+        ...
+
+    async def update_voice_state(
+        self,
+        guild_id: int,
+        channel_id: int | None,
+        *,
+        self_mute: bool = False,
+        self_deaf: bool = False,
+    ) -> None:
+        """Joins a voice channel."""
+        ...
+
+
+def take_either(
+    one: gateway.GatewayClient, many: sharding.ShardedGateway
+) -> list[Gateway]:
+    """A bot works with one connection and with many."""
+    return [one, many]

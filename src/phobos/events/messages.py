@@ -36,9 +36,17 @@ class MessageUpdate(models.Message, MessageEvent, frozen=True, kw_only=True):
 class MessageDelete(models.Model, MessageEvent, frozen=True, kw_only=True):
     """A message is gone. Only its IDs are left.
 
-    When many go at once, Discord sends `MESSAGE_DELETE_BULK` instead.
+    When many go at once, `MessageDeleteBulk` comes instead.
     """
 
     id: models.Snowflake
+    channel_id: models.Snowflake
+    guild_id: models.Snowflake | None = None
+
+
+class MessageDeleteBulk(models.Model, base.Event, frozen=True, kw_only=True):
+    """Many messages are gone at once. Only their IDs are left."""
+
+    ids: tuple[models.Snowflake, ...]
     channel_id: models.Snowflake
     guild_id: models.Snowflake | None = None

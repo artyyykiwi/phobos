@@ -363,6 +363,16 @@ async def test_leaving_during_a_goodbye_frees_everything(discord, monkeypatch):
     assert not complaints
 
 
+async def test_leaving_while_a_timeout_ends_works(discord, monkeypatch):
+    monkeypatch.setattr("phobos.gateway.sockets._OPEN_SECONDS", 0)
+    # The timeout cancels the task that leaving wants to cancel. Only
+    # one of these moments is the right one.
+    for steps in range(20):
+        async with asyncio.timeout(3), connect(discord):
+            for _ in range(steps):
+                await asyncio.sleep(0)
+
+
 async def test_leaving_wins_over_a_loss_at_the_same_moment(discord):
     # Some orders are hard to hit, so this tries many.
     for steps in range(40):

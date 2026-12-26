@@ -4,7 +4,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 import logging
 import types
-from typing import Final, NoReturn, Self
+from typing import Final, Self
 
 from phobos import errors
 from phobos import events
@@ -120,7 +120,9 @@ class GatewayClient:
         self._inbox.end(_not_connected())
         if self._task is not None:
             # At the end of a program, asyncio cancels all tasks. Then a
-            # second cancel would cut off the goodbye.
+            # second cancel would cut off the goodbye. A timeout that
+            # ends now looks the same, but its task goes on. So
+            # `_stay_connected` looks at `_is_open` too.
             if not self._task.cancelling():
                 self._task.cancel()
             # Awaiting the task itself would mix up two cancels: this
@@ -187,10 +189,12 @@ class GatewayClient:
             self._inbox.end(error)
             self._outbox.end(error)
 
-    async def _stay_connected(self) -> NoReturn:
+    async def _stay_connected(self) -> None:
         """Connects again and again. This is the only such loop."""
         while True:
             lost = await self._connect_once()
+            if not self._is_open:
+                return
             self._session.lose(lost.code)
             wait = max(self._backoff.after(lost.lived), lost.pause)
             _log.log(

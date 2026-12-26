@@ -1,4 +1,4 @@
-"""Servers and the people in them."""
+"""Servers, their roles and the people in them."""
 
 import datetime
 
@@ -57,8 +57,37 @@ class GuildDelete(models.Model, base.Event, frozen=True, kw_only=True):
         return self.unavailable
 
 
+class RoleEvent(base.Event):
+    """Something happened to one role."""
+
+    __slots__ = ()
+
+    guild_id: models.Snowflake
+
+
+class GuildRoleCreate(models.Model, RoleEvent, frozen=True, kw_only=True):
+    """A role is new."""
+
+    guild_id: models.Snowflake
+    role: models.Role
+
+
+class GuildRoleUpdate(models.Model, RoleEvent, frozen=True, kw_only=True):
+    """A role changed."""
+
+    guild_id: models.Snowflake
+    role: models.Role
+
+
+class GuildRoleDelete(models.Model, RoleEvent, frozen=True, kw_only=True):
+    """A role is gone. Only its ID is left."""
+
+    guild_id: models.Snowflake
+    role_id: models.Snowflake
+
+
 class MemberEvent(base.Event):
-    """Someone joined or left a server.
+    """Someone joined or left a server, or changed in it.
 
     These events need the privileged intent `GUILD_MEMBERS`.
     """
@@ -73,6 +102,15 @@ class GuildMemberAdd(models.Member, MemberEvent, frozen=True, kw_only=True):
     """Someone joined a server.
 
     Discord may also send it for someone who is in the server already.
+    It needs the privileged intent `GUILD_MEMBERS`.
+    """
+
+    guild_id: models.Snowflake
+
+
+class GuildMemberUpdate(models.Member, MemberEvent, frozen=True, kw_only=True):
+    """Someone has other roles, another nickname or another name.
+
     It needs the privileged intent `GUILD_MEMBERS`.
     """
 

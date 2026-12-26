@@ -17,6 +17,9 @@ The parts below work alone, without a bot around them. They are tested against a
 | `listeners` | Sends events to your functions and classes, in any of six styles |
 | `commands` | Slash commands and right clicks, as classes or functions, with checks, cooldowns and answers in time |
 | `chat` | The same commands as `!name` in a chat message, with a prefix or a mention of the bot |
+| `endpoint` | Takes slash commands from your web server, and lets in only what Discord has signed |
+| `sharding` | Splits a big bot between several connections, which look like one |
+| `cache` | Remembers servers, channels, roles, threads, members or messages, as you choose |
 | `voice` | Plays and hears sound in a voice channel, always end-to-end encrypted |
 | `audio` | Turns a sound file into what `voice` plays |
 
@@ -24,6 +27,7 @@ These small programs show the parts without a bot around them:
 
 - [`examples/parts_alone.py`](examples/parts_alone.py) answers a message, with only `gateway` and `restful`.
 - [`examples/chat_alone.py`](examples/chat_alone.py) answers chat commands.
+- [`examples/endpoint_alone.py`](examples/endpoint_alone.py) answers a slash command over HTTP, without a gateway connection.
 - [`examples/voice_alone.py`](examples/voice_alone.py) plays a file in a voice channel.
 
 ## Work on Phobos

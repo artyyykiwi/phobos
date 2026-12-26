@@ -14,11 +14,14 @@ from fake_discord.gateway import Opcode
 from fake_discord.interactions import FakeInteraction
 from fake_discord.interactions import FakePerson
 from fake_discord.rest import FakeREST
+from fake_discord.senders import PING
+from fake_discord.senders import FakeSender
 from fake_discord.voice import SILENCE
 from fake_discord.voice import FakeVoice
 from fake_discord.waiting import until
 
 __all__ = [
+    "PING",
     "SILENCE",
     "FakeCaller",
     "FakeConnection",
@@ -26,6 +29,7 @@ __all__ = [
     "FakeInteraction",
     "FakePerson",
     "FakeREST",
+    "FakeSender",
     "FakeSession",
     "FakeVoice",
     "Frame",
