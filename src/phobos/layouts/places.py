@@ -58,17 +58,14 @@ def find(name: str, parts: Sequence[models.Component]) -> Iterator[Place]:
     """Finds this place, and every place inside its parts."""
     yield Place(name=name, parts=parts)
     for part in parts:
-        match part:
-            case models.ActionRow():
-                yield from find(_ROW, part.components)
-            case models.Container():
-                yield from find(_BOX, part.components)
-            case models.Section():
-                yield from find(_SECTION, part.components)
-                if part.accessory is not None:
-                    yield from find(_BESIDE, (part.accessory,))
-            case _:
-                pass
+        if isinstance(part, models.ActionRow):
+            yield from find(_ROW, part.components)
+        elif isinstance(part, models.Container):
+            yield from find(_BOX, part.components)
+        elif isinstance(part, models.Section):
+            yield from find(_SECTION, part.components)
+            if part.accessory is not None:
+                yield from find(_BESIDE, (part.accessory,))
 
 
 def check(places: Iterable[Place]) -> Iterator[str]:

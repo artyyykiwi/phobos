@@ -174,21 +174,20 @@ class _Description:
 
     def _read_type(self, schema: Schema) -> shapes.Shape:
         """Reads a schema that says its `type`."""
-        match schema.get("type"):
-            case list(kinds):
-                return _one_of(
-                    [self._read_type(schema | {"type": k}) for k in kinds]
-                )
-            case "array":
-                items = _object(schema.get("items"))
-                return shapes.Many(self._read_shape(items))
-            case "object":
-                return self._read_table(schema)
-            case str(kind):
-                form = str(schema.get("format"))
-                return shapes.Plain(_FORMATS.get(form, _SIMPLE[kind]))
-            case _:
-                return shapes.Unread(_words(schema))
+        kind = schema.get("type")
+        if isinstance(kind, list):
+            return _one_of(
+                [self._read_type(schema | {"type": each}) for each in kind]
+            )
+        if kind == "array":
+            items = _object(schema.get("items"))
+            return shapes.Many(self._read_shape(items))
+        if kind == "object":
+            return self._read_table(schema)
+        if isinstance(kind, str):
+            form = str(schema.get("format"))
+            return shapes.Plain(_FORMATS.get(form, _SIMPLE[kind]))
+        return shapes.Unread(_words(schema))
 
     def _read_reference(self, reference: str) -> shapes.Shape:
         name = reference.removeprefix(_START)

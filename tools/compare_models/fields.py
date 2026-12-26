@@ -464,14 +464,12 @@ def _read_error(error: str) -> tuple[list[str], str]:
 
 def _unread_words(shape: shapes.Shape) -> str | None:
     """Returns the words that nobody understood, if there are any."""
-    match shape:
-        case shapes.Unread(words):
-            return words
-        case shapes.Many(item):
-            return _unread_words(item)
-        case shapes.Table(value):
-            return _unread_words(value)
-        case shapes.OneOf(options):
-            return next(filter(None, map(_unread_words, options)), None)
-        case _:
-            return None
+    if isinstance(shape, shapes.Unread):
+        return shape.words
+    if isinstance(shape, shapes.Many):
+        return _unread_words(shape.item)
+    if isinstance(shape, shapes.Table):
+        return _unread_words(shape.value)
+    if isinstance(shape, shapes.OneOf):
+        return next(filter(None, map(_unread_words, shape.options)), None)
+    return None

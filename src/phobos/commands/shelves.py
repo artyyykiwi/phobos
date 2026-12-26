@@ -98,10 +98,8 @@ def write_name(kind: models.CommandType | None, name: str) -> str:
         kind: What they use. `None` is a chat message.
         name: The name itself.
     """
-    match kind:
-        case None:
-            return f"!{name}"
-        case models.CommandType.CHAT_INPUT:
-            return f"/{name}"
-        case _:
-            return repr(name)
+    if kind is None:
+        return f"!{name}"
+    if kind == models.CommandType.CHAT_INPUT:
+        return f"/{name}"
+    return repr(name)

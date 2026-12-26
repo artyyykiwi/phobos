@@ -202,32 +202,31 @@ class Connection:
     async def _handle(self, frame: frames.Frame) -> None:
         """Does what Discord asks."""
         raw = frame.payload
-        match frame.opcode:
-            case frames.Opcode.HELLO:
-                _answer(self._hello, models.decode(raw, frames.Hello))
-            case frames.Opcode.READY:
-                _answer(self._ready, models.decode(raw, frames.Ready))
-            case frames.Opcode.SESSION_DESCRIPTION:
-                description = models.decode(raw, frames.SessionDescription)
-                _answer(self._description, description)
-                version = description.dave_protocol_version
-                await self._send(*self._group.start(version))
-            case frames.Opcode.HEARTBEAT_ACK:
-                self._heartbeat.answer()
-            case frames.Opcode.SPEAKING:
-                speaker = models.decode(raw, frames.SpeakerUpdate)
-                if speaker.user_id is not None:
-                    self._name(speaker.ssrc, speaker.user_id)
-            case frames.Opcode.CLIENTS_CONNECT:
-                people = models.decode(raw, frames.ClientsConnect)
-                self._count(self._members.union(people.user_ids))
-            case frames.Opcode.CLIENT_DISCONNECT:
-                person = models.decode(raw, frames.ClientDisconnect)
-                self._speakers.forget(person.user_id)
-                self._count(self._members - {person.user_id})
-            case _:
-                await self._send(*self._group.handle(frame, self._members))
-                self._look_at_keys()
+        if frame.opcode == frames.Opcode.HELLO:
+            _answer(self._hello, models.decode(raw, frames.Hello))
+        elif frame.opcode == frames.Opcode.READY:
+            _answer(self._ready, models.decode(raw, frames.Ready))
+        elif frame.opcode == frames.Opcode.SESSION_DESCRIPTION:
+            description = models.decode(raw, frames.SessionDescription)
+            _answer(self._description, description)
+            version = description.dave_protocol_version
+            await self._send(*self._group.start(version))
+        elif frame.opcode == frames.Opcode.HEARTBEAT_ACK:
+            self._heartbeat.answer()
+        elif frame.opcode == frames.Opcode.SPEAKING:
+            speaker = models.decode(raw, frames.SpeakerUpdate)
+            if speaker.user_id is not None:
+                self._name(speaker.ssrc, speaker.user_id)
+        elif frame.opcode == frames.Opcode.CLIENTS_CONNECT:
+            people = models.decode(raw, frames.ClientsConnect)
+            self._count(self._members.union(people.user_ids))
+        elif frame.opcode == frames.Opcode.CLIENT_DISCONNECT:
+            person = models.decode(raw, frames.ClientDisconnect)
+            self._speakers.forget(person.user_id)
+            self._count(self._members - {person.user_id})
+        else:
+            await self._send(*self._group.handle(frame, self._members))
+            self._look_at_keys()
 
     def _look_at_keys(self) -> None:
         """Notes whether the bot can send sound."""

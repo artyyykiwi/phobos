@@ -111,17 +111,17 @@ class ChatReader(listeners.Listener):
         It ignores all other events, all bots, and text that names no
         command. An error of a command does not get out.
         """
-        match event:
-            case events.Ready():
-                self.user = event.user
-            case events.MessageCreate() if _is_from_a_person(event):
-                for order in await self._list_orders(event):
-                    found = self._find(order)
-                    if found is not None:
-                        await self._follow(order, found, event)
-                        break
-            case _:
-                pass
+        if isinstance(event, events.Ready):
+            self.user = event.user
+        if not isinstance(event, events.MessageCreate):
+            return
+        if not _is_from_a_person(event):
+            return
+        for order in await self._list_orders(event):
+            found = self._find(order)
+            if found is not None:
+                await self._follow(order, found, event)
+                return
 
     async def _list_orders(self, event: events.MessageCreate) -> list[_Order]:
         """Cuts the prefix off, once for each prefix that fits.

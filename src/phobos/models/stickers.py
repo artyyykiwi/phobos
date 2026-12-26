@@ -41,14 +41,12 @@ class StickerItem(unique.Unique, frozen=True, kw_only=True):
     def url(self) -> str:
         """The file. Discord ignores a size for stickers."""
         number = int(self.id)
-        match self.format_type:
-            case StickerFormatType.GIF:
-                # Only these are not where every other picture is.
-                return f"https://media.discordapp.net/stickers/{number}.gif"
-            case StickerFormatType.LOTTIE:
-                return f"{images.HOST}/stickers/{number}.json"
-            case _:
-                return f"{images.HOST}/stickers/{number}.png"
+        if self.format_type is StickerFormatType.GIF:
+            # Only these are not where every other picture is.
+            return f"https://media.discordapp.net/stickers/{number}.gif"
+        if self.format_type is StickerFormatType.LOTTIE:
+            return f"{images.HOST}/stickers/{number}.json"
+        return f"{images.HOST}/stickers/{number}.png"
 
 
 class Sticker(StickerItem, frozen=True, kw_only=True):

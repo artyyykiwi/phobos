@@ -30,21 +30,20 @@ class Members(base.Table[Mapping[int, models.Member]]):
 
     @override
     def learn(self, event: events.Event) -> None:
-        match event:
-            case events.GuildCreate():
-                self.forget(event.id)
-                for member in event.members:
-                    self._put(event.id, member)
-            case events.GuildMemberAdd() | events.GuildMemberUpdate():
-                member = base.copy_as(models.Member, event)
-                self._put(event.guild_id, member)
-            case events.GuildMemberRemove() if event.user:
+        if isinstance(event, events.GuildCreate):
+            self.forget(event.id)
+            for member in event.members:
+                self._put(event.id, member)
+        elif isinstance(
+            event, events.GuildMemberAdd | events.GuildMemberUpdate
+        ):
+            self._put(event.guild_id, base.copy_as(models.Member, event))
+        elif isinstance(event, events.GuildMemberRemove):
+            if event.user:
                 people = self._people.get(event.guild_id, {})
                 people.pop(event.user.id, None)
-            case events.GuildRoleDelete():
-                self._take_role(event.guild_id, event.role_id)
-            case _:
-                pass
+        elif isinstance(event, events.GuildRoleDelete):
+            self._take_role(event.guild_id, event.role_id)
 
     @override
     def guild_ids(self) -> set[int]:

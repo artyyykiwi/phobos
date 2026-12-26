@@ -24,18 +24,17 @@ class Table[T](abc.ABC):
 
     def feed(self, event: events.Event) -> None:
         """Learns from one event."""
-        match event:
-            case events.GuildDelete(unavailable=False):
-                self.forget(event.id)
-            case events.Ready():
-                # While the bot was away, it may have left a server.
-                # Discord does not tell that in any other way.
-                known = {guild.id for guild in event.guilds}
-                for guild_id in self.guild_ids() - known:
-                    if _belongs_to(event.shard, guild_id):
-                        self.forget(guild_id)
-            case _:
-                self.learn(event)
+        if isinstance(event, events.GuildDelete) and not event.unavailable:
+            self.forget(event.id)
+        elif isinstance(event, events.Ready):
+            # While the bot was away, it may have left a server. Discord
+            # does not tell that in any other way.
+            known = {guild.id for guild in event.guilds}
+            for guild_id in self.guild_ids() - known:
+                if _belongs_to(event.shard, guild_id):
+                    self.forget(guild_id)
+        else:
+            self.learn(event)
 
     @abc.abstractmethod
     def learn(self, event: events.Event) -> None:

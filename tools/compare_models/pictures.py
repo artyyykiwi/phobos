@@ -8,6 +8,9 @@ import msgspec
 from compare_models import library
 from compare_models import shapes
 
+_VAGUE = (shapes.Kind.TEXT, shapes.Kind.INTEGER)
+"""The API description often says only this much."""
+
 _ADDS = re.compile(r"\b(Extra|Additional)\b")
 
 
@@ -95,16 +98,12 @@ def sharpen(
 
 def _sharpen(shape: shapes.Shape, better: shapes.Shape) -> shapes.Shape | None:
     """Returns the better shape, if it says more about the same."""
-    match shape, better:
-        case shapes.Plain(shapes.Kind.TEXT | shapes.Kind.INTEGER), (
-            shapes.Plain() | shapes.Choice() | shapes.Fixed()
-        ):
+    if isinstance(shape, shapes.Plain) and shape.kind in _VAGUE:
+        if isinstance(better, shapes.Plain | shapes.Choice | shapes.Fixed):
             return better
-        case shapes.Plain(shapes.Kind.TEXT | shapes.Kind.INTEGER), (
-            shapes.OneOf(options)
-        ) if shape in options:
+        if isinstance(better, shapes.OneOf) and shape in better.options:
             return better
-        case shapes.Table(value, None), shapes.Table(_, key):
-            return shapes.Table(value, key)
-        case _:
-            return None
+    if isinstance(shape, shapes.Table) and shape.key is None:
+        if isinstance(better, shapes.Table):
+            return shapes.Table(shape.value, better.key)
+    return None

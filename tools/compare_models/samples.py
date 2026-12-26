@@ -64,26 +64,24 @@ class Maker:
 
         `Unread` has none. A list of it is empty, which is always right.
         """
-        match shape:
-            case shapes.Plain(kind):
-                for value in _SIMPLE[kind]:
-                    yield Sample(shape, value)
-            case shapes.Fixed(number):
-                yield Sample(shape, number)
-            case shapes.Choice():
-                for value in self._choices(shape):
-                    yield Sample(shape, value)
-            case shapes.OneOf(options):
-                yield from self._options(options, depth)
-            case shapes.Many():
-                yield from self._lists(shape, depth)
-            case shapes.Table():
-                yield from self._tables(shape, depth)
-            case shapes.Reference(address):
-                if structure := self._discord.structure(address):
-                    yield self._object(shape, structure, depth)
-            case _:
-                return
+        if isinstance(shape, shapes.Plain):
+            for value in _SIMPLE[shape.kind]:
+                yield Sample(shape, value)
+        elif isinstance(shape, shapes.Fixed):
+            yield Sample(shape, shape.value)
+        elif isinstance(shape, shapes.Choice):
+            for value in self._choices(shape):
+                yield Sample(shape, value)
+        elif isinstance(shape, shapes.OneOf):
+            yield from self._options(shape.options, depth)
+        elif isinstance(shape, shapes.Many):
+            yield from self._lists(shape, depth)
+        elif isinstance(shape, shapes.Table):
+            yield from self._tables(shape, depth)
+        elif isinstance(shape, shapes.Reference):
+            structure = self._discord.structure(shape.address)
+            if structure is not None:
+                yield self._object(shape, structure, depth)
 
     def first(self, shape: shapes.Shape, depth: int = 0) -> Sample | None:
         """Makes one sample, if that is possible."""

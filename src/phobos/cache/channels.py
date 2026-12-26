@@ -19,17 +19,14 @@ class Channels(base.GuildTable[models.Channel]):
 
     @override
     def learn(self, event: events.Event) -> None:
-        match event:
-            case events.GuildCreate():
-                self.fill(event.id, _add_guild(event.id, event.channels))
-            case events.ChannelDelete() if event.guild_id:
+        if isinstance(event, events.GuildCreate):
+            self.fill(event.id, _add_guild(event.id, event.channels))
+        elif isinstance(event, events.ChannelDelete):
+            if event.guild_id:
                 self.remove(event.guild_id, event.id)
-            case events.ChannelCreate() | events.ChannelUpdate() if (
-                event.guild_id
-            ):
+        elif isinstance(event, events.ChannelCreate | events.ChannelUpdate):
+            if event.guild_id:
                 self.put(event.guild_id, base.copy_as(models.Channel, event))
-            case _:
-                pass
 
 
 class Threads(base.GuildTable[models.Channel]):
@@ -51,32 +48,33 @@ class Threads(base.GuildTable[models.Channel]):
 
     @override
     def learn(self, event: events.Event) -> None:
-        match event:
-            case events.GuildCreate():
-                self.fill(event.id, _add_guild(event.id, event.threads))
-            case events.ThreadListSync():
-                self._drop_from(event.guild_id, event.channel_ids)
-                for thread in _add_guild(event.guild_id, event.threads):
-                    self.put(event.guild_id, thread)
-            case events.ThreadDelete() if event.guild_id:
+        if isinstance(event, events.GuildCreate):
+            self.fill(event.id, _add_guild(event.id, event.threads))
+        elif isinstance(event, events.ThreadListSync):
+            self._drop_from(event.guild_id, event.channel_ids)
+            for thread in _add_guild(event.guild_id, event.threads):
+                self.put(event.guild_id, thread)
+        elif isinstance(event, events.ThreadDelete):
+            if event.guild_id:
                 self.remove(event.guild_id, event.id)
-            case events.ThreadCreate() | events.ThreadUpdate() if (
-                event.guild_id
-            ):
-                if event.thread_metadata and event.thread_metadata.archived:
-                    self.remove(event.guild_id, event.id)
-                else:
-                    thread = base.copy_as(models.Channel, event)
-                    self.put(event.guild_id, thread)
-            case events.ChannelDelete() | events.ChannelUpdate() if (
-                event.guild_id
-            ):
-                # Discord says nothing more about threads in a channel
-                # that is gone or that the bot may no longer see.
-                if event.is_hidden or isinstance(event, events.ChannelDelete):
-                    self._drop_from(event.guild_id, (event.id,))
-            case _:
-                pass
+        elif isinstance(event, events.ThreadCreate | events.ThreadUpdate):
+            if event.guild_id:
+                self._keep(event.guild_id, base.copy_as(models.Channel, event))
+        elif isinstance(event, events.ChannelDelete | events.ChannelUpdate):
+            # Discord says nothing more about threads in a channel
+            # that is gone or that the bot may no longer see.
+            is_gone = event.is_hidden or isinstance(
+                event, events.ChannelDelete
+            )
+            if event.guild_id and is_gone:
+                self._drop_from(event.guild_id, (event.id,))
+
+    def _keep(self, guild_id: int, thread: models.Channel) -> None:
+        """Keeps a thread, unless it is in the archive."""
+        if thread.thread_metadata and thread.thread_metadata.archived:
+            self.remove(guild_id, thread.id)
+        else:
+            self.put(guild_id, thread)
 
     def _drop_from(
         self, guild_id: int, channel_ids: Collection[int] | None

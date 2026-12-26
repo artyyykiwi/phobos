@@ -34,23 +34,21 @@ class Messages(base.Table[SeenMessage]):
 
     @override
     def learn(self, event: events.Event) -> None:
-        match event:
-            case events.MessageCreate():
+        if isinstance(event, events.MessageCreate):
+            self._messages[event.id] = event
+            if len(self._messages) > self._most:
+                self._messages.popitem(last=False)
+        elif isinstance(event, events.MessageUpdate):
+            if event.id in self._messages:
                 self._messages[event.id] = event
-                if len(self._messages) > self._most:
-                    self._messages.popitem(last=False)
-            case events.MessageUpdate() if event.id in self._messages:
-                self._messages[event.id] = event
-            case events.MessageDelete():
-                self._messages.pop(event.id, None)
-            case events.MessageDeleteBulk():
-                for message_id in event.ids:
-                    self._messages.pop(message_id, None)
-            case events.ChannelDelete() | events.ThreadDelete():
-                channel_id = event.id
-                self._drop(lambda each: each.channel_id == channel_id)
-            case _:
-                pass
+        elif isinstance(event, events.MessageDelete):
+            self._messages.pop(event.id, None)
+        elif isinstance(event, events.MessageDeleteBulk):
+            for message_id in event.ids:
+                self._messages.pop(message_id, None)
+        elif isinstance(event, events.ChannelDelete | events.ThreadDelete):
+            channel_id = event.id
+            self._drop(lambda each: each.channel_id == channel_id)
 
     @override
     def guild_ids(self) -> set[int]:

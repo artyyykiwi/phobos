@@ -60,15 +60,14 @@ def find_event_type(function: HandlerFunction[Any]) -> type[events.Event]:
         errors.SignatureError: Phobos could not call the function.
     """
     signature = signatures.read_handler(function)
-    match signature.takes:
-        case (kind,) if _is_event_class(kind):
-            return kind
-        case _:
-            raise errors.ListenerError(
-                f"{signature.name}: the type of the first parameter must be "
-                "one event class. Or name it in the decorator, such as "
-                "@listen(events.MessageCreate)."
-            )
+    kind = signature.takes[0] if len(signature.takes) == 1 else None
+    if not _is_event_class(kind):
+        raise errors.ListenerError(
+            f"{signature.name}: the type of the first parameter must be "
+            "one event class. Or name it in the decorator, such as "
+            "@listen(events.MessageCreate)."
+        )
+    return kind
 
 
 def _is_event_class(value: object) -> TypeGuard[type[events.Event]]:

@@ -124,19 +124,16 @@ def key(name: object) -> str:
 def _is_same(value: Json, attribute: object) -> bool:
     """Compares a simple value with the attribute."""
     plain: object = attribute
-    match attribute:
-        case datetime.datetime():
-            return _moment(value) == attribute
-        case enum.Enum():
-            plain = attribute.value
-        case int() if not isinstance(attribute, bool):
-            plain = int(attribute)  # It may be an ID.
-        case models.Custom():
-            plain = attribute.to_json()
-        case msgspec.Raw():
-            plain = msgspec.json.decode(attribute)
-        case _:
-            pass
+    if isinstance(attribute, datetime.datetime):
+        return _moment(value) == attribute
+    if isinstance(attribute, enum.Enum):
+        plain = attribute.value
+    elif isinstance(attribute, int) and not isinstance(attribute, bool):
+        plain = int(attribute)  # It may be an ID.
+    elif isinstance(attribute, models.Custom):
+        plain = attribute.to_json()
+    elif isinstance(attribute, msgspec.Raw):
+        plain = msgspec.json.decode(attribute)
     if isinstance(value, bool) or isinstance(plain, bool):
         return value is plain
     return value == plain or (isinstance(plain, int) and value == str(plain))

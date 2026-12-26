@@ -22,17 +22,17 @@ class Roles(base.GuildTable[models.Role]):
 
     @override
     def learn(self, event: events.Event) -> None:
-        match event:
-            case events.GuildCreate() | events.GuildUpdate() if event.roles:
-                # Every server has at least one role. Without any,
-                # Discord left the list out.
+        if isinstance(event, events.GuildCreate | events.GuildUpdate):
+            # Every server has at least one role. Without any,
+            # Discord left the list out.
+            if event.roles:
                 self.fill(event.id, event.roles)
-            case events.GuildRoleCreate() | events.GuildRoleUpdate():
-                self.put(event.guild_id, event.role)
-            case events.GuildRoleDelete():
-                self.remove(event.guild_id, event.role_id)
-            case _:
-                pass
+        elif isinstance(
+            event, events.GuildRoleCreate | events.GuildRoleUpdate
+        ):
+            self.put(event.guild_id, event.role)
+        elif isinstance(event, events.GuildRoleDelete):
+            self.remove(event.guild_id, event.role_id)
 
 
 class Guilds(base.Table[models.Guild]):
@@ -59,20 +59,17 @@ class Guilds(base.Table[models.Guild]):
 
     @override
     def learn(self, event: events.Event) -> None:
-        match event:
-            case events.GuildCreate() | events.GuildUpdate():
-                self._put(base.copy_as(models.Guild, event))
-            case events.GuildDelete() if event.id in self._items:
-                # An outage. Everything else stays as it was.
+        if isinstance(event, events.GuildCreate | events.GuildUpdate):
+            self._put(base.copy_as(models.Guild, event))
+        elif isinstance(event, events.GuildDelete):
+            # An outage. Everything else stays as it was.
+            if event.id in self._items:
                 self._items[event.id] = msgspec.structs.replace(
                     self._items[event.id], unavailable=True
                 )
-            case events.ChannelEvent() | events.RoleEvent() if (
-                event.guild_id in self._items
-            ):
+        elif isinstance(event, events.ChannelEvent | events.RoleEvent):
+            if event.guild_id in self._items:
                 self._put(self._items[event.guild_id])
-            case _:
-                pass
 
     @override
     def guild_ids(self) -> set[int]:

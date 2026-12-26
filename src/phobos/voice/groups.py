@@ -131,25 +131,25 @@ class Group:
     ) -> Sequence[frames.Command]:
         """Chooses what to do."""
         raw = bytes(frame.payload)
-        match frame.opcode:
-            case frames.Opcode.EXTERNAL_SENDER:
-                self._dave.set_external_sender(raw)
-            case frames.Opcode.PREPARE_EPOCH:
-                epoch = models.decode(raw, frames.PrepareEpoch)
-                if epoch.epoch == _NEW_GROUP:
-                    return self.start(epoch.protocol_version)
-            case frames.Opcode.PROPOSALS:
-                return self._vote(raw, allowed)
-            case frames.Opcode.ANNOUNCE_COMMIT | frames.Opcode.WELCOME:
-                return self._move_on(frame.opcode, raw, allowed)
-            case frames.Opcode.PREPARE_TRANSITION:
-                step = models.decode(raw, frames.PrepareTransition)
-                return self._prepare(step.transition_id, step.protocol_version)
-            case frames.Opcode.EXECUTE_TRANSITION:
-                now = models.decode(raw, frames.ExecuteTransition)
-                self._dave.execute_transition(now.transition_id)
-            case _:
-                pass
+        if frame.opcode == frames.Opcode.EXTERNAL_SENDER:
+            self._dave.set_external_sender(raw)
+        elif frame.opcode == frames.Opcode.PREPARE_EPOCH:
+            epoch = models.decode(raw, frames.PrepareEpoch)
+            if epoch.epoch == _NEW_GROUP:
+                return self.start(epoch.protocol_version)
+        elif frame.opcode == frames.Opcode.PROPOSALS:
+            return self._vote(raw, allowed)
+        elif frame.opcode in (
+            frames.Opcode.ANNOUNCE_COMMIT,
+            frames.Opcode.WELCOME,
+        ):
+            return self._move_on(frame.opcode, raw, allowed)
+        elif frame.opcode == frames.Opcode.PREPARE_TRANSITION:
+            step = models.decode(raw, frames.PrepareTransition)
+            return self._prepare(step.transition_id, step.protocol_version)
+        elif frame.opcode == frames.Opcode.EXECUTE_TRANSITION:
+            now = models.decode(raw, frames.ExecuteTransition)
+            self._dave.execute_transition(now.transition_id)
         return []
 
     def _vote(self, raw: bytes, allowed: list[int]) -> list[frames.Command]:

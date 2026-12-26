@@ -163,13 +163,10 @@ def _check_twins(parts: Sequence[models.Component]) -> Iterator[str]:
     # The data can be private, so the problem names what people see.
     names = collections.defaultdict[str, list[str]](list)
     for part in parts:
-        match part:
-            case models.Button(custom_id=str(data)) if data:
-                names[data].append(f"button {part.label or ''!r}")
-            case models.SelectMenu(custom_id=data) if data:
-                names[data].append(f"menu {part.placeholder or ''!r}")
-            case _:
-                pass
+        if isinstance(part, models.Button) and part.custom_id:
+            names[part.custom_id].append(f"button {part.label or ''!r}")
+        elif isinstance(part, models.SelectMenu) and part.custom_id:
+            names[part.custom_id].append(f"menu {part.placeholder or ''!r}")
     for twins in names.values():
         if len(twins) > 1:
             yield (
@@ -179,39 +176,34 @@ def _check_twins(parts: Sequence[models.Component]) -> Iterator[str]:
 
 
 def _check_part(part: models.Component) -> Iterator[str]:
-    match part:
-        case models.ActionRow():
-            yield from _need("layouts.row", part.components)
-            yield from _count(
-                "parts in a row", part.components, limits.ROW_PARTS
-            )
-            menus = [_is_menu(child) for child in part.components]
-            if any(menus) and len(menus) > 1:
-                yield "layouts.row: a menu must stand alone in its row"
-        case models.Container():
-            yield from _need("layouts.box", part.components)
-        case models.Section():
-            yield from _need("layouts.section", part.components)
-            yield from _count(
-                "texts in a section", part.components, limits.SECTION_TEXTS
-            )
-        case models.TextDisplay():
-            yield from _need("layouts.text", part.content)
-        case models.Button():
-            yield from _check_button(part)
-        case models.SelectMenu():
-            yield from _check_menu(part)
-        case models.Thumbnail():
-            yield from _check_picture(part)
-        case models.MediaGallery():
-            yield from _need("gallery", part.items)
-            yield from _count(
-                "pictures in a gallery", part.items, limits.GALLERY_PICTURES
-            )
-            for item in part.items:
-                yield from _check_picture(item)
-        case _:
-            pass
+    if isinstance(part, models.ActionRow):
+        yield from _need("layouts.row", part.components)
+        yield from _count("parts in a row", part.components, limits.ROW_PARTS)
+        menus = [_is_menu(child) for child in part.components]
+        if any(menus) and len(menus) > 1:
+            yield "layouts.row: a menu must stand alone in its row"
+    elif isinstance(part, models.Container):
+        yield from _need("layouts.box", part.components)
+    elif isinstance(part, models.Section):
+        yield from _need("layouts.section", part.components)
+        yield from _count(
+            "texts in a section", part.components, limits.SECTION_TEXTS
+        )
+    elif isinstance(part, models.TextDisplay):
+        yield from _need("layouts.text", part.content)
+    elif isinstance(part, models.Button):
+        yield from _check_button(part)
+    elif isinstance(part, models.SelectMenu):
+        yield from _check_menu(part)
+    elif isinstance(part, models.Thumbnail):
+        yield from _check_picture(part)
+    elif isinstance(part, models.MediaGallery):
+        yield from _need("gallery", part.items)
+        yield from _count(
+            "pictures in a gallery", part.items, limits.GALLERY_PICTURES
+        )
+        for item in part.items:
+            yield from _check_picture(item)
 
 
 def _check_button(button: models.Button) -> Iterator[str]:

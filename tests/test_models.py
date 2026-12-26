@@ -57,12 +57,12 @@ def test_a_component_becomes_its_own_class() -> None:
     row = {"type": 1, "components": [{"type": 2, "style": 4, "label": "No"}]}
     message = read(MESSAGE | {"components": [row]}, models.Message)
 
-    match message.components:
-        case (models.ActionRow(components=(models.Button() as button,)),):
-            assert button.style is models.ButtonStyle.DANGER
-            assert button.label == "No"
-        case other:
-            pytest.fail(f"{other}")
+    (found,) = message.components
+    assert isinstance(found, models.ActionRow)
+    (button,) = found.components
+    assert isinstance(button, models.Button)
+    assert button.style is models.ButtonStyle.DANGER
+    assert button.label == "No"
 
 
 def test_an_unknown_component_survives_a_round_trip() -> None:

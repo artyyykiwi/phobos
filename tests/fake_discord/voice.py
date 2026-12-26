@@ -282,46 +282,42 @@ class FakeVoice(asyncio.DatagramProtocol):
         self, caller: callers.FakeCaller, frame: callers.Frame
     ) -> None:
         """Does what Discord does with one frame."""
-        match frame.opcode:
-            case callers.Opcode.HEARTBEAT:
-                if self.answers_heartbeats:
-                    await caller.send(
-                        callers.Opcode.HEARTBEAT_ACK,
-                        {"t": frame.payload["t"]},
-                    )
-            case callers.Opcode.IDENTIFY:
-                await self._greet(caller, frame.payload)
-            case _ if frame.opcode not in callers.Opcode:
-                await caller.close(4001, "Unknown opcode")
-            case _ if not caller.identify:
-                await caller.close(4003, "Not authenticated")
-            case callers.Opcode.SELECT_PROTOCOL:
-                await self._select(caller, frame.payload)
-            case callers.Opcode.SPEAKING:
-                if frame.payload["ssrc"] != caller.ssrc:
-                    self.problems.append("Speaking with a wrong SSRC.")
-                if self.names_speakers:
-                    await self._name_speaker(caller, frame.payload)
-            case _:
-                await self._handle_group(caller, frame)
+        if frame.opcode == callers.Opcode.HEARTBEAT:
+            if self.answers_heartbeats:
+                await caller.send(
+                    callers.Opcode.HEARTBEAT_ACK, {"t": frame.payload["t"]}
+                )
+        elif frame.opcode == callers.Opcode.IDENTIFY:
+            await self._greet(caller, frame.payload)
+        elif frame.opcode not in callers.Opcode:
+            await caller.close(4001, "Unknown opcode")
+        elif not caller.identify:
+            await caller.close(4003, "Not authenticated")
+        elif frame.opcode == callers.Opcode.SELECT_PROTOCOL:
+            await self._select(caller, frame.payload)
+        elif frame.opcode == callers.Opcode.SPEAKING:
+            if frame.payload["ssrc"] != caller.ssrc:
+                self.problems.append("Speaking with a wrong SSRC.")
+            if self.names_speakers:
+                await self._name_speaker(caller, frame.payload)
+        else:
+            await self._handle_group(caller, frame)
 
     async def _handle_group(
         self, caller: callers.FakeCaller, frame: callers.Frame
     ) -> None:
         """Handles what is about the end-to-end encryption."""
-        match frame.opcode:
-            case callers.Opcode.KEY_PACKAGE:
-                await self._invite(caller, frame.payload)
-            case callers.Opcode.COMMIT_WELCOME:
-                await self._commit(caller, mls.Commit(frame.payload))
-            case callers.Opcode.TRANSITION_READY:
-                number = frame.payload["transition_id"]
-                missing = self._waiting.get(number, set())
-                missing.discard(caller.ssrc)
-                if not missing and self.starts_transitions:
-                    await self._start_transition(number)
-            case _:
-                pass  # It stays in `received`, where tests find it.
+        if frame.opcode == callers.Opcode.KEY_PACKAGE:
+            await self._invite(caller, frame.payload)
+        elif frame.opcode == callers.Opcode.COMMIT_WELCOME:
+            await self._commit(caller, mls.Commit(frame.payload))
+        elif frame.opcode == callers.Opcode.TRANSITION_READY:
+            number = frame.payload["transition_id"]
+            missing = self._waiting.get(number, set())
+            missing.discard(caller.ssrc)
+            if not missing and self.starts_transitions:
+                await self._start_transition(number)
+        # Everything else stays in `received`, where tests find it.
 
     async def _greet(
         self, caller: callers.FakeCaller, identify: dict[str, Any]

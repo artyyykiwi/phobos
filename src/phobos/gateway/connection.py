@@ -141,31 +141,28 @@ class Connection:
 
     async def _handle(self, frame: frames.Frame) -> None:
         """Does what Discord asks."""
-        match frame.opcode:
-            case frames.Opcode.DISPATCH:
-                self._dispatch(frame)
-            case frames.Opcode.HEARTBEAT:
-                await self._beat()
-            case frames.Opcode.HEARTBEAT_ACK:
-                self._heartbeat.answer()
-            case frames.Opcode.HELLO:
-                hello = models.decode(frame.payload, frames.Hello)
-                self._interval = hello.heartbeat_interval / 1000
-                self._greeted.set()
-            case frames.Opcode.RECONNECT:
-                raise sockets.LostError("Discord asked for a new one.")
-            case frames.Opcode.INVALID_SESSION:
-                if bytes(frame.payload) != b"true":
-                    self._session.forget()
-                raise sockets.LostError(
-                    "Discord refused the session.",
-                    # Only a few sessions may start every five seconds.
-                    pause=random.uniform(1, 5),
-                )
-            case _:
-                _log.debug(
-                    "Ignored a frame with the new opcode %d", frame.opcode
-                )
+        if frame.opcode == frames.Opcode.DISPATCH:
+            self._dispatch(frame)
+        elif frame.opcode == frames.Opcode.HEARTBEAT:
+            await self._beat()
+        elif frame.opcode == frames.Opcode.HEARTBEAT_ACK:
+            self._heartbeat.answer()
+        elif frame.opcode == frames.Opcode.HELLO:
+            hello = models.decode(frame.payload, frames.Hello)
+            self._interval = hello.heartbeat_interval / 1000
+            self._greeted.set()
+        elif frame.opcode == frames.Opcode.RECONNECT:
+            raise sockets.LostError("Discord asked for a new one.")
+        elif frame.opcode == frames.Opcode.INVALID_SESSION:
+            if bytes(frame.payload) != b"true":
+                self._session.forget()
+            raise sockets.LostError(
+                "Discord refused the session.",
+                # Only a few sessions may start every five seconds.
+                pause=random.uniform(1, 5),
+            )
+        else:
+            _log.debug("Ignored a frame with the new opcode %d", frame.opcode)
 
     def _dispatch(self, frame: frames.Frame) -> None:
         """Turns a frame into an event. An unreadable one is skipped."""

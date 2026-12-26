@@ -369,27 +369,25 @@ class FakeGateway:
         has_session = any(
             session.connection is connection for session in self.sessions
         )
-        match frame.opcode:
-            case Opcode.HEARTBEAT:
-                if self.answers_heartbeats:
-                    await connection.send(Opcode.HEARTBEAT_ACK)
-            case Opcode.IDENTIFY | Opcode.RESUME:
-                if has_session:
-                    await connection.close(4005, "Already authenticated")
-                elif self.refusal is not None:
-                    await connection.close(self.refusal)
-                elif frame.payload["token"] != self.token:
-                    await connection.close(4004, "Authentication failed")
-                elif frame.opcode == Opcode.IDENTIFY:
-                    await self._start(connection, frame.payload)
-                else:
-                    await self._resume(connection, frame.payload)
-            case _ if frame.opcode not in Opcode:
-                await connection.close(4001, "Unknown opcode")
-            case _ if not has_session:
-                await connection.close(4003, "Not authenticated")
-            case _:
-                pass  # It stays in `received`, where tests find it.
+        if frame.opcode == Opcode.HEARTBEAT:
+            if self.answers_heartbeats:
+                await connection.send(Opcode.HEARTBEAT_ACK)
+        elif frame.opcode in (Opcode.IDENTIFY, Opcode.RESUME):
+            if has_session:
+                await connection.close(4005, "Already authenticated")
+            elif self.refusal is not None:
+                await connection.close(self.refusal)
+            elif frame.payload["token"] != self.token:
+                await connection.close(4004, "Authentication failed")
+            elif frame.opcode == Opcode.IDENTIFY:
+                await self._start(connection, frame.payload)
+            else:
+                await self._resume(connection, frame.payload)
+        elif frame.opcode not in Opcode:
+            await connection.close(4001, "Unknown opcode")
+        elif not has_session:
+            await connection.close(4003, "Not authenticated")
+        # Everything else stays in `received`, where tests find it.
 
     async def _start(
         self, connection: FakeConnection, identify: dict[str, Any]

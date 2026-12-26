@@ -50,34 +50,29 @@ class Owners:
 
     def is_exact(self, shape: shapes.Shape) -> bool:
         """Checks whether every part of a shape has a type in Phobos."""
-        match shape:
-            case shapes.Plain(kind):
-                return kind is not shapes.Kind.ANYTHING
-            case shapes.Reference():
-                return bool(self.of(shape))
-            case shapes.Many(item):
-                return self.is_exact(item)
-            case shapes.Table(value):
-                return self.is_exact(value)
-            case shapes.OneOf(options):
-                return all(map(self.is_exact, options))
-            case _:
-                return not isinstance(shape, shapes.Unread)
+        if isinstance(shape, shapes.Plain):
+            return shape.kind is not shapes.Kind.ANYTHING
+        if isinstance(shape, shapes.Reference):
+            return bool(self.of(shape))
+        if isinstance(shape, shapes.Many):
+            return self.is_exact(shape.item)
+        if isinstance(shape, shapes.Table):
+            return self.is_exact(shape.value)
+        if isinstance(shape, shapes.OneOf):
+            return all(map(self.is_exact, shape.options))
+        return not isinstance(shape, shapes.Unread)
 
     def below(self, shape: shapes.Shape) -> Iterator[type]:
         """Returns the classes for everything inside a shape."""
-        match shape:
-            case shapes.Reference():
-                yield from self.of(shape)
-            case shapes.Many(item):
-                yield from self.below(item)
-            case shapes.Table(value):
-                yield from self.below(value)
-            case shapes.OneOf(options):
-                for option in options:
-                    yield from self.below(option)
-            case _:
-                return
+        if isinstance(shape, shapes.Reference):
+            yield from self.of(shape)
+        elif isinstance(shape, shapes.Many):
+            yield from self.below(shape.item)
+        elif isinstance(shape, shapes.Table):
+            yield from self.below(shape.value)
+        elif isinstance(shape, shapes.OneOf):
+            for option in shape.options:
+                yield from self.below(option)
 
 
 class Misfit(msgspec.Struct, frozen=True):
@@ -138,17 +133,15 @@ class Judge:
         self, shape: shapes.Shape, attribute: object
     ) -> _Verdict | None:
         """Judges the outermost type, and nothing inside it."""
-        match shape:
-            case shapes.Fixed():
-                return self._judge_plain(shapes.Kind.INTEGER, attribute)
-            case shapes.Plain(kind):
-                return self._judge_plain(kind, attribute)
-            case shapes.Choice() | shapes.Reference():
-                return self._judge_class(shape, attribute)
-            case shapes.Table(_, key) if key is not None:
-                return self._judge_keys(key, attribute)
-            case _:
-                return None
+        if isinstance(shape, shapes.Fixed):
+            return self._judge_plain(shapes.Kind.INTEGER, attribute)
+        if isinstance(shape, shapes.Plain):
+            return self._judge_plain(shape.kind, attribute)
+        if isinstance(shape, shapes.Choice | shapes.Reference):
+            return self._judge_class(shape, attribute)
+        if isinstance(shape, shapes.Table) and shape.key is not None:
+            return self._judge_keys(shape.key, attribute)
+        return None
 
     def _look_inside(
         self, sample: samples.Sample, attribute: object
@@ -213,19 +206,16 @@ class Judge:
         is_float = isinstance(attribute, float)
         is_permissions = isinstance(attribute, permissions.Permissions)
         wanted = None
-        match kind:
-            case shapes.Kind.ID if not is_id:
-                wanted = "Snowflake"
-            case shapes.Kind.TIME if not is_time:
-                wanted = "datetime"
-            case shapes.Kind.INTEGER if is_id or is_time or is_float:
-                wanted = "int"
-            case shapes.Kind.NUMBER if is_id or is_time:
-                wanted = "float"
-            case shapes.Kind.SECONDS if is_id or is_float:
-                wanted = "a date in seconds"
-            case shapes.Kind.PERMISSIONS if not is_permissions:
-                wanted = "permissions.Permissions"
-            case _:
-                pass
+        if kind is shapes.Kind.ID and not is_id:
+            wanted = "Snowflake"
+        elif kind is shapes.Kind.TIME and not is_time:
+            wanted = "datetime"
+        elif kind is shapes.Kind.INTEGER and (is_id or is_time or is_float):
+            wanted = "int"
+        elif kind is shapes.Kind.NUMBER and (is_id or is_time):
+            wanted = "float"
+        elif kind is shapes.Kind.SECONDS and (is_id or is_float):
+            wanted = "a date in seconds"
+        elif kind is shapes.Kind.PERMISSIONS and not is_permissions:
+            wanted = "permissions.Permissions"
         return (report.Problem.PLAIN, wanted) if wanted else None

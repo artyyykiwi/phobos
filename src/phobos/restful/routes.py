@@ -5,6 +5,9 @@ from typing import Final, override
 _OWNERS: Final = frozenset({"channels", "guilds", "webhooks"})
 """Discord counts separately for each of these."""
 
+_BEFORE_A_TOKEN: Final = frozenset({"interactions", "webhooks"})
+"""After one of these, a path has an ID and then a token."""
+
 _BEFORE_A_NAME: Final = frozenset(
     {"activity-instances", "invites", "reactions", "templates"}
 )
@@ -55,12 +58,9 @@ class Route:
                 "The path must start with a slash, such as `/users/@me`."
             )
         parts = path.partition("?")[0].strip("/").split("/")
-        match parts:
-            case ["interactions" | "webhooks", owner, _, *rest]:
-                self.has_token = True
-                parts = [parts[0], owner, _HIDDEN, *rest]
-            case _:
-                self.has_token = False
+        self.has_token = parts[0] in _BEFORE_A_TOKEN and bool(parts[2:])
+        if self.has_token:
+            parts[2] = _HIDDEN
         self.method = method.upper()
         self.path = path
         self.is_answer = is_answer or parts[0] == "interactions"
@@ -78,11 +78,10 @@ class Route:
 
 
 def _find_owner(parts: list[str]) -> str:
-    match parts:
-        case [kind, number, *_] if kind in _OWNERS and number.isdecimal():
-            return f"{kind}/{number}"
-        case _:
-            return ""
+    kind, number = (*parts, "", "")[:2]  # A path can be short.
+    if kind in _OWNERS and number.isdecimal():
+        return f"{kind}/{number}"
+    return ""
 
 
 def _without_names(parts: list[str]) -> list[str]:

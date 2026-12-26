@@ -203,13 +203,11 @@ class CommandRegistry(groups.CommandHolder, hooks_lib.Registry):
 
         It ignores buttons and forms.
         """
-        match event.type:
-            case models.InteractionType.APPLICATION_COMMAND:
-                await self._use(event)
-            case models.InteractionType.APPLICATION_COMMAND_AUTOCOMPLETE:
-                await self._suggest(event)
-            case _:
-                pass
+        kinds = models.InteractionType
+        if event.type == kinds.APPLICATION_COMMAND:
+            await self._use(event)
+        elif event.type == kinds.APPLICATION_COMMAND_AUTOCOMPLETE:
+            await self._suggest(event)
 
     async def _use(self, event: events.InteractionCreate) -> None:
         """Runs a slash command or a right click."""

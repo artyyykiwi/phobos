@@ -26,13 +26,11 @@ async def main() -> None:
         gateway.GatewayClient(token, intents=wanted) as client,
     ):
         async for event in client:
-            match event:
-                case events.MessageCreate(content="!ping"):
+            if isinstance(event, events.MessageCreate):
+                if event.content == "!ping":
                     await rest.send_message(event.channel_id, "Pong")
-                case events.MessageDelete():
-                    print("deleted", event.id)
-                case _:
-                    pass
+            elif isinstance(event, events.MessageDelete):
+                print("deleted", event.id)
 
 
 if __name__ == "__main__":

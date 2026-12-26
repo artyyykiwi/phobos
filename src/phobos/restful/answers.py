@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 import enum
+from typing import Final
 
 import msgspec
 
@@ -20,6 +21,10 @@ class Kind(enum.IntEnum):
     THINKING = 5
     UPDATE = 7
     """Changes the message with the button."""
+
+
+_MESSAGES: Final = (Kind.MESSAGE, Kind.UPDATE)
+"""The kinds that need a message. All others cannot have one."""
 
 
 class AnswerPayload(
@@ -43,23 +48,21 @@ def write(kind: int, data: Data, *, private: bool) -> uploads.Body:
     """
     files: Sequence[layouts.File] = ()
     payload: object = data
-    match kind, data:
-        case Kind.MESSAGE, str() | layouts.Message():
-            message = uploads.prepare(data)
+    if isinstance(data, str | layouts.Message):
+        if kind not in _MESSAGES or (private and kind != Kind.MESSAGE):
+            raise _refuse(kind)
+        message = uploads.prepare(data)
+        files = message.files
+        if kind == Kind.MESSAGE:
             payload = layouts.MessagePayload.new(message, private=private)
-            files = message.files
-        case Kind.UPDATE, str() | layouts.Message() if not private:
-            message = uploads.prepare(data)
+        else:
             payload = layouts.MessagePayload.edit(message)
-            files = message.files
-        case Kind.THINKING, None if private:
-            payload = {"flags": layouts.PRIVATE_FLAG}
-        case (Kind.MESSAGE | Kind.UPDATE, _) | (_, str() | layouts.Message()):
+    elif kind in _MESSAGES:
+        raise _refuse(kind)
+    elif private:
+        if kind != Kind.THINKING or data is not None:
             raise _refuse(kind)
-        case _ if private:
-            raise _refuse(kind)
-        case _:
-            pass
+        payload = {"flags": layouts.PRIVATE_FLAG}
     return uploads.Body.with_files(
         AnswerPayload(type=kind, data=payload), files
     )
