@@ -85,6 +85,9 @@ class FakeConnection:
         self.close_code: int | None = None
         """The code that the client sent. `None` if it sent none."""
 
+        self.has_hung_up = False
+        """Whether Discord closed first. The client's code is an answer."""
+
         self._request = request
         self._socket = socket
         self._times = collections.deque[float](maxlen=_MOST_FRAMES)
@@ -139,6 +142,7 @@ class FakeConnection:
 
     async def close(self, code: int, reason: str = "") -> None:
         """Closes with a code. The client's answer is in `close_code`."""
+        self.has_hung_up = True
         # Not `socket.close`, because that would not read the answer.
         await self._socket.send_frame(
             code.to_bytes(2) + reason.encode(), aiohttp.WSMsgType.CLOSE
@@ -365,7 +369,10 @@ class FakeGateway:
                 await self._ignore(connection)
             else:
                 await self._serve(connection)
-        if connection.close_code in {1000, 1001}:
+        if (
+            connection.close_code in {1000, 1001}
+            and not connection.has_hung_up
+        ):
             for session in self.sessions:
                 if session.connection is connection:
                     session.is_over = True

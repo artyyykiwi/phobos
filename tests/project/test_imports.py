@@ -55,11 +55,15 @@ def load_alone(module: str) -> set[str]:
         [sys.executable, "-c", PROBE, module],
         cwd=SOURCE,
         env=ENVIRONMENT,
-        check=True,
-        stdout=subprocess.PIPE,
+        check=False,
+        # All three are its own. This runs in a thread, and on Windows
+        # pytest may exchange the ones of this process at any moment.
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
         text=True,
         timeout=30,
     )
+    assert result.returncode == 0, result.stderr
     return set(result.stdout.split())
 
 

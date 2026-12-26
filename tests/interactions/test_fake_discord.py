@@ -146,8 +146,11 @@ async def test_the_fake_hangs_up_when_heartbeats_are_missing():
             assert discord.connection.close_code is None
             async for _ in socket:
                 pass
+        # aiohttp answers every goodbye with 1000. That ends no session.
+        await fake_discord.until(lambda: discord.connection.close_code)
 
     assert socket.close_code == 4000
+    assert discord.connection.close_code == 1000
     assert not discord.session.is_over
 
 

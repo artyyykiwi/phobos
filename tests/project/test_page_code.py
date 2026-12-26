@@ -6,6 +6,7 @@ import functools
 import inspect
 import json
 import os
+import pathlib
 import re
 import socket
 import subprocess
@@ -122,9 +123,7 @@ def problems(tmp_path_factory) -> dict[str, list[str]]:
                 found.setdefault(page.name, []).append(f"{place}: {error}")
                 written.remove(program)
         page_code.write_for_mypy(written, home)
-        programs |= {
-            f"{home.name}/{program.path}": program for program in written
-        }
+        programs |= {home.name / program.path: program for program in written}
     result = subprocess.run(
         [
             *(sys.executable, "-P", "-m", "mypy", "--strict"),
@@ -144,7 +143,7 @@ def problems(tmp_path_factory) -> dict[str, list[str]]:
     for path, line, text in re.findall(
         r"^(.+?):(\d+): (error: .*)$", result.stdout, re.MULTILINE
     ):
-        program = programs[path]
+        program = programs[pathlib.PurePath(path)]
         place = program.find_place(int(line))
         found.setdefault(program.block.page, []).append(f"{place}: {text}")
     return found

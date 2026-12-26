@@ -329,8 +329,8 @@ def test_nothing_from_the_line_can_raise():
 EVERYONE = pytest.param(
     "255.255.255.255",
     marks=pytest.mark.skipif(
-        sys.platform == "darwin",
-        reason="macOS opens such a line, and complains when it is used",
+        sys.platform in {"darwin", "win32"},
+        reason="These open such a line, and complain when it is used",
     ),
 )
 
