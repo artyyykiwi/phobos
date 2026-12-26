@@ -1,0 +1,597 @@
+"""Discord's REST API in small, over a real socket.
+
+It reads uploads the way a real server does, follows Discord's rules for
+pings, keeps its own rate limits, and can fail in every way a test needs.
+"""
+
+import asyncio
+import collections
+from collections.abc import Mapping
+import dataclasses
+import itertools
+import re
+import time
+from typing import Any, Self
+
+from aiohttp import web
+import msgspec
+
+TOKEN = "fake-token"
+WEBHOOK_TOKEN = "webhook-token"
+LAYOUT_FLAG = 1 << 15
+
+type Json = dict[str, Any]
+
+
+@dataclasses.dataclass
+class Upload:
+    """A part of a form that arrived as a file."""
+
+    filename: str
+    data: bytes
+
+
+@dataclasses.dataclass
+class Call:
+    """One request, as the server read it."""
+
+    method: str
+    path: str
+    query: dict[str, str]
+    headers: Mapping[str, str]
+    json: Any
+    files: dict[str, Upload]
+    fields: dict[str, str]
+    raw_path: str
+    at: float
+    is_form: bool
+
+
+@dataclasses.dataclass
+class RouteLimit:
+    """A limit that starts again after some seconds."""
+
+    name: str
+    size: int
+    seconds: float
+    used: dict[str, int] = dataclasses.field(default_factory=dict)
+    ends: dict[str, float] = dataclasses.field(default_factory=dict)
+
+    def count(self, owner: str) -> tuple[bool, dict[str, str]]:
+        """Counts one call. Returns if it fits, and the headers."""
+        now = time.time()
+        if now >= self.ends.get(owner, 0):
+            self.used[owner] = 0
+            self.ends[owner] = now + self.seconds
+        fits = self.used[owner] < self.size
+        self.used[owner] += fits
+        return fits, {
+            "X-RateLimit-Bucket": self.name,
+            "X-RateLimit-Limit": str(self.size),
+            "X-RateLimit-Remaining": str(self.size - self.used[owner]),
+            "X-RateLimit-Reset": f"{self.ends[owner]:.3f}",
+            "X-RateLimit-Reset-After": f"{self.ends[owner] - now:.3f}",
+        }
+
+
+class RefusedError(Exception):
+    """Discord's answer when it does not like a call."""
+
+    def __init__(
+        self,
+        status: int,
+        code: int,
+        message: str,
+        *,
+        headers: Mapping[str, str] | None = None,
+        **more: object,
+    ) -> None:
+        super().__init__(message)
+        self.status = status
+        self.body = {"code": code, "message": message} | more
+        self.headers = dict(headers or {})
+
+
+def too_fast(seconds: float, scope: str, *, body: bool = True) -> RefusedError:
+    everyone = scope == "global"
+    headers = {"Retry-After": f"{seconds:.3f}", "X-RateLimit-Scope": scope}
+    if everyone:
+        headers["X-RateLimit-Global"] = "true"
+    refused = RefusedError(
+        429,
+        0,
+        "You are being rate limited.",
+        headers=headers,
+        retry_after=round(seconds, 3),
+        **{"global": everyone},
+    )
+    if not body:
+        refused.body = {}
+    return refused
+
+
+@dataclasses.dataclass
+class Accident:
+    """What goes wrong with the next call."""
+
+    refused: RefusedError | None = None
+    drop: bool = False
+    garbage: bytes = b""
+    after: bool = False
+    """Whether the server does its work before things go wrong."""
+
+
+class FakeREST:
+    """The server. Use it with `async with`, and give `url` to a client."""
+
+    def __init__(self, seconds: float = 20) -> None:
+        """Prepares the server.
+
+        Args:
+            seconds: After this time every task of the test is
+                cancelled, so a test can fail but never hang.
+        """
+        self._seconds = seconds
+        self._alarm: asyncio.TimerHandle | None = None
+        self.calls: list[Call] = []
+        self.accidents: collections.deque[Accident] = collections.deque()
+        self.too_many = 0
+        """How many calls came too early and got a 429."""
+
+        self.channels: dict[int, list[Json]] = collections.defaultdict(list)
+        """The messages of each channel, oldest first."""
+
+        self.pings: list[str] = []
+        self.reactions: list[tuple[int, str]] = []
+        self.commands: list[Any] = []
+        self.answers: dict[str, Json] = {}
+        """The first answer to each interaction, by its token."""
+
+        self._limits: dict[tuple[str, str], RouteLimit] = {}
+        self._recent: collections.deque[float] = collections.deque()
+        self._ids = itertools.count(10_000)
+        self._nonces: dict[str, Json] = {}
+        self._runner: web.AppRunner | None = None
+        self._port = 0  # The system picks a free one.
+
+    async def __aenter__(self) -> Self:
+        loop = asyncio.get_running_loop()
+        self._alarm = loop.call_later(self._seconds, cancel_everything, loop)
+        await self.come_back()
+        return self
+
+    async def __aexit__(self, *_: object) -> None:
+        assert self._runner is not None
+        assert self._alarm is not None
+        self._alarm.cancel()
+        await self._runner.cleanup()
+
+    async def go_away(self) -> None:
+        """Refuses every connection until `come_back`."""
+        assert self._runner is not None
+        await self._runner.cleanup()
+
+    async def come_back(self) -> None:
+        """Listens, always on the same port. It has forgotten nothing."""
+        app = web.Application(client_max_size=30 * 1024 * 1024)
+        app.router.add_route("*", "/{path:.*}", self._receive)
+        self._runner = web.AppRunner(app, access_log=None)
+        await self._runner.setup()
+        site = web.TCPSite(
+            self._runner, "127.0.0.1", self._port, reuse_address=True
+        )
+        await site.start()
+        self._port = self._runner.addresses[0][1]
+
+    @property
+    def _origin(self) -> str:
+        return f"http://127.0.0.1:{self._port}"
+
+    @property
+    def url(self) -> str:
+        return f"{self._origin}/api/v10"
+
+    @property
+    def webhook_url(self) -> str:
+        # Discord's own copy button leaves out the version.
+        return f"{self._origin}/api/webhooks/77/{WEBHOOK_TOKEN}"
+
+    def limit(
+        self, method: str, path: str, *, size: int, seconds: float, name: str
+    ) -> None:
+        """Limits one kind of call. Equal names share one limit."""
+        known = [one for one in self._limits.values() if one.name == name]
+        self._limits[method, path] = (
+            known[0] if known else RouteLimit(name, size, seconds)
+        )
+
+    def refuse_next(
+        self, status: int, code: int = 0, message: str = "", **more: object
+    ) -> None:
+        self.accidents.append(
+            Accident(refused=RefusedError(status, code, message, **more))
+        )
+
+    def fail_next(self, status: int = 502, *, after: bool = False) -> None:
+        refused = RefusedError(status, 0, "")
+        refused.body = {}
+        self.accidents.append(Accident(refused=refused, after=after))
+
+    def slow_next(
+        self, seconds: float, scope: str = "user", *, body: bool = True
+    ) -> None:
+        self.accidents.append(
+            Accident(refused=too_fast(seconds, scope, body=body))
+        )
+
+    def drop_next(self, *, after: bool = False) -> None:
+        self.accidents.append(Accident(drop=True, after=after))
+
+    def garble_next(self) -> None:
+        self.accidents.append(Accident(garbage=b"no http at all\r\n\r\n"))
+
+    def fill(self, channel_id: int, count: int) -> None:
+        """Puts old messages into a channel, numbered from 1."""
+        for number in range(1, count + 1):
+            message = self._message(channel_id, {"content": str(number)})
+            self.channels[channel_id].append(message)
+
+    async def _receive(self, request: web.Request) -> web.StreamResponse:
+        call = await read(request)
+        self.calls.append(call)
+        accident = self.accidents.popleft() if self.accidents else Accident()
+        headers: dict[str, str] = {}
+        try:
+            if accident.refused and not accident.after:
+                raise accident.refused
+            if not (accident.drop or accident.garbage) or accident.after:
+                self._check_caller(call)
+                headers = self._check_limits(call)
+                response = self._work(call)
+            if accident.refused:
+                raise accident.refused
+        except RefusedError as refused:
+            if refused.status == 429 and refused is not accident.refused:
+                self.too_many += 1
+            headers |= refused.headers
+            if not refused.body:
+                return web.Response(
+                    status=refused.status,
+                    headers=headers,
+                    text="<html>An error page</html>",
+                    content_type="text/html",
+                )
+            return web.json_response(
+                refused.body, status=refused.status, headers=headers
+            )
+        if accident.drop or accident.garbage:
+            assert request.transport is not None
+            request.transport.write(accident.garbage)
+            request.transport.close()
+            return web.Response()
+        response.headers.update(headers)
+        return response
+
+    def _check_caller(self, call: Call) -> None:
+        if not re.match(
+            r"DiscordBot \(https://\S+, [\w.]+\)", call.headers["User-Agent"]
+        ):
+            raise RefusedError(403, 0, "error code: 1010")
+        needs_token = not re.match(r"/webhooks/\d+/|/interactions/", call.path)
+        allowed = call.headers.get("Authorization") == f"Bot {TOKEN}"
+        if needs_token and not allowed:
+            raise RefusedError(401, 0, "401: Unauthorized")
+
+    def _check_limits(self, call: Call) -> dict[str, str]:
+        headers: dict[str, str] = {}
+        kind = re.sub(r"\d+", "{id}", call.path)
+        if limit := self._limits.get((call.method, kind)):
+            owner = "/".join(call.path.split("/")[:3])
+            fits, headers = limit.count(owner)
+            if not fits:
+                refused = too_fast(limit.ends[owner] - time.time(), "user")
+                refused.headers |= headers
+                raise refused
+        if not re.match(r"/webhooks/\d+/|/interactions/", call.path):
+            while self._recent and self._recent[0] <= call.at - 1:
+                self._recent.popleft()
+            if len(self._recent) >= 50:
+                raise too_fast(self._recent[0] + 1 - call.at, "global")
+            self._recent.append(call.at)
+        return headers
+
+    def _work(self, call: Call) -> web.StreamResponse:
+        for method, pattern, handler in ROUTES:
+            match = re.fullmatch(pattern, call.path)
+            if method == call.method and match:
+                return handler(self, call, *match.groups())
+        raise RefusedError(404, 0, "404: Not Found")
+
+    def _list_messages(self, call: Call, channel: str) -> web.Response:
+        size = int(call.query.get("limit", "50"))
+        if not 1 <= size <= 100:
+            raise bad_form("limit", "Value should be between 1 and 100.")
+        before = int(call.query.get("before", str(1 << 63)))
+        found = [
+            message
+            for message in reversed(self.channels[int(channel)])
+            if int(message["id"]) < before
+        ]
+        return web.json_response(found[:size])
+
+    def _create_message(self, call: Call, channel: str) -> web.Response:
+        nonce = call.json.get("nonce")
+        if call.json.get("enforce_nonce") and nonce in self._nonces:
+            return web.json_response(self._nonces[nonce])
+        message = self._store(call, int(channel), call.json)
+        if nonce:
+            self._nonces[nonce] = message
+        return web.json_response(message)
+
+    def _store(self, call: Call, channel_id: int, data: Json) -> Json:
+        check_message(call, data)
+        self._ping(data)
+        message = self._message(channel_id, data)
+        message["attachments"] = self._attach(call, data, [])
+        self.channels[channel_id].append(message)
+        return message
+
+    def _edit_message(
+        self, call: Call, channel: str, wanted: str
+    ) -> web.Response:
+        for message in self.channels[int(channel)]:
+            if message["id"] == wanted:
+                return web.json_response(self._change(call, message))
+        raise RefusedError(404, 10008, "Unknown Message")
+
+    def _change(self, call: Call, message: Json) -> Json:
+        data = call.json
+        self._ping(data)
+        for name in ("content", "embeds", "components", "flags", "poll"):
+            if name in data:
+                message[name] = data[name]
+        message["content"] = message["content"] or ""
+        message["attachments"] = self._attach(
+            call, data, message.get("attachments", [])
+        )
+        check_message(call, message)
+        return message
+
+    def _delete_message(
+        self, call: Call, channel: str, wanted: str
+    ) -> web.Response:
+        messages = self.channels[int(channel)]
+        left = [message for message in messages if message["id"] != wanted]
+        if len(left) == len(messages):
+            raise RefusedError(404, 10008, "Unknown Message")
+        self.channels[int(channel)] = left
+        return web.Response(status=204)
+
+    def _react(
+        self, call: Call, channel: str, message: str, emoji: str
+    ) -> web.Response:
+        self.reactions.append((int(message), emoji))
+        return web.Response(status=204)
+
+    def _start_thread(
+        self, call: Call, channel: str, message: str
+    ) -> web.Response:
+        return web.json_response(
+            {
+                "id": message,
+                "type": 11,
+                "name": call.json["name"],
+                "parent_id": channel,
+            }
+        )
+
+    def _set_commands(self, call: Call, application: str) -> web.Response:
+        self.commands = call.json
+        return web.json_response(
+            [one | {"id": str(next(self._ids))} for one in call.json]
+        )
+
+    def _ban(self, call: Call) -> web.Response:
+        return web.Response(status=204)
+
+    def _me(self, call: Call) -> web.Response:
+        return web.json_response(bot())
+
+    def _run_webhook(self, call: Call, owner: str, token: str) -> web.Response:
+        if token in self.answers:
+            message = self._store(call, 0, call.json)
+            return web.json_response(message)
+        if token != WEBHOOK_TOKEN:
+            raise RefusedError(404, 10015, "Unknown Webhook")
+        data = dict(call.json)
+        if call.query.get("with_components") != "true":
+            data.pop("components", None)
+        message = self._store(call, int(call.query.get("thread_id", 0)), data)
+        message["author"]["username"] = data.get("username", "Hook")
+        if call.query.get("wait") != "true" and not call.files:
+            return web.Response(status=204)
+        return web.json_response(message)
+
+    def _answer(
+        self, call: Call, interaction: str, token: str
+    ) -> web.Response:
+        if token == "too-old":
+            raise RefusedError(404, 10062, "Unknown interaction")
+        if token in self.answers:
+            raise RefusedError(
+                400, 40060, "Interaction has already been acknowledged."
+            )
+        kind, data = call.json["type"], call.json.get("data", {})
+        message: Json = {"id": str(next(self._ids)), "content": ""}
+        if kind in {4, 7}:
+            check_message(call, data)
+            self._ping(data)
+            message = self._message(0, data)
+            message["attachments"] = self._attach(call, data, [])
+        self.answers[token] = {"type": kind, "data": data, "message": message}
+        return web.Response(status=204)
+
+    def _edit_answer(self, call: Call, app: str, token: str) -> web.Response:
+        if token not in self.answers:
+            raise RefusedError(401, 50027, "Invalid Webhook Token")
+        message = self._change(call, self.answers[token]["message"])
+        return web.json_response(self._message(0, {}) | message)
+
+    def _message(self, channel_id: int, data: Json) -> Json:
+        return {
+            "id": str(next(self._ids)),
+            "channel_id": str(channel_id),
+            "author": bot(),
+            "content": data.get("content") or "",
+            "embeds": data.get("embeds", []),
+            "components": data.get("components", []),
+            "flags": data.get("flags", 0),
+            "timestamp": "2026-12-26T12:00:00.000000+00:00",
+        }
+
+    def _attach(self, call: Call, data: Json, old: list[Json]) -> list[Json]:
+        """Joins `attachments` with the files, by their numbers."""
+        kept = {one["id"]: one for one in old}
+        result = []
+        wanted = data.get("attachments")
+        if wanted is None:
+            wanted = [*old, *({"id": n} for n in range(len(call.files)))]
+        for one in wanted:
+            if one["id"] in kept:
+                result.append(kept[one["id"]])
+                continue
+            upload = call.files.get(f"files[{one['id']}]")
+            if upload is None:
+                raise bad_form("attachments", "Unknown attachment.")
+            result.append(
+                {
+                    "id": str(next(self._ids)),
+                    "filename": one.get("filename", upload.filename),
+                    "description": one.get("description"),
+                    "size": len(upload.data),
+                    "url": "https://cdn.example/file",
+                }
+            )
+        return result
+
+    def _ping(self, data: Json) -> None:
+        """Follows "Allowed Mentions Object" in Discord's documentation."""
+        text = " ".join([data.get("content") or "", *texts_in(data)])
+        allowed = data.get("allowed_mentions")
+        if allowed is None:
+            allowed = {"parse": ["users", "roles", "everyone"]}
+        parse = allowed.get("parse", [])
+        for kind, pattern in {
+            "users": r"<@(\d+)>",
+            "roles": r"<@&(\d+)>",
+        }.items():
+            if kind in parse and allowed.get(kind):
+                raise bad_form("allowed_mentions", "Mutually exclusive.")
+            self.pings += [
+                f"{kind}:{number}"
+                for number in re.findall(pattern, text)
+                if kind in parse or number in allowed.get(kind, [])
+            ]
+        if "everyone" in parse and re.search("@(everyone|here)", text):
+            self.pings.append("everyone")
+
+
+ROUTES: list[tuple[str, str, Any]] = [
+    ("GET", r"/channels/(\d+)/messages", FakeREST._list_messages),
+    ("POST", r"/channels/(\d+)/messages", FakeREST._create_message),
+    ("PATCH", r"/channels/(\d+)/messages/(\d+)", FakeREST._edit_message),
+    ("DELETE", r"/channels/(\d+)/messages/(\d+)", FakeREST._delete_message),
+    (
+        "PUT",
+        r"/channels/(\d+)/messages/(\d+)/reactions/([^/]+)/@me",
+        FakeREST._react,
+    ),
+    (
+        "POST",
+        r"/channels/(\d+)/messages/(\d+)/threads",
+        FakeREST._start_thread,
+    ),
+    ("PUT", r"/applications/(\d+)/commands", FakeREST._set_commands),
+    ("PUT", r"/guilds/\d+/bans/\d+", FakeREST._ban),
+    ("POST", r"/guilds/\d+/stickers", FakeREST._ban),
+    ("GET", r"/users/@me", FakeREST._me),
+    ("POST", r"/webhooks/(\d+)/([^/]+)", FakeREST._run_webhook),
+    (
+        "PATCH",
+        r"/webhooks/(\d+)/([^/]+)/messages/@original",
+        FakeREST._edit_answer,
+    ),
+    ("POST", r"/interactions/(\d+)/([^/]+)/callback", FakeREST._answer),
+]
+
+
+def cancel_everything(loop: asyncio.AbstractEventLoop) -> None:
+    for task in asyncio.all_tasks(loop):
+        task.cancel()
+
+
+async def read(request: web.Request) -> Call:
+    """Reads a request like a server that knows nothing of the client."""
+    fields: dict[str, str] = {}
+    files: dict[str, Upload] = {}
+    at = time.monotonic()
+    body: Any = None
+    is_form = request.content_type == "multipart/form-data"
+    if is_form:
+        async for part in await request.multipart():
+            data = bytes(await part.read())
+            # A part with a file name is a file, whatever it holds.
+            if part.filename is not None:
+                files[part.name] = Upload(part.filename, data)
+            else:
+                fields[part.name] = data.decode()
+        body = msgspec.json.decode(fields.get("payload_json", "{}"))
+    elif raw := await request.read():
+        if request.content_type == "application/json":
+            body = msgspec.json.decode(raw)
+    return Call(
+        method=request.method,
+        path=request.path.removeprefix("/api/v10"),
+        query=dict(request.query),
+        headers=request.headers.copy(),
+        json=body,
+        files=files,
+        fields=fields,
+        raw_path=request.raw_path,
+        at=at,
+        is_form=is_form,
+    )
+
+
+def bot() -> Json:
+    return {"id": "1", "username": "phobos", "bot": True}
+
+
+def bad_form(field: str, message: str) -> RefusedError:
+    """Builds the nested error from "Error Messages"."""
+    tree: Json = {"_errors": [{"code": "INVALID", "message": message}]}
+    for name in reversed(field.split(".")):
+        tree = {name: tree}
+    return RefusedError(400, 50035, "Invalid Form Body", errors=tree)
+
+
+def check_message(call: Call, data: Json) -> None:
+    """Refuses what Discord would refuse."""
+    if data.get("flags", 0) & LAYOUT_FLAG:
+        if data.get("content") or data.get("embeds") or data.get("poll"):
+            raise bad_form("flags", "Not allowed with IS_COMPONENTS_V2.")
+    elif any(one["type"] != 1 for one in data.get("components") or []):
+        raise bad_form("components.0.type", "Value must be one of (1,).")
+    if len(data.get("content") or "") > 2000:
+        raise bad_form("content", "Must be 2000 or fewer in length.")
+    names = ("content", "embeds", "components", "poll", "attachments")
+    if not call.files and not any(data.get(name) for name in names):
+        raise RefusedError(400, 50006, "Cannot send an empty message")
+
+
+def texts_in(data: Json) -> list[str]:
+    """Finds the text of every text part, however deep."""
+    found = [data["content"]] if data.get("type") == 10 else []
+    for child in data.get("components") or []:
+        found += texts_in(child)
+    return found

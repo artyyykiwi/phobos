@@ -11,7 +11,15 @@ from phobos.models.components import ActionRow
 from phobos.models.components import Button
 from phobos.models.components import ButtonStyle
 from phobos.models.components import Component
+from phobos.models.components import Container
+from phobos.models.components import Media
+from phobos.models.components import MediaGallery
+from phobos.models.components import MediaGalleryItem
 from phobos.models.components import PartialEmoji
+from phobos.models.components import Section
+from phobos.models.components import Separator
+from phobos.models.components import TextDisplay
+from phobos.models.components import Thumbnail
 from phobos.models.components import UnknownComponent
 from phobos.models.enums import OpenEnum
 from phobos.models.guilds import Guild
@@ -31,8 +39,12 @@ __all__ = [
     "Channel",
     "ChannelType",
     "Component",
+    "Container",
     "Custom",
     "Guild",
+    "Media",
+    "MediaGallery",
+    "MediaGalleryItem",
     "Member",
     "Message",
     "Model",
@@ -40,7 +52,11 @@ __all__ = [
     "PartialEmoji",
     "Role",
     "Secret",
+    "Section",
+    "Separator",
     "Snowflake",
+    "TextDisplay",
+    "Thumbnail",
     "UnknownComponent",
     "User",
     "convert",

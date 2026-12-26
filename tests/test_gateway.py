@@ -426,6 +426,13 @@ def test_a_wrong_address_raises_at_once(url):
         connect_to(url)
 
 
+@pytest.mark.parametrize("token", ["", "abc\n", "a c", models.Secret("abc\n")])
+def test_an_impossible_token_raises_at_once(token):
+    with pytest.raises(ValueError, match="DISCORD_TOKEN") as caught:
+        gateway.GatewayClient(token, intents=intents.Intents(0))
+    assert "abc" not in str(caught.value)
+
+
 # Losing the connection
 
 

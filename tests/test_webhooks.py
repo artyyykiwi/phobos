@@ -1,0 +1,170 @@
+"""A webhook needs only its URL, and never shows it."""
+
+import asyncio
+import logging
+import traceback
+
+import pytest
+
+from fake_discord import rest as fake_rest
+from phobos import errors
+from phobos import layouts
+from phobos import models
+from phobos import restful
+from phobos.restful import transport
+
+
+@pytest.fixture
+async def discord():
+    async with fake_rest.FakeREST() as server:
+        yield server
+
+
+@pytest.fixture
+async def hook(discord):
+    client = restful.WebhookClient(discord.webhook_url, name="Builds")
+    async with client:
+        yield client
+
+
+async def test_a_url_is_enough(discord, hook) -> None:
+    message = await hook.send("Build 42 passed")
+
+    assert isinstance(message, models.Message)
+    assert message.content == "Build 42 passed"
+    assert message.author.username == "Builds"
+    call = discord.calls[0]
+    assert "Authorization" not in call.headers
+    assert call.headers["User-Agent"].startswith("DiscordBot (")
+    # Discord copies the URL without a version. That means version 6.
+    assert call.raw_path.startswith("/api/v10/webhooks/77/")
+    # Otherwise nobody learns that a message was not saved.
+    assert call.query["wait"] == "true"
+
+
+async def test_the_name_may_stay_as_it_is(discord) -> None:
+    async with restful.WebhookClient(discord.webhook_url) as hook:
+        message = await hook.send("x")
+
+    assert message.author.username == "Hook"
+    assert "username" not in discord.calls[0].json
+
+
+async def test_embeds_files_and_layouts_work_too(discord, hook) -> None:
+    report = await hook.send(
+        layouts.Message(
+            embeds=[layouts.Embed(title="Sales")],
+            files=[layouts.File(name="a.txt", data=b"1")],
+        )
+    )
+    layout = await hook.send(layouts.layout(layouts.text("## News")))
+
+    assert report.attachments[0].filename == "a.txt"
+    # Without `with_components`, Discord drops the parts in silence.
+    assert layout.components == (models.TextDisplay(content="## News"),)
+
+
+async def test_a_thread_in_the_url_is_kept(discord) -> None:
+    url = f"{discord.webhook_url}?thread_id=33"
+    async with restful.WebhookClient(url) as hook:
+        message = await hook.send("x")
+
+    assert message.channel_id == 33
+
+
+async def test_the_limit_comes_from_the_headers(discord, hook) -> None:
+    path = f"/webhooks/{{id}}/{fake_rest.WEBHOOK_TOKEN}"
+    discord.limit("POST", path, size=2, seconds=0.4, name="hook")
+
+    await asyncio.gather(*(hook.send(str(number)) for number in range(5)))
+
+    assert discord.too_many == 0
+    assert len(discord.calls) == 5
+
+
+@pytest.mark.parametrize(
+    ("status", "kind"),
+    [(401, errors.UnauthorizedError), (404, errors.NotFoundError)],
+)
+async def test_a_webhook_that_is_gone_is_not_used_again(
+    discord, hook, status, kind
+) -> None:
+    discord.refuse_next(status, 10015, "Unknown Webhook")
+
+    for _ in range(3):
+        with pytest.raises(kind, match="Unknown Webhook"):
+            await hook.send("x")
+    assert len(discord.calls) == 1
+
+
+async def test_a_message_is_never_posted_twice(
+    discord, hook, monkeypatch
+) -> None:
+    monkeypatch.setattr(transport, "PAUSES", (0.01,))
+    # Webhooks have no way to recognise a repeated message.
+    discord.drop_next(after=True)
+
+    with pytest.raises(errors.UnreachableError):
+        await hook.send("x")
+    assert len(discord.calls) == 1
+
+
+async def test_the_url_is_never_shown(
+    discord, hook, caplog, monkeypatch
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    monkeypatch.setattr(transport, "PAUSES", (0.01,))
+    secret = fake_rest.WEBHOOK_TOKEN
+    shown = [repr(hook), repr(vars(hook))]
+
+    discord.slow_next(0.01)
+    await hook.send("x")
+    # The HTTP library puts the whole URL into the error for this one.
+    discord.garble_next()
+    with pytest.raises(errors.UnreachableError) as garbled:
+        await hook.send("x")
+    discord.refuse_next(404, 10015, "Unknown Webhook")
+    with pytest.raises(errors.NotFoundError) as gone:
+        await hook.send("x")
+    for caught in (garbled, gone):
+        shown += traceback.format_exception(caught.value)
+        assert caught.value.__context__ is None
+
+    shown += [record.getMessage() for record in caplog.records]
+    assert not [text for text in shown if secret in text]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "",
+        "https://discord.com/channels/1/secret",
+        "https://discord.com/api/webhooks/1",
+        "https://discord.com/api/webhooks/1/secret/github",
+        "ftp://discord.com/api/webhooks/1/secret",
+        "https://discord.com/api/webhooks/1/secret\nx",
+    ],
+)
+def test_a_wrong_url_raises_and_is_not_shown(url) -> None:
+    with pytest.raises(ValueError, match="webhook URL") as caught:
+        restful.WebhookClient(url)
+    assert "secret" not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://discord.com/api/webhooks/1/a-B_9",
+        "https://canary.discord.com/api/v9/webhooks/1/a-B_9",
+        "https://discordapp.com/api/webhooks/1/a-B_9?thread_id=5",
+    ],
+)
+def test_urls_that_discord_hands_out_are_fine(url) -> None:
+    restful.WebhookClient(url)
+
+
+async def test_the_client_works_only_inside_its_block(discord) -> None:
+    hook = restful.WebhookClient(discord.webhook_url)
+
+    with pytest.raises(errors.NotConnectedError, match="async with"):
+        await hook.send("x")

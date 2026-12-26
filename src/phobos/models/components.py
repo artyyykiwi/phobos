@@ -108,6 +108,121 @@ class Button(
     disabled: bool = False
 
 
+class TextDisplay(
+    base.Model,
+    Component,
+    frozen=True,
+    kw_only=True,
+    tag_field="type",
+    tag=10,
+    omit_defaults=True,
+):
+    """Text in a layout."""
+
+    content: str = ""
+
+
+class Media(base.Model, frozen=True, kw_only=True):
+    """A picture on the web, or a file of the same message."""
+
+    url: str = ""
+    """A web address, or `attachment://` and the name of the file."""
+
+
+class Thumbnail(
+    base.Model,
+    Component,
+    frozen=True,
+    kw_only=True,
+    tag_field="type",
+    tag=11,
+    omit_defaults=True,
+):
+    """A small picture beside a section."""
+
+    media: Media
+    description: str | None = None
+    spoiler: bool = False
+
+
+class Section(
+    base.Model,
+    Component,
+    frozen=True,
+    kw_only=True,
+    tag_field="type",
+    tag=9,
+    omit_defaults=True,
+):
+    """Up to three texts with something beside them."""
+
+    components: tuple[Component, ...] = ()
+    accessory: Component | None = None
+    """A picture or a button."""
+
+
+class MediaGalleryItem(
+    base.Model, frozen=True, kw_only=True, omit_defaults=True
+):
+    """One picture in a gallery."""
+
+    media: Media
+    description: str | None = None
+    spoiler: bool = False
+
+
+class MediaGallery(
+    base.Model, Component, frozen=True, kw_only=True, tag_field="type", tag=12
+):
+    """Up to ten large pictures."""
+
+    items: tuple[MediaGalleryItem, ...] = ()
+
+
+class Separator(
+    base.Model,
+    Component,
+    frozen=True,
+    kw_only=True,
+    tag_field="type",
+    tag=14,
+    omit_defaults=True,
+):
+    """Space between two parts of a layout."""
+
+    divider: bool = True
+    """Whether there is a line to see."""
+
+    spacing: int = 1
+    """1 is small, and 2 is large."""
+
+
+class Container(
+    base.Model,
+    Component,
+    frozen=True,
+    kw_only=True,
+    tag_field="type",
+    tag=17,
+    omit_defaults=True,
+):
+    """A box around other parts of a layout."""
+
+    components: tuple[Component, ...] = ()
+    accent_color: int | None = None
+    spoiler: bool = False
+
+
 _KINDS: Final[Mapping[object, type[Component]]] = {
-    kind.__struct_config__.tag: kind for kind in (ActionRow, Button)
+    kind.__struct_config__.tag: kind
+    for kind in (
+        ActionRow,
+        Button,
+        Section,
+        TextDisplay,
+        Thumbnail,
+        MediaGallery,
+        Separator,
+        Container,
+    )
 }

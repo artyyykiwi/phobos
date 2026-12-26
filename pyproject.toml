@@ -59,12 +59,12 @@ force-sort-within-sections = true
 strict = true
 python_version = "3.12"  # The oldest supported version.
 mypy_path = "src:examples"
-files = ["src"]  # Add "examples" with the first example.
+files = ["src", "examples"]
 
 [tool.pyright]
 typeCheckingMode = "strict"
 pythonVersion = "3.12"  # The oldest supported version.
-include = ["src"]  # Add "examples" with the first example.
+include = ["src", "examples"]
 extraPaths = ["src", "examples"]
 
 [tool.importlinter]

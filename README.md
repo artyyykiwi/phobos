@@ -4,6 +4,18 @@ An async Discord framework for Python 3.12, 3.13 and 3.14. It is one package, an
 
 **Phobos is being written, and most parts are still missing.** It is not on PyPI, and the `phobos` package there is a different project.
 
+## What works today
+
+The parts below work alone, without a bot around them. They are tested against a small Discord that runs on the same computer, and not yet against the real one.
+
+| Part | What it does |
+| --- | --- |
+| `gateway` | Connects, stays connected, and yields typed events |
+| `restful` | Sends messages and makes any other call, within Discord's limits |
+| `layouts` | Builds embeds, polls and layouts, and checks them before they leave |
+
+[`examples/parts_alone.py`](examples/parts_alone.py) uses the first two in one small program.
+
 ## Work on Phobos
 
 You need [uv](https://docs.astral.sh/uv/). It creates the virtual environment and installs the exact versions from `uv.lock`.

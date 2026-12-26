@@ -62,7 +62,7 @@ class GatewayClient:
                 lost meanwhile.
 
         Raises:
-            ValueError: The shard or the URL is impossible.
+            ValueError: The token, the shard or the URL is impossible.
         """
         if not url.startswith(("ws://", "wss://")) or "?" in url or "#" in url:
             raise ValueError(
@@ -74,10 +74,8 @@ class GatewayClient:
                 f"shard is {shard}, but the first number must be at least 0 "
                 "and smaller than the second one."
             )
-        if isinstance(token, str):
-            token = models.Secret(token)
         identify = frames.Identify(
-            token=token,
+            token=models.Secret.from_token(token),
             intents=intents,
             properties=frames.Properties(),
             shard=shard,

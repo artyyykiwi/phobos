@@ -1,0 +1,196 @@
+"""How a message looks as Discord's JSON.
+
+People build a `Message`. These classes turn it into Discord's own
+fields and shapes.
+"""
+
+import datetime
+from typing import Final, Self
+
+import msgspec
+
+from phobos import models
+from phobos.layouts import embeds as embeds_lib
+from phobos.layouts import messages
+
+LAYOUT_FLAG: Final = 1 << 15
+"""Tells Discord that a message is a layout."""
+
+PRIVATE_FLAG: Final = 1 << 6
+"""Only the person who used the command or the button sees it."""
+
+type Maybe[T] = T | msgspec.UnsetType
+"""A field that is left out while it is `UNSET`."""
+
+
+class MentionsPayload(msgspec.Struct, frozen=True, kw_only=True):
+    """Whom Discord may ping."""
+
+    parse: tuple[str, ...]
+    """What Discord looks for in the text."""
+
+    roles: Maybe[tuple[models.Snowflake, ...]] = msgspec.UNSET
+
+    @classmethod
+    def build(cls, mentions: messages.Mentions) -> Self:
+        """Names what is allowed. Discord stops all other pings."""
+        wanted = {"users": mentions.users, "everyone": mentions.everyone}
+        roles = tuple(models.Snowflake(role) for role in mentions.roles)
+        return cls(
+            parse=tuple(kind for kind, allowed in wanted.items() if allowed),
+            roles=roles or msgspec.UNSET,
+        )
+
+
+class EmbedPayload(
+    msgspec.Struct, frozen=True, kw_only=True, omit_defaults=True
+):
+    """An embed, with its pictures as objects."""
+
+    title: str | None = None
+    description: str | None = None
+    url: str | None = None
+    color: int | None = None
+    timestamp: datetime.datetime | None = None
+    author: embeds_lib.Author | None = None
+    footer: embeds_lib.Footer | None = None
+    image: models.Media | None = None
+    thumbnail: models.Media | None = None
+    fields: tuple[embeds_lib.Field, ...] = ()
+
+    @classmethod
+    def build(cls, embed: embeds_lib.Embed) -> Self:
+        """Wraps the pictures and keeps the rest."""
+        return cls(
+            title=embed.title,
+            description=embed.description,
+            url=embed.url,
+            color=embed.color,
+            timestamp=embed.timestamp,
+            author=embed.author,
+            footer=embed.footer,
+            image=models.Media(url=embed.image) if embed.image else None,
+            thumbnail=(
+                models.Media(url=embed.thumbnail) if embed.thumbnail else None
+            ),
+            fields=tuple(embed.fields),
+        )
+
+
+class PollText(msgspec.Struct, frozen=True, kw_only=True):
+    """The text of a question or an answer."""
+
+    text: str
+
+
+class PollAnswer(msgspec.Struct, frozen=True, kw_only=True):
+    """One answer to pick."""
+
+    poll_media: PollText
+
+
+class PollPayload(msgspec.Struct, frozen=True, kw_only=True):
+    """A new poll."""
+
+    question: PollText
+    answers: tuple[PollAnswer, ...]
+    duration: int
+    allow_multiselect: bool
+
+    @classmethod
+    def build(cls, poll: messages.Poll) -> Self:
+        """Wraps every text."""
+        return cls(
+            question=PollText(text=poll.question),
+            answers=tuple(
+                PollAnswer(poll_media=PollText(text=answer))
+                for answer in poll.answers
+            ),
+            duration=poll.hours,
+            allow_multiselect=poll.multiple,
+        )
+
+
+class AttachmentPayload(
+    msgspec.Struct, frozen=True, kw_only=True, omit_defaults=True
+):
+    """What Discord must know about a file beside its data."""
+
+    id: int
+    """The place of the file in the upload."""
+
+    filename: str
+    description: str | None = None
+
+
+class MessagePayload(msgspec.Struct, frozen=True, kw_only=True):
+    """A message for any call that sends or changes one."""
+
+    allowed_mentions: MentionsPayload
+    """Always there. Without it, Discord pings everyone it can."""
+
+    content: Maybe[str | None] = msgspec.UNSET
+    embeds: Maybe[tuple[EmbedPayload, ...]] = msgspec.UNSET
+    components: Maybe[tuple[models.Component, ...]] = msgspec.UNSET
+    attachments: Maybe[tuple[AttachmentPayload, ...]] = msgspec.UNSET
+    poll: Maybe[PollPayload] = msgspec.UNSET
+    flags: Maybe[int] = msgspec.UNSET
+
+    username: Maybe[str] = msgspec.UNSET
+    """The name to show. Only for webhooks."""
+
+    nonce: Maybe[str] = msgspec.UNSET
+    """Marks one message. Only for messages in a channel."""
+
+    enforce_nonce: Maybe[bool] = msgspec.UNSET
+    """Whether Discord drops a message with a nonce that it knows."""
+
+    @classmethod
+    def edit(cls, message: messages.Message) -> Self:
+        """Describes the whole message, also what is empty.
+
+        Discord keeps what an edit does not name. This names it all, so
+        the message then looks exactly like the new one.
+        """
+        return cls(
+            allowed_mentions=MentionsPayload.build(message.mentions),
+            content=message.content or None,
+            embeds=tuple(EmbedPayload.build(one) for one in message.embeds),
+            components=(*message.components, *message.layout),
+            attachments=tuple(
+                AttachmentPayload(
+                    id=number,
+                    filename=file.name,
+                    description=file.description,
+                )
+                for number, file in enumerate(message.files)
+            ),
+            poll=(
+                PollPayload.build(message.poll)
+                if message.poll
+                else msgspec.UNSET
+            ),
+            flags=LAYOUT_FLAG if message.layout else msgspec.UNSET,
+        )
+
+    @classmethod
+    def new(cls, message: messages.Message, *, private: bool = False) -> Self:
+        """Describes a new message, without what is empty.
+
+        Args:
+            message: The message.
+            private: Whether only one person sees it. Only answers to
+                interactions can be private.
+        """
+        whole = cls.edit(message)
+        flags = (LAYOUT_FLAG if message.layout else 0) | (
+            PRIVATE_FLAG if private else 0
+        )
+        return msgspec.structs.replace(
+            whole,
+            content=whole.content or msgspec.UNSET,
+            embeds=whole.embeds or msgspec.UNSET,
+            components=whole.components or msgspec.UNSET,
+            attachments=whole.attachments or msgspec.UNSET,
+            flags=flags or msgspec.UNSET,
+        )

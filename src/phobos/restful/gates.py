@@ -1,0 +1,150 @@
+"""Makes calls wait for their limits, in the order they came."""
+
+import asyncio
+from collections.abc import AsyncGenerator
+import contextlib
+import logging
+import time
+from typing import Final
+
+from phobos.restful import limits
+from phobos.restful import responses
+from phobos.restful import routes
+
+_log = logging.getLogger(__name__)
+
+_MANY: Final = 1_000
+"""From this size on, the table forgets limits that are not in use."""
+
+_LONG: Final = 1.0
+"""From so many seconds on, a wait gets a line in the log."""
+
+
+class Gate[L: limits.Limit]:
+    """Lets calls through, one by one, as its limit allows."""
+
+    def __init__(self, limit: L) -> None:
+        """Starts with an empty queue."""
+        self.limit = limit
+        self._queue = asyncio.Lock()  # First come, first served.
+        self._finished = asyncio.Event()
+
+    @contextlib.asynccontextmanager
+    async def turn(self, route: routes.Route) -> AsyncGenerator[None]:
+        """Waits for the turn of a call, which is the block itself."""
+        async with self._queue:
+            await self._wait(route)
+            self.limit.start()
+        try:
+            yield
+        finally:
+            self.limit.finish(time.monotonic())
+            self._finished.set()
+
+    async def _wait(self, route: routes.Route) -> None:
+        is_logged = False
+        while (seconds := self.limit.pause(time.monotonic())) != 0:
+            if seconds is not None and seconds >= _LONG and not is_logged:
+                _log.info("%s waits %.1f s for its limit.", route, seconds)
+                is_logged = True
+            self._finished.clear()
+            with contextlib.suppress(TimeoutError):
+                async with asyncio.timeout(seconds):
+                    await self._finished.wait()
+
+
+class Gates:
+    """The gates of all routes, and the one for the total."""
+
+    def __init__(self) -> None:
+        """Starts without knowing any limit."""
+        self._total = Gate(limits.TotalLimit(limits.TOTAL))
+        # Answers to interactions do not count for the total. They share
+        # one gate, because a gate for each one-time token would fill
+        # the table. What Discord says about one token is not true for
+        # another, so this gate learns nothing.
+        self._answers = Gate(limits.Limit())
+        self._names: dict[str, str] = {}  # Route key to Discord's name.
+        self._gates: dict[tuple[str, str], Gate[limits.RouteLimit]] = {}
+        self._enough = _MANY
+
+    def __len__(self) -> int:
+        """Returns how many entries the table holds now."""
+        return len(self._gates) + len(self._names)
+
+    @contextlib.asynccontextmanager
+    async def turn(self, route: routes.Route) -> AsyncGenerator[None]:
+        """Waits for the turn of a call, which is the block itself.
+
+        Before the block ends, tell `learn` or `lose` what came of it. A
+        call that never left needs neither, and gives its place back.
+        """
+        if route.is_answer:
+            async with self._answers.turn(route):
+                yield
+            return
+        while True:
+            gate = self._find(route)
+            async with gate.turn(route):
+                # Another call may have shown the real gate meanwhile.
+                if gate is self._find(route):
+                    async with self._total.turn(route):
+                        yield
+                    return
+
+    def learn(self, route: routes.Route, response: responses.Response) -> None:
+        """Reads what a response says about limits."""
+        if route.is_answer:
+            return
+        news = limits.Headers.read(response.headers)
+        if news is None and not response.is_good:
+            self.lose(route)  # An error page does not name the limit.
+            return
+        gate = self._find(route)
+        if news and self._names.get(route.key) != news.name:
+            _log.debug("%s has the limit %s.", route.key, news.name)
+            self._names[route.key] = news.name
+            # Another route may have found the same limit before.
+            gate = self._gates.setdefault((news.name, route.major), gate)
+        gate.limit.learn(news, time.monotonic())
+
+    def lose(self, route: routes.Route) -> None:
+        """Notes that Discord may have counted a call, or may not."""
+        if not route.is_answer:
+            self._find(route).limit.lose()
+
+    async def hold_back(
+        self, route: routes.Route, wait: responses.Wait
+    ) -> None:
+        """Makes calls wait after a 429, for as long as Discord says."""
+        until = time.monotonic() + wait.seconds
+        if wait.scope is responses.Scope.ADDRESS:
+            self._answers.limit.block(until)
+        if wait.scope is not responses.Scope.ROUTE:
+            self._total.limit.block(until)
+        if route.is_answer:
+            await asyncio.sleep(wait.seconds)
+        else:
+            self._find(route).limit.block(until)
+
+    def _find(self, route: routes.Route) -> Gate[limits.RouteLimit]:
+        if len(self) >= self._enough:
+            self._forget_idle()
+        key = (self._names.get(route.key, route.key), route.major)
+        if key not in self._gates:
+            self._gates[key] = Gate(limits.RouteLimit())
+        return self._gates[key]
+
+    def _forget_idle(self) -> None:
+        """Keeps the table small in a bot that runs for months."""
+        now = time.monotonic()
+        self._gates = {
+            key: gate
+            for key, gate in self._gates.items()
+            if not gate.limit.is_idle(now)
+        }
+        used = {name for name, _ in self._gates}
+        self._names = {
+            key: name for key, name in self._names.items() if name in used
+        }
+        self._enough = max(_MANY, 2 * len(self))

@@ -21,6 +21,22 @@ class Secret(base.Custom):
         """Returns the real token. Never put the result into a text."""
         return self._value
 
+    @classmethod
+    def from_token(cls, token: str | Self) -> Self:
+        """Takes a bot's token, as text or hidden already.
+
+        Raises:
+            ValueError: This cannot be a token. Discord would only say
+                that it is wrong.
+        """
+        text = token if isinstance(token, str) else token.reveal()
+        if not text or not text.isprintable() or " " in text:
+            raise ValueError(
+                "The token is empty or has a space or a line break in it. "
+                "Check DISCORD_TOKEN."
+            )
+        return cls(text)
+
     @override
     def __repr__(self) -> str:
         return "Secret('***')"
