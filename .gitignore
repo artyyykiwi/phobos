@@ -1,0 +1,45 @@
+# Secrets
+.env
+.env.*
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+build/
+dist/
+*.egg-info/
+
+# Tool caches
+.import_linter_cache/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Private instructions, notes and prompts. These stay local.
+[Cc][Ll][Aa][Uu][Dd][Ee].md
+[Cc][Ll][Aa][Uu][Dd][Ee].*.md
+.claude/
+.claude.json
+.claudeignore
+[Aa][Gg][Ee][Nn][Tt][Ss].md
+[Aa][Gg][Ee][Nn][Tt][Ss].*.md
+[Gg][Ee][Mm][Ii][Nn][Ii].md
+.agents/
+.aider*
+.codex/
+.copilot/
+.cursor/
+.cursorrules
+.gemini/
+.github/copilot-instructions.md
+.github/instructions/
+.github/prompts/
+.mcp.json
+.windsurf/
+.windsurfrules
+*.prompt.md
+/notes/
+/prompts/
