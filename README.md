@@ -13,6 +13,7 @@ The parts below work alone, without a bot around them. They are tested against a
 | `gateway` | Connects, stays connected, and yields typed events |
 | `restful` | Sends messages and makes any other call, within Discord's limits |
 | `layouts` | Builds embeds, polls and layouts, and checks them before they leave |
+| `listeners` | Sends events to your functions and classes, in any of six styles |
 
 [`examples/parts_alone.py`](examples/parts_alone.py) uses the first two in one small program.
 

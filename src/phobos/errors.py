@@ -1,6 +1,9 @@
 """Every error that Phobos raises on purpose."""
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
+import difflib
+
+_ALIKE = 0.7  # How much of two names must match, from 0 to 1.
 
 
 class PhobosError(Exception):
@@ -96,3 +99,41 @@ class ServerError(HTTPError):
     """Discord has a problem of its own."""
 
     advice = "This is Discord's fault. Try again later."
+
+
+class NotSharedError(PhobosError):
+    """A function asks for a value that nobody shared."""
+
+
+class SignatureError(PhobosError):
+    """A function asks for something that Phobos cannot give it."""
+
+
+class ListenerError(PhobosError):
+    """A listener cannot hear events the way it is written."""
+
+
+class BadValueError(PhobosError):
+    """Someone entered a value that an option refuses.
+
+    The text is written for that person.
+    """
+
+
+class NoValueError(PhobosError, AttributeError):
+    """An option has no value, because nobody used the command yet."""
+
+
+def did_you_mean(written: str, known: Iterable[str]) -> str:
+    """Returns ` Did you mean ...?`, or nothing if no name is close.
+
+    Args:
+        written: The name that does not exist.
+        known: The names that do. The first one wins a tie.
+    """
+
+    def likeness(name: str) -> float:
+        return difflib.SequenceMatcher(None, written, name).ratio()
+
+    best = max(known, key=likeness, default="")
+    return f" Did you mean {best}?" if likeness(best) >= _ALIKE else ""

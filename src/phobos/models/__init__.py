@@ -7,6 +7,9 @@ from phobos.models.base import decode
 from phobos.models.base import encode
 from phobos.models.channels import Channel
 from phobos.models.channels import ChannelType
+from phobos.models.commands import CommandChoice
+from phobos.models.commands import CommandOption
+from phobos.models.commands import OptionType
 from phobos.models.components import ActionRow
 from phobos.models.components import Button
 from phobos.models.components import ButtonStyle
@@ -38,6 +41,8 @@ __all__ = [
     "ButtonStyle",
     "Channel",
     "ChannelType",
+    "CommandChoice",
+    "CommandOption",
     "Component",
     "Container",
     "Custom",
@@ -49,6 +54,7 @@ __all__ = [
     "Message",
     "Model",
     "OpenEnum",
+    "OptionType",
     "PartialEmoji",
     "Role",
     "Secret",

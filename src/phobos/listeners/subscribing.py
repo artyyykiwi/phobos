@@ -1,0 +1,112 @@
+"""Everything that handlers can be added to."""
+
+import abc
+from collections.abc import Callable, Coroutine
+from typing import Any, Concatenate, Protocol, overload
+
+from phobos import errors
+from phobos import events
+from phobos.listeners import classes
+from phobos.listeners import handlers
+
+
+class Registrar[E: events.Event](Protocol):
+    """Adds a function that takes this event, and nothing else."""
+
+    def __call__[**P, R](
+        self, function: Callable[Concatenate[E, P], Coroutine[Any, Any, R]], /
+    ) -> Callable[Concatenate[E, P], Coroutine[Any, Any, R]]:
+        """Returns the same function."""
+        ...
+
+
+class Subscriber(abc.ABC):
+    """Gives all styles to anything that can `subscribe`.
+
+    A dispatcher starts to listen at once. A plugin can collect its
+    handlers first, and subscribe them when it loads.
+    """
+
+    @abc.abstractmethod
+    def subscribe[E: events.Event](
+        self, event_type: type[E], function: handlers.HandlerFunction[E]
+    ) -> Callable[[], None]:
+        """Calls a function for each event of a class or its subclasses.
+
+        Args:
+            event_type: The event, or a group such as `MessageEvent`.
+            function: Any `async def` or bound method. After the event,
+                it can ask for shared values.
+
+        Returns:
+            A function that removes the handler. If the handler runs at
+            that moment, it goes on. A second call does nothing.
+
+        Raises:
+            errors.ListenerError: The function takes another event, or
+                `event_type` is no event class.
+            errors.SignatureError: Phobos could not call the function.
+        """
+
+    @overload
+    def listen[E: events.Event](
+        self, event_type: type[E], /
+    ) -> Registrar[E]: ...
+    @overload
+    def listen[E: events.Event, **P, R](
+        self, function: Callable[Concatenate[E, P], Coroutine[Any, Any, R]], /
+    ) -> Callable[Concatenate[E, P], Coroutine[Any, Any, R]]: ...
+    def listen(self, target: Any, /) -> Any:
+        """Adds the function below it, with or without the event.
+
+        Args:
+            target: The event class. Without one, `@listen` stands right
+                above the function, and the annotation names the event.
+
+        Raises:
+            errors.ListenerError: The event is missing or differs.
+            errors.SignatureError: Phobos could not call the function.
+        """
+        if not isinstance(target, type):
+            self.subscribe(handlers.find_event_type(target), target)
+            return target
+
+        def add(function: Any) -> Any:  # noqa: ANN401 - see `Registrar`.
+            self.subscribe(target, function)
+            return function
+
+        return add
+
+    def add_listener(self, listener: classes.Listener) -> Callable[[], None]:
+        """Adds every handler of an object, or none after a mistake.
+
+        Args:
+            listener: A `Listener`, `NamedListener` or `EventHandler`.
+
+        Returns:
+            A function that removes all of them.
+
+        Raises:
+            errors.ListenerError: The object has no handler, or one of
+                them fits no event.
+            errors.SignatureError: Phobos could not call one of them.
+        """
+        found = listener.provide_handlers()
+        if not found:
+            raise errors.ListenerError(
+                f"{type(listener).__name__} has no handler. Mark a method "
+                "with @listeners.listen, or extend NamedListener."
+            )
+        removers: list[Callable[[], None]] = []
+
+        def remove_all() -> None:
+            for remove in removers:
+                remove()
+
+        try:
+            for event_type, function in found:
+                removers.append(self.subscribe(event_type, function))
+        except Exception:
+            remove_all()
+            raise
+        return remove_all
