@@ -16,6 +16,8 @@ from typing import Any, Self
 from aiohttp import web
 import msgspec
 
+from fake_discord import interactions as interactions_lib
+
 TOKEN = "fake-token"
 WEBHOOK_TOKEN = "webhook-token"
 LAYOUT_FLAG = 1 << 15
@@ -117,6 +119,7 @@ class Accident:
     refused: RefusedError | None = None
     drop: bool = False
     garbage: bytes = b""
+    lag: float = 0
     after: bool = False
     """Whether the server does its work before things go wrong."""
 
@@ -146,6 +149,12 @@ class FakeREST:
         self.commands: list[Any] = []
         self.answers: dict[str, Json] = {}
         """The first answer to each interaction, by its token."""
+
+        self.interactions: dict[str, interactions_lib.FakeInteraction] = {}
+        """What people did, by the token. `FakePerson` puts it here."""
+
+        self.public: list[str] = []
+        """Every answer that the whole channel could read, even shortly."""
 
         self._limits: dict[tuple[str, str], RouteLimit] = {}
         self._recent: collections.deque[float] = collections.deque()
@@ -227,6 +236,10 @@ class FakeREST:
     def drop_next(self, *, after: bool = False) -> None:
         self.accidents.append(Accident(drop=True, after=after))
 
+    def lag_next(self, seconds: float, *, after: bool = False) -> None:
+        """Makes the way to the server slow, or the way back."""
+        self.accidents.append(Accident(lag=seconds, after=after))
+
     def garble_next(self) -> None:
         self.accidents.append(Accident(garbage=b"no http at all\r\n\r\n"))
 
@@ -241,6 +254,8 @@ class FakeREST:
         self.calls.append(call)
         accident = self.accidents.popleft() if self.accidents else Accident()
         headers: dict[str, str] = {}
+        if accident.lag and not accident.after:
+            await asyncio.sleep(accident.lag)
         try:
             if accident.refused and not accident.after:
                 raise accident.refused
@@ -269,6 +284,8 @@ class FakeREST:
             request.transport.write(accident.garbage)
             request.transport.close()
             return web.Response()
+        if accident.lag and accident.after:
+            await asyncio.sleep(accident.lag)
         response.headers.update(headers)
         return response
 
@@ -347,9 +364,14 @@ class FakeREST:
     def _change(self, call: Call, message: Json) -> Json:
         data = call.json
         self._ping(data)
+        # Nobody can change who sees a message.
+        hidden = message.get("flags", 0) & interactions_lib.EPHEMERAL
         for name in ("content", "embeds", "components", "flags", "poll"):
             if name in data:
                 message[name] = data[name]
+        message["flags"] = hidden | (
+            message.get("flags", 0) & ~interactions_lib.EPHEMERAL
+        )
         message["content"] = message["content"] or ""
         message["attachments"] = self._attach(
             call, data, message.get("attachments", [])
@@ -386,6 +408,8 @@ class FakeREST:
         )
 
     def _set_commands(self, call: Call, application: str) -> web.Response:
+        for problem in interactions_lib.find_problems(call.json):
+            raise bad_form(*problem)
         self.commands = call.json
         return web.json_response(
             [one | {"id": str(next(self._ids))} for one in call.json]
@@ -399,7 +423,13 @@ class FakeREST:
 
     def _run_webhook(self, call: Call, owner: str, token: str) -> web.Response:
         if token in self.answers:
+            first = self.answers[token]["message"]
+            if first and first["flags"] & interactions_lib.LOADING:
+                # "This endpoint will function as Edit Original
+                # Interaction Response", and nobody can hide the text.
+                return web.json_response(self._finish(call, first))
             message = self._store(call, 0, call.json)
+            self._show(message)
             return web.json_response(message)
         if token != WEBHOOK_TOKEN:
             raise RefusedError(404, 10015, "Unknown Webhook")
@@ -421,21 +451,63 @@ class FakeREST:
             raise RefusedError(
                 400, 40060, "Interaction has already been acknowledged."
             )
-        kind, data = call.json["type"], call.json.get("data", {})
-        message: Json = {"id": str(next(self._ids)), "content": ""}
+        known = self.interactions.get(token)
+        if known and (problem := known.find_problem(call.json)):
+            raise RefusedError(*problem)
+        kind, data = call.json["type"], call.json.get("data") or {}
+        message = self._message(0, {"flags": data.get("flags", 0)})
         if kind in {4, 7}:
             check_message(call, data)
             self._ping(data)
             message = self._message(0, data)
             message["attachments"] = self._attach(call, data, [])
+        if kind == 5:
+            message["flags"] |= interactions_lib.LOADING
+        if known and known.message and kind in {6, 7}:
+            changes = message if kind == 7 else {}
+            message = known.message | changes | {"id": known.message["id"]}
         self.answers[token] = {"type": kind, "data": data, "message": message}
+        if kind in {4, 5, 7}:
+            self._show(message)
         return web.Response(status=204)
 
     def _edit_answer(self, call: Call, app: str, token: str) -> web.Response:
+        message = self._find_answer(token)
+        return web.json_response(self._finish(call, message))
+
+    def _edit_follow_up(
+        self, call: Call, app: str, token: str, wanted: str
+    ) -> web.Response:
         if token not in self.answers:
             raise RefusedError(401, 50027, "Invalid Webhook Token")
-        message = self._change(call, self.answers[token]["message"])
-        return web.json_response(self._message(0, {}) | message)
+        for message in self.channels[0]:
+            if message["id"] == wanted:
+                return web.json_response(self._finish(call, message))
+        raise RefusedError(404, 10008, "Unknown Message")
+
+    def _delete_answer(self, call: Call, app: str, token: str) -> web.Response:
+        self._find_answer(token)
+        self.answers[token]["message"] = None
+        return web.Response(status=204)
+
+    def _find_answer(self, token: str) -> Json:
+        if token not in self.answers:
+            raise RefusedError(401, 50027, "Invalid Webhook Token")
+        message = self.answers[token]["message"]
+        if message is None:
+            raise RefusedError(404, 10008, "Unknown Message")
+        return message
+
+    def _finish(self, call: Call, message: Json) -> Json:
+        """Changes an answer. If the bot was thinking, that is over."""
+        self._change(call, message)
+        message["flags"] &= ~interactions_lib.LOADING
+        self._show(message)
+        return message
+
+    def _show(self, message: Json) -> None:
+        if not message["flags"] & interactions_lib.EPHEMERAL:
+            self.public.append(message["content"])
 
     def _message(self, channel_id: int, data: Json) -> Json:
         return {
@@ -520,6 +592,16 @@ ROUTES: list[tuple[str, str, Any]] = [
         "PATCH",
         r"/webhooks/(\d+)/([^/]+)/messages/@original",
         FakeREST._edit_answer,
+    ),
+    (
+        "PATCH",
+        r"/webhooks/(\d+)/([^/]+)/messages/(\d+)",
+        FakeREST._edit_follow_up,
+    ),
+    (
+        "DELETE",
+        r"/webhooks/(\d+)/([^/]+)/messages/@original",
+        FakeREST._delete_answer,
     ),
     ("POST", r"/interactions/(\d+)/([^/]+)/callback", FakeREST._answer),
 ]

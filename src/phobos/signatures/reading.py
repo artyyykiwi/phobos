@@ -241,7 +241,9 @@ class _CommandReader:
             if not option.choices:
                 return self._change(name, option, choices=plain.choices)
             allowed = {choice.value for choice in plain.choices}
-            if {choice.value for choice in option.choices} != allowed:
+            given = {choice.value for choice in option.choices}
+            # Only a Literal has choices of its own.
+            if allowed and given != allowed:
                 raise self._function.error(
                     f"{name!r} has other choices in its option than in "
                     f"{hints.describe(hint.base)}."

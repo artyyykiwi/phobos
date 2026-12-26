@@ -12,6 +12,7 @@ from phobos.events.guilds import GuildMemberAdd
 from phobos.events.guilds import GuildMemberRemove
 from phobos.events.guilds import GuildUpdate
 from phobos.events.guilds import MemberEvent
+from phobos.events.interactions import InteractionCreate
 from phobos.events.messages import MessageCreate
 from phobos.events.messages import MessageDelete
 from phobos.events.messages import MessageEvent
@@ -36,6 +37,7 @@ __all__ = [
     "GuildMemberAdd",
     "GuildMemberRemove",
     "GuildUpdate",
+    "InteractionCreate",
     "MemberEvent",
     "MessageCreate",
     "MessageDelete",

@@ -267,7 +267,9 @@ async def test_leaving_closes_with_1000(discord, way, is_busy):
     assert isinstance(result, expected.get(way, type(None)))
 
 
-async def test_the_goodbye_reaches_a_server_that_is_busy():
+async def test_the_goodbye_reaches_a_server_that_is_busy(monkeypatch):
+    # The server is busy for longer than the short limit of this file.
+    monkeypatch.setattr("phobos.gateway.sockets._CLOSE_SECONDS", 2)
     codes = []
 
     async def answer(request: web.Request) -> web.WebSocketResponse:

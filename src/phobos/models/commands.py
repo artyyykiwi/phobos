@@ -4,6 +4,21 @@ from phobos.models import base
 from phobos.models import enums
 
 
+class CommandType(enums.OpenEnum):
+    """How people reach a command."""
+
+    CHAT_INPUT = 1
+    """They write a slash."""
+
+    USER = 2
+    """They click on a person with the right button."""
+
+    MESSAGE = 3
+    """They click on a message with the right button."""
+
+    PRIMARY_ENTRY_POINT = 4
+
+
 class OptionType(enums.OpenEnum):
     """What people can enter for an option."""
 
@@ -45,3 +60,19 @@ class CommandOption(base.Model, frozen=True, kw_only=True, omit_defaults=True):
     max_length: int | None = None
     autocomplete: bool = False
     """Whether the bot suggests values while someone types."""
+
+    options: tuple["CommandOption", ...] = ()
+    """What is inside, if this is a group or one of its commands."""
+
+
+class ApplicationCommand(
+    base.Model, frozen=True, kw_only=True, omit_defaults=True
+):
+    """One command of a bot. It has a slash, or it is a right click."""
+
+    type: CommandType
+    name: str
+    description: str = ""
+    """Only for a slash command. A right click cannot have one."""
+
+    options: tuple[CommandOption, ...] = ()

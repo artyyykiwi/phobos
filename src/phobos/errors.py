@@ -113,6 +113,25 @@ class ListenerError(PhobosError):
     """A listener cannot hear events the way it is written."""
 
 
+class CommandError(PhobosError):
+    """A command, a check or a hook is written the wrong way."""
+
+
+class TaskCancelledError(PhobosError):
+    """Code waited for a task, and somebody else cancelled that task."""
+
+
+class CheckFailedError(PhobosError):
+    """A check refuses someone.
+
+    The text is written for that person.
+    """
+
+    def __init__(self, text: str = "You cannot do this now.") -> None:
+        """Keeps what the person will read."""
+        super().__init__(text)
+
+
 class BadValueError(PhobosError):
     """Someone entered a value that an option refuses.
 

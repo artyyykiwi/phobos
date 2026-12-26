@@ -260,15 +260,34 @@ class RESTClient:
         application_id: int,
         token: models.Secret,
         message: str | layouts.Message,
+        *,
+        message_id: int | None = None,
     ) -> models.Message:
-        """Changes the first answer. It also ends "thinking"."""
+        """Changes an answer. If the bot was thinking, that is over.
+
+        Args:
+            application_id: The bot's application.
+            token: The token of the interaction.
+            message: How the answer looks from now on.
+            message_id: Which later answer to change. Without it, the
+                first one changes.
+        """
+        wanted = "@original" if message_id is None else message_id
         path = f"/webhooks/{application_id}/{token.reveal()}"
         return await self._edit(
-            routes.Route(
-                "PATCH", f"{path}/messages/@original", is_answer=True
-            ),
+            routes.Route("PATCH", f"{path}/messages/{wanted}", is_answer=True),
             message,
         )
+
+    async def delete_answer(
+        self, application_id: int, token: models.Secret
+    ) -> None:
+        """Deletes the first answer. It also ends "thinking"."""
+        path = f"/webhooks/{application_id}/{token.reveal()}"
+        route = routes.Route(
+            "DELETE", f"{path}/messages/@original", is_answer=True
+        )
+        await self._call(calls.Call(route=route, done_code=_UNKNOWN_MESSAGE))
 
     async def send_follow_up(
         self,

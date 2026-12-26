@@ -646,3 +646,55 @@ def test_a_partial_fills_its_own_parameters() -> None:
     assert signatures.read(filled).shared == {}
     assert list(signatures.read(filled).options) == ["amount"]
     assert signatures.read_handler(filled).shared == {}
+
+
+@pytest.mark.parametrize(
+    ("kind", "option"),
+    [
+        (int, options.integer(choices=[1, 2])),
+        (str, options.string(choices={"Small": "s"})),
+        (float, options.number(choices=[0.5])),
+    ],
+)
+def test_choices_can_stand_only_in_the_option(kind, option) -> None:
+    signature = signatures.read(function_with(Annotated[kind, option]))
+
+    assert signature.options["x"].choices == option.choices
+
+
+# Functions that run with shared values.
+
+
+async def test_a_function_gets_its_values_and_closes_them() -> None:
+    values = shared.Values()
+    log = []
+
+    class Open:
+        async def __aenter__(self) -> Database:
+            log.append("open")
+            return Database()
+
+        async def __aexit__(self, *error) -> None:
+            log.append("closed")
+
+    async def handler(
+        name: str, event: events.Event, database: shared.Shared[Database]
+    ) -> str:
+        log.append(type(database))
+        return name
+
+    values.put_opener(Database, Open)
+    function = signatures.SharedFunction(handler, given=(str, events.Event))
+
+    assert await function.call(values, "x", events.Resumed()) == "x"
+    assert log == ["open", Database, "closed"]
+    assert function.needs == {"database": Database}
+    assert function.name.endswith("handler")
+
+
+def test_a_function_for_another_value_is_refused() -> None:
+    async def handler(name: str, number: int) -> None: ...
+
+    signatures.SharedFunction(handler, given=(str, int))
+    with pytest.raises(errors.SignatureError, match=r"gets str.*int"):
+        signatures.SharedFunction(handler, given=(str, str))

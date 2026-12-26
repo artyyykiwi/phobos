@@ -9,12 +9,16 @@ from fake_discord.gateway import FakeGateway
 from fake_discord.gateway import FakeSession
 from fake_discord.gateway import Frame
 from fake_discord.gateway import Opcode
+from fake_discord.interactions import FakeInteraction
+from fake_discord.interactions import FakePerson
 from fake_discord.rest import FakeREST
 from fake_discord.waiting import until
 
 __all__ = [
     "FakeConnection",
     "FakeGateway",
+    "FakeInteraction",
+    "FakePerson",
     "FakeREST",
     "FakeSession",
     "Frame",

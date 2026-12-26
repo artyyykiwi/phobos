@@ -10,6 +10,7 @@ from phobos import models
 from phobos.events import base
 from phobos.events import channels
 from phobos.events import guilds
+from phobos.events import interactions
 from phobos.events import messages
 from phobos.events import sessions
 from phobos.events import voice
@@ -31,6 +32,7 @@ KINDS: Final[Mapping[str, type[base.Event]]] = {
         guilds.GuildMemberAdd,
         guilds.GuildMemberRemove,
         guilds.GuildUpdate,
+        interactions.InteractionCreate,
         messages.MessageCreate,
         messages.MessageDelete,
         messages.MessageUpdate,

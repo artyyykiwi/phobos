@@ -8,11 +8,19 @@ from collections.abc import AsyncGenerator
 import contextlib
 from typing import Annotated, assert_type, override
 
+from phobos import commands
+from phobos import errors
 from phobos import events
+from phobos import hooks
+from phobos import interactions
 from phobos import listeners
 from phobos import models
 from phobos import options
+from phobos import permissions
+from phobos import restful
 from phobos import shared
+
+type Context = interactions.Context
 
 
 class Database:
@@ -21,13 +29,14 @@ class Database:
     coins = 5
 
 
-class Roll:
+class Roll(commands.Command):
     """Options as class attributes."""
 
+    description = "Roll a die"
     sides = options.integer("How many sides", default=6, min_value=2)
     bonus = options.integer("What to add", default=None)
     factor = options.number("A factor")
-    name = options.string("A name", max_length=20)
+    title = options.string("A name", max_length=20)
     note = options.string("A note", default=None)
     loud = options.boolean("Whether to shout", default=False)
     member = options.user("Who")
@@ -35,12 +44,17 @@ class Roll:
     role = options.role("Which", default=None)
     file = options.attachment("What", default=None)
 
-    def run(self) -> None:
+    @override
+    async def run(self, context: interactions.Context) -> None:
         """Uses the values."""
+        await context.respond("Done", private=True)
+        await context.respond(6)  # wrong
+        await context.respond("Done", privat=True)  # wrong
+        await context.respond("Done", True)  # wrong
         assert_type(self.sides, int)
         assert_type(self.bonus, int | None)
         assert_type(self.factor, float)
-        assert_type(self.name, str)
+        assert_type(self.title, str)
         assert_type(self.note, str | None)
         assert_type(self.loud, bool)
         assert_type(self.member, options.UserId)
@@ -181,3 +195,122 @@ async def open_database() -> AsyncGenerator[Database]:
 dispatcher.shared.put(Database, Database())
 dispatcher.shared.put_opener(Database, open_database)
 dispatcher.shared.put_opener(Database, Database)  # wrong
+
+
+class Forgotten(commands.Command):
+    """A command that does nothing."""
+
+    name = "forgotten"
+
+
+class Wave(commands.UserCommand):
+    """A right click on a person."""
+
+    @override
+    async def run(
+        self, context: interactions.Context, target: models.User, /
+    ) -> None:
+        """The right target."""
+
+
+class WaveAtText(commands.UserCommand):
+    """The target is wrong."""
+
+    @override
+    async def run(self, _: Context, role: models.Role, /) -> None:  # wrong
+        """People click on people here."""
+
+
+async def everybody(context: interactions.Context) -> None:
+    """A check that refuses nobody."""
+
+
+def lazy(context: interactions.Context) -> None:
+    """This has no `async`."""
+
+
+@hooks.hook
+async def timed(context: interactions.Context) -> AsyncGenerator[None]:
+    """A hook."""
+    yield
+
+
+@hooks.hook  # wrong
+async def no_yield(context: interactions.Context) -> None:
+    """This has no `yield`."""
+
+
+async def use_commands(rest: restful.RESTClient) -> None:
+    """Adds commands the way a user does."""
+    registry = commands.CommandRegistry(rest)
+    settings = commands.CommandSettings(aliases=["dice"])
+
+    @registry.command(**settings)
+    async def roll(
+        context: interactions.Context,
+        database: shared.Shared[Database],
+        sides: Annotated[int, commands.integer("How many sides")] = 6,
+    ) -> None:
+        """Roll a die."""
+        assert_type(sides, int)
+        assert_type(database, Database)
+
+    assert_type(roll, commands.FunctionCommand)
+
+    @roll.handles_errors
+    async def explain(context: interactions.Context, error: Exception) -> None:
+        """Gets the errors."""
+
+    @roll.suggests
+    async def suggest(option: str, text: str) -> list[int]:
+        """Suggests numbers."""
+        return [6]
+
+    @roll.suggests  # wrong
+    async def nothing(option: str, text: str) -> None:
+        """Suggests nothing."""
+
+    @roll.handles_errors  # wrong
+    async def half(context: interactions.Context) -> None:
+        """Gets no error."""
+
+    @registry.command()  # wrong
+    def not_async(context: interactions.Context) -> None:
+        """This has no `async`."""
+
+    @registry.user_command("Wave")
+    async def wave(context: interactions.Context, person: models.User) -> None:
+        """The right target."""
+
+    assert_type(wave, commands.FunctionUserCommand)
+    wave.handles_errors(explain)
+
+    @registry.user_command("Wave")  # wrong
+    async def bad(context: interactions.Context, person: models.Role) -> None:
+        """The wrong target."""
+
+    registry.add(Roll())
+    registry.add(Wave())
+    registry.add(commands.Group("music", "Music", [Roll()], hooks=[timed]))
+    registry.add(Roll)  # wrong
+    registry.add(everybody)  # wrong
+    registry.add(Forgotten())  # wrong
+
+    make = commands.command
+    make("roll", "Roll", aliases=["dice"], checks=[hooks.guild_only])
+    make("roll", "Roll", aliasses=["dice"])  # wrong
+    make("roll", "Roll", ephemeral="yes")  # wrong
+    make("roll", "Roll", checks=[lazy])  # wrong
+    make("roll", "Roll", checks=[timed])  # wrong
+    make("roll", "Roll", hooks=[everybody])  # wrong
+    make("roll", "Roll", hooks=[hooks.Cooldown(1, seconds=5)])  # wrong
+    make("roll", "Roll", options={"sides": int})  # wrong
+    commands.user_command("Wave", aliases=["w"])  # wrong
+    commands.Group("music", "Music", check=[everybody])  # wrong
+
+    hooks.Cooldown(3, seconds=60, by=hooks.by_server)
+    hooks.Cooldown(3)  # wrong
+    hooks.Cooldown(3, 60)  # wrong
+    hooks.Needs(permissions.Permissions.BAN_MEMBERS)
+    hooks.Needs("BAN_MEMBERS")  # wrong
+    raise errors.CheckFailedError("No.")

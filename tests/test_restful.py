@@ -197,9 +197,11 @@ async def test_delete_react_and_thread(discord, rest) -> None:
 
 
 async def test_commands_are_replaced_as_a_whole(discord, rest) -> None:
-    await rest.set_commands(APP, [{"name": "play", "default": None}])
+    play = {"name": "play", "description": "Play a song", "nsfw": None}
 
-    assert discord.commands == [{"name": "play", "default": None}]
+    await rest.set_commands(APP, [play])
+
+    assert discord.commands == [play]
     assert discord.calls[0].path == "/applications/9/commands"
 
 
@@ -290,6 +292,30 @@ async def test_an_interaction_is_answered(discord, rest) -> None:
     assert edited.content == "Done"
     assert isinstance(extra, models.Message)
     assert extra.content == "More"
+
+
+async def test_a_later_answer_can_change_too(discord, rest) -> None:
+    await rest.create_answer(1, ONE_TIME, 4, "One")
+    extra = await rest.send_follow_up(APP, ONE_TIME, "Two")
+
+    edited = await rest.edit_answer(
+        APP, ONE_TIME, "Three", message_id=extra.id
+    )
+
+    assert edited.id == extra.id
+    assert discord.channels[0][0]["content"] == "Three"
+    assert discord.answers["one-time"]["message"]["content"] == "One"
+
+
+async def test_an_answer_can_be_deleted_also_twice(discord, rest) -> None:
+    await rest.create_answer(1, ONE_TIME, 5)
+    discord.drop_next(after=True)  # So the client asks again.
+
+    await rest.delete_answer(APP, ONE_TIME)
+
+    assert discord.answers["one-time"]["message"] is None
+    assert [call.method for call in discord.calls[1:]] == ["DELETE"] * 2
+    assert discord.calls[1].path == "/webhooks/9/one-time/messages/@original"
 
 
 async def test_every_kind_of_first_answer(discord, rest) -> None:
