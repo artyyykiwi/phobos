@@ -12,10 +12,10 @@ from phobos import events
 from phobos import hooks as hooks_lib
 from phobos import listeners
 from phobos import tasks
-from phobos.plugins import collecting
 from phobos.plugins import holders
-from phobos.plugins import mistakes
 from phobos.plugins import scopes
+from phobos.plugins.loading import collecting
+from phobos.plugins.loading import mistakes
 
 _PLAIN: Final = (
     "is_enabled",

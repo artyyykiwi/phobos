@@ -8,26 +8,26 @@ import msgspec
 
 from phobos import errors
 from phobos import models
-from phobos.events import auto_moderation
 from phobos.events import base
-from phobos.events import channels
-from phobos.events import expressions
-from phobos.events import guilds
-from phobos.events import integrations
-from phobos.events import interactions
-from phobos.events import invites
-from phobos.events import limits
-from phobos.events import messages
-from phobos.events import moderation
-from phobos.events import monetization
-from phobos.events import polls
-from phobos.events import presences
-from phobos.events import reactions
-from phobos.events import schedules
-from phobos.events import sessions
-from phobos.events import stages
-from phobos.events import users
-from phobos.events import voice
+from phobos.events.applications import interactions
+from phobos.events.applications import monetization
+from phobos.events.channels import channels
+from phobos.events.channels import stages
+from phobos.events.channels import voice
+from phobos.events.connection import limits
+from phobos.events.connection import sessions
+from phobos.events.guilds import expressions
+from phobos.events.guilds import guilds
+from phobos.events.guilds import integrations
+from phobos.events.guilds import invites
+from phobos.events.guilds import schedules
+from phobos.events.messages import messages
+from phobos.events.messages import polls
+from phobos.events.messages import reactions
+from phobos.events.moderation import auto_moderation
+from phobos.events.moderation import moderation
+from phobos.events.users import presences
+from phobos.events.users import users
 
 
 def name_of(kind: type[base.Event]) -> str:

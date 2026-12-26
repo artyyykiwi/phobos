@@ -17,13 +17,13 @@ from phobos import components as components_lib
 from phobos import errors
 from phobos import listeners
 from phobos.plugins import base
-from phobos.plugins import building
-from phobos.plugins import files
-from phobos.plugins import loading
-from phobos.plugins import mistakes
-from phobos.plugins import needs
 from phobos.plugins import scopes
-from phobos.plugins import turns as turns_lib
+from phobos.plugins.loading import building
+from phobos.plugins.loading import files
+from phobos.plugins.loading import loading
+from phobos.plugins.loading import mistakes
+from phobos.plugins.loading import needs
+from phobos.plugins.running import turns as turns_lib
 
 _log = logging.getLogger(__name__)
 

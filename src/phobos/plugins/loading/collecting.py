@@ -6,8 +6,8 @@ import inspect
 from typing import Any
 
 from phobos import errors
-from phobos.plugins import cleaning
 from phobos.plugins import scopes
+from phobos.plugins.running import cleaning
 
 type LoadFunction = Callable[[scopes.Scope], Coroutine[Any, Any, object]]
 """An `async def` that opens what a plugin needs."""

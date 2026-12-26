@@ -6,11 +6,11 @@ import types
 
 from phobos import errors
 from phobos.plugins import base
-from phobos.plugins import files
-from phobos.plugins import loading
-from phobos.plugins import mistakes
 from phobos.plugins import scopes
-from phobos.plugins import turns as turns_lib
+from phobos.plugins.loading import files
+from phobos.plugins.loading import loading
+from phobos.plugins.loading import mistakes
+from phobos.plugins.running import turns as turns_lib
 
 
 class Builder:

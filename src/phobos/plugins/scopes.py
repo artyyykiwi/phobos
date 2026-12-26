@@ -17,10 +17,10 @@ from phobos import listeners
 from phobos import models
 from phobos import shared as shared_lib
 from phobos import tasks
-from phobos.plugins import cleaning
 from phobos.plugins import holders
-from phobos.plugins import turns as turns_lib
-from phobos.plugins import uses as uses_lib
+from phobos.plugins.running import cleaning
+from phobos.plugins.running import turns as turns_lib
+from phobos.plugins.running import uses as uses_lib
 
 _log = logging.getLogger(__name__)
 

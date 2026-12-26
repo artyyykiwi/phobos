@@ -7,11 +7,11 @@ from phobos import hooks as hooks_lib
 from phobos import interactions
 from phobos import tasks
 from phobos.plugins import base
-from phobos.plugins import cleaning
-from phobos.plugins import mistakes
 from phobos.plugins import scopes
-from phobos.plugins import turns as turns_lib
-from phobos.plugins import uses as uses_lib
+from phobos.plugins.loading import mistakes
+from phobos.plugins.running import cleaning
+from phobos.plugins.running import turns as turns_lib
+from phobos.plugins.running import uses as uses_lib
 
 _log = logging.getLogger(__name__)
 

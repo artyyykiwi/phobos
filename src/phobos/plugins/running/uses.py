@@ -7,7 +7,7 @@ import logging
 from typing import Any
 
 from phobos import errors
-from phobos.plugins import turns as turns_lib
+from phobos.plugins.running import turns as turns_lib
 
 _log = logging.getLogger(__name__)
 
