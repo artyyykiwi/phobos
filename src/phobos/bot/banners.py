@@ -106,7 +106,7 @@ class Banner:
         facts = {
             "python": platform.python_version(),
             "system": f"{platform.system()} {platform.machine()}",
-            "docs": "artyyykiwi.github.io/phobos",
+            "docs": "phobos.artykiwi.dev",
             "code": "github.com/artyyykiwi/phobos",
         }
         return [

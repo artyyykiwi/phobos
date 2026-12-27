@@ -27,7 +27,7 @@ from project import pages
 from project import test_pages
 
 SITE = pages.ROOT / "site"
-HOME = "https://artyyykiwi.github.io/phobos/"
+HOME = "https://phobos.artykiwi.dev/"
 COMMENT = re.compile(r"/\*.*?\*/|<!--.*?-->", re.DOTALL)
 # A browser loads what these name. An `<a>` needs a click first.
 TAG = re.compile(r"<(?!a\b)[a-z][^>]*>")
@@ -105,7 +105,7 @@ def test_every_link_leads_somewhere(built) -> None:
             )
             if not HOME.startswith(f"{url.scheme}://{url.netloc}/"):
                 continue
-            page = url.path.removeprefix("/phobos/")
+            page = url.path.removeprefix("/")
             if not page or page.endswith("/"):
                 page += "index.html"
             place = urllib.parse.unquote(url.fragment)

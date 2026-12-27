@@ -31,7 +31,7 @@ PLAIN = """\
   ...@@%#=:...#%%%@@@@@
   ...-#%#+-:.-####%@@@%     python   3.12.3
    .....--::=+-+*=.=%%#     system   Linux x86_64
-    ......:-==-*@%=:#*      docs     artyyykiwi.github.io/phobos
+    ......:-==-*@%=:#*      docs     phobos.artykiwi.dev
       .....::----===+       code     github.com/artyyykiwi/phobos
         .......::-"""
 MOON = "...-**=:...=@%%@@@@@@"
@@ -146,8 +146,11 @@ def test_no_line_is_wider_than_72_columns_or_ends_with_a_space() -> None:
 
 
 def test_the_banner_says_nothing_private() -> None:
-    # The address of the project can contain the name of its author.
-    text = str(banners.Banner()).replace("artyyykiwi", "")
+    # The addresses of the project can contain the name of its author.
+    text = str(banners.Banner())
+    for address in ("phobos.artykiwi.dev", "github.com/artyyykiwi/phobos"):
+        assert address in text
+        text = text.replace(address, "")
 
     assert str(pathlib.Path.home()) not in text
     assert str(programs.ROOT) not in text

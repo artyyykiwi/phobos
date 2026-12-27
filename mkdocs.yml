@@ -2,7 +2,7 @@
 #   uv run --group docs zensical serve
 # tests/project/check_site.py says how to check it.
 site_name: Phobos
-site_url: https://artyyykiwi.github.io/phobos/
+site_url: https://phobos.artykiwi.dev/
 site_description: An async Discord framework for Python. One package, every part works alone.
 repo_url: https://github.com/artyyykiwi/phobos
 repo_name: artyyykiwi/phobos

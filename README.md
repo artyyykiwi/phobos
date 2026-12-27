@@ -26,7 +26,7 @@ With pip, use `pip install phobos-discord`. In your code, the name is only `phob
 
 ## Documentation
 
-The [documentation](https://artyyykiwi.github.io/phobos/) starts with [your first bot](https://artyyykiwi.github.io/phobos/tutorial/first-bot/), and it explains [how Discord works](https://artyyykiwi.github.io/phobos/how-it-works/), also [how sound gets into a call](https://artyyykiwi.github.io/phobos/how-it-works/voice/start/). Some guides are still being written. The [reference](https://artyyykiwi.github.io/phobos/reference/) has every class and function.
+The [documentation](https://phobos.artykiwi.dev/) starts with [your first bot](https://phobos.artykiwi.dev/tutorial/first-bot/), and it explains [how Discord works](https://phobos.artykiwi.dev/how-it-works/), also [how sound gets into a call](https://phobos.artykiwi.dev/how-it-works/voice/start/). Some guides are still being written. The [reference](https://phobos.artykiwi.dev/reference/) has every class and function.
 
 ## A whole bot
 
@@ -70,7 +70,7 @@ The terminal shows a small moon, and below it a log of what the bot does:
   ...@@%#=:...#%%%@@@@@
   ...-#%#+-:.-####%@@@%     python   3.12.3
    .....--::=+-+*=.=%%#     system   Linux x86_64
-    ......:-==-*@%=:#*      docs     artyyykiwi.github.io/phobos
+    ......:-==-*@%=:#*      docs     phobos.artykiwi.dev
       .....::----===+       code     github.com/artyyykiwi/phobos
         .......::-
 

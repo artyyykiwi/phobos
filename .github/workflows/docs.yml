@@ -1,8 +1,8 @@
 # Checks the pages in docs/, builds the website and publishes it.
 #
 # A pull request only checks and builds. A push to main also publishes
-# on https://artyyykiwi.github.io/phobos/, as soon as GitHub Pages is
-# switched on: Settings, Pages, and "GitHub Actions" as the source.
+# on https://phobos.artykiwi.dev/. The address is set in the settings of
+# the repository, under Pages, with "GitHub Actions" as the source.
 name: Website
 
 on:
