@@ -62,7 +62,10 @@ If you do not want to write `--strict` each time, put it into the file `pyprojec
 ```toml title="pyproject.toml"
 [tool.mypy]
 strict = true
+explicit_package_bases = true
 ```
+
+The last line is for a bot with [plugins in a folder](plugins.md). Mypy looks only at the files that you name and at those that they import, and your `bot.py` does not import its plugins. So check the whole folder, with a dot in the place of the file: `uv run mypy .`, or `mypy .` with pip.
 
 Pyright works too, and it is what many editors use. The tests of Phobos run both on the same list of right and wrong code, so you can take the one you like.
 
@@ -182,6 +185,10 @@ The first ones come from Mypy. The last one comes from Phobos.
 ### `Cannot find implementation or library stub for module named "phobos"`
 
 Mypy is looking in another Python than the one with Phobos. Install it in the same place as your bot, and start it with `uv run mypy`. An editor has a setting for this: choose the Python in the folder `.venv` of your project.
+
+### `Source file found twice under different module names: "films" and "features.films"`
+
+Your plugins are in a folder, and Mypy does not know from where it should count. Write `explicit_package_bases = true` into `pyproject.toml`, [as above](#see-what-it-finds).
 
 ### `Value of type "Coroutine[Any, Any, None]" must be used`
 
