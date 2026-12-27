@@ -260,7 +260,7 @@ For our tone, the plain list says 960 times where the air is. One could also say
 
 The second idea is to leave things out. A quiet tone beside a loud one is hard to hear. So Opus describes it roughly, or not at all. The program that uses Opus says how many bytes it may take. With fewer bytes, it has to be rougher.
 
-This number is called the bit rate, and people count it in bits. A byte has 8 bits. Phobos takes 96 kbit/s. That is 96,000 bits a second, or 12,000 bytes, or 240 bytes for each piece:
+This number is called the bit rate, and people count it in bits. A byte has 8 bits. Phobos takes 96 kbit/s, if you do not choose another number. That is 96,000 bits a second, or 12,000 bytes, or 240 bytes for each piece:
 
 <figure class="diagram">
 --8<-- "docs/assets/diagrams/sound-sizes.svg"
@@ -317,8 +317,8 @@ asyncio.run(main())
 
 ```text
 Pieces: 101
-Bytes of the first ten: [453, 319, 311, 286, 298, 310, 306, 296, 293, 304]
-Bytes of all together: 30556
+Bytes of the first ten: [454, 324, 307, 287, 294, 307, 307, 293, 291, 300]
+Bytes of all together: 30361
 ```
 
 Two seconds are 100 pieces. There is one more, because Opus itself needs a few milliseconds before the sound begins, and so the end moves into the next piece.

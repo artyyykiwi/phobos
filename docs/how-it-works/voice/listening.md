@@ -126,9 +126,9 @@ async def listen(call: voice.VoiceClient) -> None:
         print(packet.user_id, "said", len(packet.opus), "bytes")
 ```
 
-[`voice.VoiceClient`][phobos.voice.VoiceClient] has opened both locks, and it has found out who belongs to 101. In [`voice.Packet`][phobos.voice.Packet], `user_id` says who it was, and `opus` is the piece, still as Opus.
+[`voice.VoiceClient`][phobos.voice.VoiceClient] has opened both locks, and it has found out who belongs to 101. In [`voice.Packet`][phobos.voice.Packet], `user_id` says who it was, and `opus` is the piece, still as Opus. `number` and `moment` are the two counters from the header.
 
-The number of the packet is not in there, and Phobos hands the packets out as they arrive. So your program cannot see whether one is missing, or whether two have changed places, and it cannot build the shelf from above. The bot below puts everything into the file as it comes. On a good line you will not notice.
+Phobos hands the packets out as they arrive. It has no shelf, because every program needs another patience. With `number`, you can build the shelf from above yourself. Each person needs one of their own, and after 65,535 comes 0. The bot below leaves the shelf out, to stay short. It puts everything into the file as it comes, and on a good line you will not notice.
 
 ## May you record people?
 
@@ -299,7 +299,7 @@ Read `enter` from the end. `files.get(packet.user_id)` looks for the file of the
 After the last `/stop`, the bot leaves. The terminal then says why the call is over:
 
 ```text
-The call is over. Discord closed it with code 4014. The bot was moved or removed, or it left the channel.
+The call is over. Discord closed it with code 4014. The bot was moved or removed, or it left the channel, or its main gateway session is gone.
 ```
 
 ??? question "Ada has used `/record`, and then Ben joins the call. Does Moon record him?"
@@ -308,7 +308,7 @@ The call is over. Discord closed it with code 4014. The bot was moved or removed
 
 ## What goes wrong
 
-### ``phobos.voice needs the package davey. Install Phobos with its extra `voice`.``
+### ``phobos.voice needs the package pynacl. Install Phobos with its extra `voice`.``
 
 You have Phobos without the part for calls. Install it with `[voice,audio]`, as on [the page about sound](sound.md#how-many-bytes-has-a-piece-of-your-own-sound).
 
@@ -316,7 +316,7 @@ You have Phobos without the part for calls. Install it with `[voice,audio]`, as 
 
 That is the head of a WAV file without any sound. Moon has heard nothing from you. Is your microphone on, and is Moon in the same channel? Discord shows a green ring around you while you speak.
 
-In a stage channel this does not work. The second lock is not made for stages, and Phobos throws away every sound without it.
+In a stage channel this does not work. Discord does not promise the second lock there, and Phobos throws away every sound without it.
 
 ### `The loop over the call is too slow. 5000 sounds are lost`
 

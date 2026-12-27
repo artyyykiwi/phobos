@@ -6,7 +6,7 @@ Everything here can be checked. The code is [on GitHub](https://github.com/artyy
 
 ## The parts
 
-Phobos is one package with almost thirty parts. Each part has one job, and you can use each one without the parts above it. The drawing shows them in ten layers. A part may use what is below it, and nothing else. In the table, the names lead to the guides.
+Phobos is one package with almost thirty parts. Each part has one job, and you can use each one without the parts above it. The drawing shows them in ten layers. A part may use what is below it, and nothing else. One small part is missing there: `callables` lies below all others and looks at functions for them. In the table, the names lead to the guides.
 
 <figure class="diagram">
 --8<-- "docs/assets/diagrams/parts-layers.svg"

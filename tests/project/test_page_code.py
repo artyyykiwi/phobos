@@ -5,6 +5,7 @@ import asyncio
 import functools
 import inspect
 import json
+import logging
 import os
 import pathlib
 import re
@@ -292,6 +293,33 @@ def folder(monkeypatch, tmp_path):
             del sys.modules[name]
 
 
+@pytest.fixture
+def same_log():
+    """Gives the log back as it was, whatever a page does to it.
+
+    Without this, a page that asks for `DEBUG` changes what the tests
+    after it find in the log.
+    """
+    before = {logger: read_log(logger) for logger in list_loggers()}
+    yield
+    for logger in list_loggers():
+        level, handlers = before.get(logger, (logging.NOTSET, []))
+        logger.setLevel(level)
+        for handler in read_log(logger)[1]:
+            if handler not in handlers:
+                logger.removeHandler(handler)
+                handler.close()
+
+
+def list_loggers() -> list[logging.Logger]:
+    names = list(logging.Logger.manager.loggerDict)
+    return [logging.getLogger(), *map(logging.getLogger, names)]
+
+
+def read_log(logger) -> tuple[int, list[logging.Handler]]:
+    return logger.level, logger.handlers.copy()
+
+
 def connect_here(http, home, url, **options):
     """Opens a web socket to this computer and not to Discord."""
     return _connect(
@@ -304,7 +332,7 @@ def only_this_computer(host, *_, **__):
 
 
 @pytest.fixture
-def run(small_discord, monkeypatch, folder):
+def run(small_discord, monkeypatch, folder, same_log):
     """Returns a function that runs one program of a page."""
 
     async def run(page, program) -> None:
@@ -396,6 +424,38 @@ async def test_a_test_on_a_page_can_be_a_plain_function(run) -> None:
     page = pages.Page("tests.md", f"```python\n{code}\n```\n")
 
     await run(page, page_code.build(page)[0])
+
+
+PAGE_WITH_A_LOG = pages.Page(
+    "log.md",
+    """\
+```python title="bot.py"
+import logging
+
+logging.getLogger("phobos.restful").setLevel("DEBUG")
+logging.getLogger("only_on_this_page").setLevel("DEBUG")
+logging.getLogger().addHandler(logging.FileHandler("bot.log"))
+```
+""",
+)
+
+
+@pytest.fixture
+def log_around_a_page():
+    """Fails if the log is not the same after the test as before it."""
+    before = read_log(logging.getLogger())
+    yield
+    assert read_log(logging.getLogger()) == before
+    assert logging.getLogger("phobos.restful").level == logging.NOTSET
+    assert logging.getLogger("only_on_this_page").level == logging.NOTSET
+
+
+async def test_a_page_leaves_the_log_as_it_was(log_around_a_page, run) -> None:
+    page = PAGE_WITH_A_LOG
+
+    await run(page, page_code.build(page)[0])
+
+    assert logging.getLogger("phobos.restful").level == logging.DEBUG
 
 
 async def test_the_tiny_gateway_client_stays_connected(

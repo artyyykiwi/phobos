@@ -26,7 +26,7 @@ With pip, use `pip install phobos-discord`. In your code, the name is only `phob
 
 ## Documentation
 
-The [documentation](https://phobos.artykiwi.dev/) starts with [your first bot](https://phobos.artykiwi.dev/tutorial/first-bot/), and it explains [how Discord works](https://phobos.artykiwi.dev/how-it-works/), also [how sound gets into a call](https://phobos.artykiwi.dev/how-it-works/voice/start/). Some guides are still being written. The [reference](https://phobos.artykiwi.dev/reference/) has every class and function.
+The [documentation](https://phobos.artykiwi.dev/) starts with [your first bot](https://phobos.artykiwi.dev/tutorial/first-bot/), and it explains [how Discord works](https://phobos.artykiwi.dev/how-it-works/), also [how sound gets into a call](https://phobos.artykiwi.dev/how-it-works/voice/start/). If you know another library, read [Coming from discord.py](https://phobos.artykiwi.dev/coming-from-discordpy/) or [Coming from hikari](https://phobos.artykiwi.dev/coming-from-hikari/). The [reference](https://phobos.artykiwi.dev/reference/) has every class and function, and [this page](https://phobos.artykiwi.dev/troubleshooting/) helps when something does not work.
 
 ## A whole bot
 
@@ -233,7 +233,7 @@ Do you have a question, or an idea for Phobos? Come to the [Discord server](http
 
 ## Work on Phobos
 
-You need [uv](https://docs.astral.sh/uv/). It creates the virtual environment and installs the exact versions from `uv.lock`. Run this once, and again after you pull:
+[Help with Phobos](https://phobos.artykiwi.dev/contributing/) explains how to report a mistake and how to send a change. You need [uv](https://docs.astral.sh/uv/). It creates the virtual environment and installs the exact versions from `uv.lock`. Run this once, and again after you pull:
 
 ```bash
 uv sync --all-extras

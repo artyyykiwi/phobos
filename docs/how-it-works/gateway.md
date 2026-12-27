@@ -159,7 +159,7 @@ After Hello, Discord still does not know who called. So the bot introduces itsel
 | `presence` | optional. The status and the activity that people see from the start |
 | `large_threshold` | optional, from 50 to 250. Matters only with the intent `GUILD_PRESENCES`: in a server with more members, Discord leaves out people who are offline, unless they have a role or a nickname |
 | `compress` | optional. Packs single frames. It does not go together with `compress` in the address |
-| `capabilities` | optional. Turns on new behaviour. At the moment there is none to turn on |
+| `capabilities` | optional. Turns on new behavior. At the moment there is none to turn on |
 
 Phobos sends the first three always, `shard` and `presence` only if you have chosen them, and never the last three.
 

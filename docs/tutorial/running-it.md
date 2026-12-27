@@ -139,7 +139,7 @@ sudo systemctl restart film-bot
 
 The bot is away for a few seconds. When systemd stops it, it does the same as with Ctrl+C: it finishes what it is doing, and says goodbye to Discord. Buttons in old messages still work after that, because [they carry their data](buttons-and-forms.md#which-film-is-it). Films, votes and comments are in the database.
 
-New commands appear in Discord as soon as the bot has started.
+New commands are in Discord as soon as the bot has started. If you do not see one, load Discord again, because the app keeps a copy of the list.
 
 ## Save the films
 

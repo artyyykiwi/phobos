@@ -274,7 +274,7 @@ This says nothing about the others in the call. The voice server says who they a
 
 Do not compare over a chat on Discord, because Discord could change the message. And not in this call either: whoever stands in between would pass on your voice too. Meet, or use another app. When somebody joins or leaves, there is a new secret, and so new 30 digits.
 
-Phobos cannot show these numbers yet. On [the last page of this course](build-one.md#6-how-does-moon-get-into-the-group), your own program prints the one with 30 digits.
+In Phobos, [`call.privacy_code`][phobos.voice.VoiceClient.privacy_code] is the code with 30 digits. Phobos does not show the one with 45. On [the last page of this course](build-one.md#6-how-does-moon-get-into-the-group), your own program prints the one with 30 digits too.
 
 ## What can Discord still see?
 
@@ -302,7 +302,7 @@ The package has the name `pynacl`, and it comes with the extra `voice` of Phobos
 
 ### Moon is in the call, and nobody hears it
 
-There is no error for this. Is it a Stage channel? Then there is no second lock, and Phobos stays silent. Is Moon alone? Then it waits for somebody.
+There is no error for this. Is Moon alone? Then it waits for somebody. Is it a Stage channel? Then there may be no second lock. Phobos stays silent, and its log says `This call has no end-to-end encryption`.
 
 ## What you know now
 

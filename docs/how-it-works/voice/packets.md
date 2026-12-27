@@ -196,7 +196,7 @@ Your numbers are a little different. On a slow computer, the first one can be mu
 
 The second loop looks at the clock. `due` is the moment when the next piece has to leave, and it grows by exactly 20 milliseconds. When one piece is 3 milliseconds late, the pause behind it is 3 milliseconds shorter. The delays do not add up. This is the beat.
 
-Phobos keeps the beat like the second loop, with one more rule. After a break of more than 0.1 seconds, it does not hurry to catch up. It goes on from there, because nobody wants to hear many pieces at once.
+Phobos keeps the beat like the second loop, with one more rule. When a piece is more than 0.1 seconds late, it does not hurry to catch up. It goes on from there, because nobody wants to hear many pieces at once. And it writes into the log that there was a hole.
 
 ### What if Moon is too slow?
 
@@ -409,7 +409,7 @@ A thread does not help against everything. In normal Python, only one thread com
 
 ### The song stutters
 
-Phobos shows no error for this. Ask first who hears it.
+Ask first who hears it. If your computer was too slow, the log of Phobos has a line that begins with `The sound was` and says how late it was.
 
 - **Only one person hears it.** Then the problem is probably between Discord and this person. Your bot cannot change that.
 - **Everybody hears it, and your program makes the sound itself.** Maybe it needs more than 20 milliseconds for each piece. Phobos has a supply of one second, and when it is empty, there is a break.

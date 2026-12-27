@@ -287,7 +287,16 @@ async def leave_empty_channels() -> None:
 
 [`audio.open_file`][phobos.audio.open_file] opens nearly every format: MP3, Ogg, FLAC, WAV, M4A, and also the sound of a video. The file has to be on your computer. It does not open addresses from the internet.
 
-It has no setting for the loudness or the quality. If your files are too loud, change them once, before you use them. The program FFmpeg does that:
+`bitrate` is the quality, in bits per second. Without it, you get 96,000, and that is good for music. You can choose from 6,000 to 510,000. More bits sound better, and every second needs more internet:
+
+```python
+async def play_with_more_bits(call: voice.VoiceClient) -> None:
+    await call.play(audio.open_file("song.mp3", bitrate=128_000))
+```
+
+[What Opus does with these bits](../how-it-works/voice/sound.md#how-does-a-sound-get-small) has examples that you can hear.
+
+There is no setting for the loudness. If your files are too loud, change them once, before you use them. The program FFmpeg does that:
 
 ```bash
 ffmpeg -i loud.mp3 -filter:a "volume=0.5" quiet.mp3
@@ -320,11 +329,25 @@ async def count_voices(call: voice.VoiceClient) -> None:
 
 Each [`voice.Packet`][phobos.voice.Packet] is 20 milliseconds from one person. `packet.user_id` says who it is, and `packet.opus` is the sound, still in the format Opus. While nobody speaks, nothing comes. You can play and listen at the same time, in two tasks.
 
-[Hearing the others](../how-it-works/voice/listening.md) has a whole bot that writes voices into files.
+Some packets get lost on the way, and some come late. `packet.number` counts the packets of each person, so you can see both. `packet.moment` counts the time in the sound: it grows by 960 for each 20 milliseconds.
+
+[Hearing the others](../how-it-works/voice/listening.md) shows how to put packets in order, and it has a whole bot that writes voices into files.
 
 !!! warning "Ask before you record"
 
     In many countries, it is forbidden to record people who do not know about it. Say it clearly, and record only those who have agreed.
+
+## Is somebody listening in?
+
+Only the people in the call have the keys for its sound. To be sure that nobody stands between you and the bot, compare a number. It is called **Voice Privacy Code** in Discord's app, and `call.privacy_code` is the same one:
+
+```python
+async def show_code(call: voice.VoiceClient) -> None:
+    await call.wait_until_encrypted()
+    print("Voice Privacy Code:", call.privacy_code)
+```
+
+Look at it in the terminal, and do not let the bot send it over Discord. [How do you know that nobody stands in between?](../how-it-works/voice/locks.md#how-do-you-know-that-nobody-stands-in-between) explains why, and what the number does not tell. It changes when somebody joins or leaves.
 
 ## When a call ends
 
@@ -345,20 +368,20 @@ Voice needs only the gateway and no `bot.Bot`. The example [voice_alone.py](http
 
 ## What it cannot do
 
-- **Stage channels.** Discord's encryption between the people of a call leaves them out, and Phobos never sends sound without it. So `wait_until_encrypted` waits for ever there.
+- **Stage channels.** Discord does not promise end-to-end encryption there, and Phobos never sends sound without it. In such a call `wait_until_encrypted` waits for ever, and the log says why.
 - **Video and screen sharing.** Phobos sends and hears only sound.
 - **Play from a website.** Phobos has no part for this, and many websites forbid it.
 
 ## What goes wrong
 
-### ``ImportError: phobos.voice needs the package davey. Install Phobos with its extra `voice`.``
+### ``ImportError: phobos.voice needs the package pynacl. Install Phobos with its extra `voice`.``
 
 Install the [two extras](#what-you-need).
 
 ### The bot joins, but nobody hears anything
 
 - Is somebody in the channel? Alone, the bot waits.
-- Is it a stage channel? [That does not work](#what-it-cannot-do).
+- Does the log say `This call has no end-to-end encryption`? Then it is probably a stage channel. [That does not work](#what-it-cannot-do).
 - May the bot speak there? Without the permission **Speak**, Discord lets it in, but nobody hears it.
 - Has somebody muted the bot, in the server or only for themselves?
 
@@ -372,9 +395,9 @@ Install the [two extras](#what-you-need).
 
 This comes from `asyncio.timeout(60)`. Nobody was in the channel to share keys with. Join it first, and then write `/play`.
 
-### `VoiceClosedError: The call is over. Discord closed it with code 4014. The bot was moved or removed, or it left the channel.`
+### `VoiceClosedError: The call is over. Discord closed it with code 4014. The bot was moved or removed, or it left the channel, or its main gateway session is gone.`
 
-This is normal, and no mistake. [When a call ends](#when-a-call-ends) says what happens next.
+Most often this is normal, and no mistake. [When a call ends](#when-a-call-ends) says what happens next.
 
 ### ``AlreadyUsedError: This call plays something already. Wait for the first `play`, or cancel its task.``
 
@@ -386,7 +409,15 @@ The file is a picture or a video without sound. If the error is a `FileNotFoundE
 
 ### The sound stutters
 
-Something in your bot blocks everything, such as `time.sleep` or a long calculation. The call has a thread of its own, so a short block does not matter, but Python still runs only one thing at a time. Use `await asyncio.to_thread(...)` for slow code. Your internet or a very busy computer can be the reason too.
+Look into the log. If your computer was too late, it says so:
+
+```text
+The sound was 1.4 seconds late, so the others heard a hole. ...
+```
+
+Then something in your bot blocks everything, such as `time.sleep` or a long calculation. The call has a thread of its own and up to one second of sound in advance, so a short block does not matter. Use `asyncio.sleep` in place of `time.sleep`, and `await asyncio.to_thread(...)` for slow functions. A long calculation needs a process of its own, and [the page about packets](../how-it-works/voice/packets.md#why-does-a-call-need-a-thread-of-its-own) shows why.
+
+If the log says nothing, your computer was not too late. Do you make the sound yourself? Then your function may need more than 20 milliseconds for each piece. Otherwise, the reason can be your internet, or the internet of the one who hears it.
 
 --8<-- "help.md"
 

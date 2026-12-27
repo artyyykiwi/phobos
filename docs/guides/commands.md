@@ -608,7 +608,7 @@ Write `@app.command()`, not `@app.command`.
 
 ### `ping: the first parameter must be the context, but 'sides' is int. Write context before it.`
 
-Every command gets the context first. Add `context: interactions.Context`.
+Every command gets the context first. Add `context: interactions.Context`. If the function has no parameter at all, the error is `ping: it needs a first parameter for what Phobos passes in.`
 
 ### `roll: 'sides' has no type. Write a type, such as sides: int, or list it in options=.`
 
