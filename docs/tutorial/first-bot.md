@@ -131,7 +131,7 @@ uv run bot.py
 The terminal shows a small moon, because Phobos is a moon of Mars. Below it, a log says what the bot does:
 
 ```text
-2026-12-27 12:31:05 INFO    phobos.bot       Phobos 0.1.0 on Python 3.14.6
+2026-12-27 12:31:05 INFO    phobos.bot       Phobos 0.0.3 on Python 3.14.6
 2026-12-27 12:31:05 INFO    phobos.gateway   Connecting to Discord
 2026-12-27 12:31:06 INFO    phobos.gateway   Connected to Discord
 2026-12-27 12:31:06 INFO    phobos.bot       Online as my-bot in 1 server

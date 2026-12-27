@@ -65,7 +65,7 @@ The terminal shows a small moon, and below it a log of what the bot does:
 ```text
          :-=++**#
       ..:==+*##%%%%%@
-    ...:::-=###%%@@@@@@     phobos 0.1.0
+    ...:::-=###%%@@@@@@     phobos 0.0.3
   ...-**=:...=@%%@@@@@@     an async discord framework for python
   ...@@%#=:...#%%%@@@@@
   ...-#%#+-:.-####%@@@%     python   3.12.3

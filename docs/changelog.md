@@ -2,7 +2,7 @@
 
 What is new in each version. Phobos is young, so a new version can also change names. If one does, it stands here.
 
-## 0.1.0
+## 0.0.3
 
 No name from 0.0.2 was removed or changed. But Phobos now refuses some mistakes that it did not see before, so look at the first list.
 
