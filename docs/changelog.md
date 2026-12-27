@@ -2,9 +2,9 @@
 
 What is new in each version. Phobos is young, so a new version can also change names. If one does, it stands here.
 
-## Next version
+## 0.1.0
 
-No name was removed or changed. But Phobos now refuses some mistakes that it did not see before, so look at the first list.
+No name from 0.0.2 was removed or changed. But Phobos now refuses some mistakes that it did not see before, so look at the first list.
 
 **Look at your program**
 

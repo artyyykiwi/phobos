@@ -43,7 +43,7 @@ app.run(lambda: app.plugins.load_folder("features"))
 `load_folder` loads every file in the folder. `app.run` calls it before the bot connects, so a mistake in a plugin shows up at once. The `lambda:` in front of it makes a small function out of the line, because `app.run` has to choose the moment. The log says what was loaded:
 
 ```text
-2026-12-27 12:31:05 INFO    phobos.bot       Phobos 0.0.2 on Python 3.14.6
+2026-12-27 12:31:05 INFO    phobos.bot       Phobos 0.1.0 on Python 3.14.6
 2026-12-27 12:31:05 INFO    phobos.plugins   Loaded the plugin dice
 2026-12-27 12:31:05 INFO    phobos.gateway   Connecting to Discord
 2026-12-27 12:31:06 INFO    phobos.gateway   Connected to Discord

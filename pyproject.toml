@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "phobos-discord"  # `phobos` on PyPI is a different project.
-version = "0.0.2"
+version = "0.1.0"
 description = "An async Discord framework whose parts also work alone."
 readme = "README.md"
 requires-python = ">=3.12"
