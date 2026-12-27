@@ -72,7 +72,7 @@ async def test_a_slash_command_gets_the_member(discord, registry) -> None:
 
 
 async def test_someone_who_is_not_in_the_server_is_explained(
-    discord, registry
+    discord, registry, caplog
 ) -> None:
     ada = fake_discord.FakePerson(discord, guild_id=None)
 
@@ -81,6 +81,8 @@ async def test_someone_who_is_not_in_the_server_is_explained(
     assert ada.answer["message"]["content"] == (
         "`who` must be a person from this server."
     )
+    # Nothing is wrong with the bot, so its owner reads nothing.
+    assert caplog.records == []
 
 
 async def test_suggestions_come_although_discord_sends_no_member_yet(

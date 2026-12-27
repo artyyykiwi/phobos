@@ -15,6 +15,7 @@ _ASKING: Final = (
     options_lib.number,
     options_lib.boolean,
     options_lib.user,
+    options_lib.member,
     options_lib.channel,
     options_lib.role,
     options_lib.attachment,

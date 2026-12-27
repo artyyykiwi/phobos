@@ -351,6 +351,10 @@ talkative.__doc__ = f"Roll.\n\nArgs:\n    sides: {'x' * 101}\n"
             r"play: .*'x' .*brackets.*commands\.integer\(\.\.\.\)",
         ),
         (
+            function_with(Annotated[models.Member, options.member]),
+            r"play: .*'x' .*brackets.*commands\.member\(\.\.\.\)",
+        ),
+        (
             function_with(
                 Annotated[int, options.integer(max_value=3), options.integer()]
             ),

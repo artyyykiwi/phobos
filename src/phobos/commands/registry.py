@@ -222,10 +222,13 @@ class CommandRegistry(groups.CommandHolder, hooks_lib.Registry):
                 await self._click(found, context, data)
             else:
                 raise errors.BadValueError(reading.OUTDATED)
+        except reading.NotHereError as refusal:
+            await self._supervisor.tell(context, str(refusal))
         except errors.BadValueError as refusal:
             _log.warning(
                 "Discord has another form of %s than this bot. Upload the "
-                "commands with rest.set_commands.",
+                "commands with app.upload_commands() or "
+                "rest.set_commands(...).",
                 shelves.write_name(_kind_of(data), " ".join(data.path)),
             )
             await self._supervisor.tell(context, str(refusal))

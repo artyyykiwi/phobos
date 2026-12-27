@@ -14,6 +14,13 @@ OUTDATED: Final = "This command has changed. Try again in a few minutes."
 """What people read when Discord shows them an old command."""
 
 
+class NotHereError(errors.BadValueError):
+    """Somebody chose a person who is not in this server.
+
+    Discord allows that, so the command itself is up to date.
+    """
+
+
 def read_all(options: Options, data: models.InteractionData) -> dict[str, Any]:
     """Returns the values for one use of a command.
 
@@ -24,6 +31,7 @@ def read_all(options: Options, data: models.InteractionData) -> dict[str, Any]:
     Raises:
         errors.BadValueError: A value does not fit, or Discord has an
             old form of the command.
+        NotHereError: A person is not in this server.
     """
     values = {
         given.name: _read(options, given, data.resolved)
@@ -64,7 +72,11 @@ def _read(
     if option.kind is models.OptionType.ATTACHMENT:
         return option.read(given.name, _find(resolved.attachments, given))
     if isinstance(option, options_lib.MemberOption):
-        return option.read(given.name, _find(resolved.members, given))
+        member = _find(resolved.members, given)
+        try:
+            return option.read(given.name, member)
+        except errors.BadValueError as refusal:
+            raise NotHereError(str(refusal)) from None
     return option.read(given.name, given.value)
 
 
