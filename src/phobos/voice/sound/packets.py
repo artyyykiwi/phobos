@@ -21,11 +21,24 @@ _OPUS: Final = 0x78
 
 
 class Packet(msgspec.Struct, frozen=True, kw_only=True):
-    """20 ms of sound from one person."""
+    """20 ms of sound from one person.
+
+    Packets come in the order in which they arrive. Some get lost on the
+    way, and some are late. The two counters show it. Each person has
+    counters of their own. They can start with any number, and they
+    start over when the person leaves and comes back.
+    """
 
     user_id: models.Snowflake
     opus: bytes
     """The sound as Opus, with 48,000 samples a second."""
+
+    number: int = 0
+    """Counts the packets of this person. After 65,535 comes 0."""
+
+    moment: int = 0
+    """Counts the samples before this sound, 960 for each 20 ms. Some
+    apps count their pauses too. After 4,294,967,295 comes 0."""
 
 
 class Received(NamedTuple):
@@ -34,6 +47,8 @@ class Received(NamedTuple):
     ssrc: int
     """The number of the one who speaks."""
 
+    number: int
+    moment: int
     sound: bytes
 
 
@@ -67,7 +82,7 @@ class Packer:
         """Reads a packet from Discord. Anything but sound is `None`."""
         if len(raw) < _HEADER.size:
             return None
-        flags, kind, _, _, ssrc = _HEADER.unpack_from(raw)
+        flags, kind, number, moment, ssrc = _HEADER.unpack_from(raw)
         if flags & 0xC0 != _VERSION or kind & 0x7F != _OPUS:
             return None
         has_padding, has_extension = flags & 0x20, flags & 0x10
@@ -80,4 +95,4 @@ class Packer:
             return None
         end = len(body) - body[-1] if has_padding else len(body)
         start = 4 * int.from_bytes(header[-2:]) if has_extension else 0
-        return Received(ssrc, body[start:end])
+        return Received(ssrc, number, moment, body[start:end])

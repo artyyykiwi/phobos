@@ -25,14 +25,23 @@ _BY_PEOPLE: Final = frozenset({4014, 4022})
 class VoiceClient:
     """One call. It sends sound, and it hears the others.
 
-    All sound is end-to-end encrypted, and nothing leaves without it.
-    The call runs in its own thread, so your program may be busy for a
-    moment. When the call is over, every method raises an error. Then
-    join again, because Discord wants a new session.
+    No sound leaves without end-to-end encryption, so only the people in
+    the call can hear it. The silence after each sound is the exception:
+    five times the same three bytes, which tell nothing.
+
+    The call runs in its own thread, and it has up to one second of
+    sound in advance. If your program blocks the event loop for longer,
+    the others hear a hole. One long call of a function that is written
+    in C, such as `sorted` with a very long list, stops all threads, so
+    that makes a hole at once. The log tells you about both.
+
+    When the call is over, every method raises an error. Then join
+    again, because Discord wants a new session.
 
     Example:
         async with VoiceClient(session) as call:
-            await call.wait_until_encrypted()
+            async with asyncio.timeout(300):
+                await call.wait_until_encrypted()
             await call.play(audio.open_file("song.mp3"))
     """
 
@@ -53,6 +62,21 @@ class VoiceClient:
     def members(self) -> frozenset[models.Snowflake]:
         """The people in the call, without the bot itself."""
         return self._view.members
+
+    @property
+    def privacy_code(self) -> str | None:
+        """30 digits that are the same for all who share the keys.
+
+        Discord's app shows them as the Voice Privacy Code. Compare them
+        with somebody in the call, but not over Discord. If they stay
+        different, you do not share the same keys, and somebody may
+        stand between you. If they are the same, nobody does. But they
+        do not say who else has the keys, so look at `members` too.
+
+        They change when somebody joins or leaves. This is `None` while
+        there are no keys, and for a moment when a new group starts.
+        """
+        return self._view.privacy_code
 
     async def __aenter__(self) -> Self:
         """Starts to connect in the background.
@@ -86,7 +110,8 @@ class VoiceClient:
         """Listens to everyone, from now on.
 
         Each loop hears everything that is said while it runs, and
-        nothing from before.
+        nothing from before. The packets come in the order in which they
+        arrive. `Packet.number` shows if one is late or missing.
 
         Raises:
             errors.VoiceClosedError: The call is over. The loop raises
@@ -99,9 +124,11 @@ class VoiceClient:
     async def wait_until_encrypted(self) -> None:
         """Waits until the others can hear the bot.
 
-        While the bot is alone in the call, there is nobody to share the
-        keys with. So this can take forever, and `asyncio.timeout` sets
-        a limit.
+        This can take forever, so put `asyncio.timeout` around it. While
+        the bot is alone in the call, there is nobody to share the keys
+        with. And a call can be without end-to-end encryption, because
+        Discord does not promise it for stage channels. Then the log
+        says so.
 
         Raises:
             errors.VoiceClosedError: The call is over.
@@ -113,8 +140,10 @@ class VoiceClient:
     async def play(self, source: AsyncIterable[bytes]) -> None:
         """Plays a sound until it ends. Cancelling stops it.
 
-        It waits while there is no encryption, so a song goes on when
-        somebody comes back into an empty call.
+        It waits while there is no end-to-end encryption, so a song goes
+        on when somebody comes back into an empty call. In a call that
+        never gets it, this waits forever, as `wait_until_encrypted`
+        explains. So await that first, with `asyncio.timeout` around it.
 
         Args:
             source: Opus frames of 20 ms, with 48,000 samples a second.

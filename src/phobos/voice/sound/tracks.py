@@ -3,6 +3,7 @@
 import asyncio
 import collections
 from collections.abc import AsyncGenerator, AsyncIterable
+import time
 from typing import Final
 
 from phobos.voice import threads
@@ -85,10 +86,21 @@ class Track:
         self._user.call(self._room.release)
         return self._frames.popleft()
 
-    async def wait(self) -> None:
-        """Waits for another frame, or for the end of the track."""
+    async def wait(self) -> float:
+        """Waits for another frame, or for the end of the track.
+
+        Returns:
+            How many seconds the user's loop was blocked at first. A
+            free loop answers almost at once.
+        """
         self._changed.clear()
+        answer = asyncio.Event()
+        asked_at = time.monotonic()
+        self._user.call(self._voice.call, answer.set)
+        await answer.wait()
+        blocked = time.monotonic() - asked_at
         await self._changed.wait()
+        return blocked
 
     def finish(self) -> None:
         """Says that everything was sent."""

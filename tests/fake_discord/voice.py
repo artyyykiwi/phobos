@@ -82,7 +82,6 @@ class FakeVoice(asyncio.DatagramProtocol):
         self._transport: asyncio.DatagramTransport | None = None
         self._waiting: dict[int, set[int]] = {}
         self._steps = 0
-        self._numbers = 0
         self._ssrcs = itertools.count(100)
 
     async def __aenter__(self) -> Self:
@@ -160,6 +159,18 @@ class FakeVoice(asyncio.DatagramProtocol):
         self.first_transition = 1000
         await self._restart_group()
 
+    async def announce_version(self) -> int:
+        """Announces a version of the encryption. The group stays.
+
+        Returns:
+            The number of the step, which everyone has to confirm.
+        """
+        return await self._announce(
+            callers.Opcode.PREPARE_EPOCH,
+            protocol_version=self.version,
+            epoch=self.group.epoch,
+        )
+
     async def name_speakers(self) -> None:
         """Tells everyone who has which SSRC."""
         for caller in self.callers:
@@ -167,13 +178,16 @@ class FakeVoice(asyncio.DatagramProtocol):
                 await self._name_speaker(caller, speaking)
 
     def send_sound(
-        self, caller: callers.FakeCaller, ssrc: int, sound: bytes
+        self,
+        caller: callers.FakeCaller,
+        ssrc: int,
+        sound: bytes,
+        *,
+        number: int = 0,
+        moment: int = 0,
     ) -> None:
         """Sends a packet of sound to one client."""
-        self._numbers += 1
-        header = (
-            _RTP.pack(0x90, 0x78, self._numbers & 0xFFFF, 0, ssrc) + _EXTENSION
-        )
+        header = _RTP.pack(0x90, 0x78, number, moment, ssrc) + _EXTENSION
         assert caller.lock is not None
         body = caller.lock.close(header, _EXTENSION_BODY + sound)
         self.send_datagram(caller, header + body)
@@ -237,7 +251,9 @@ class FakeVoice(asyncio.DatagramProtocol):
         )
         for other in self.callers:
             if other is not caller and other.lock and other.address:
-                self.send_sound(other, ssrc, sound)
+                self.send_sound(
+                    other, ssrc, sound, number=number, moment=moment
+                )
 
     async def _answer(self, request: web.Request) -> web.StreamResponse:
         """Serves one connection until it ends."""
@@ -474,15 +490,15 @@ class FakeVoice(asyncio.DatagramProtocol):
 
     async def _announce(
         self, opcode: callers.Opcode, **payload: object
-    ) -> None:
+    ) -> int:
         """Starts a step that everyone has to confirm."""
         self._steps += 1
-        self._waiting[self._steps] = {
+        number = self._steps
+        self._waiting[number] = {
             each.ssrc for each in self.callers if each.lock
         }
-        await self.send_to_all(
-            opcode, payload | {"transition_id": self._steps}
-        )
+        await self.send_to_all(opcode, payload | {"transition_id": number})
+        return number
 
     async def _start_transition(self, number: int) -> None:
         """Tells everyone to use the new keys now."""

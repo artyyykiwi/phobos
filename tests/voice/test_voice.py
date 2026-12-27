@@ -263,6 +263,47 @@ async def test_a_sound_that_is_faster_than_its_name_is_kept(server):
     assert sounds(heard) == [b"sound %d" % number for number in range(5)]
 
 
+async def test_a_packet_knows_its_place_in_the_sound(server):
+    async with (
+        two_people(server) as (call, friend),
+        listening(friend) as heard,
+    ):
+        for _ in range(2):
+            await call.play(song(3))
+        await fake_discord.until(lambda: len(heard) == 16)
+
+    assert [packet.number for packet in heard] == [*range(16)]
+    assert [packet.moment for packet in heard] == [*range(0, 16 * 960, 960)]
+
+
+async def test_a_loop_shows_what_is_lost_and_keeps_the_order_of_arrival(
+    server,
+):
+    # Packet 65,534 is late, 1 is lost, and then comes a pause.
+    places = [
+        (65_533, 0),
+        (65_535, 1_920),
+        (65_534, 960),
+        (0, 2_880),
+        (2, 48_000),
+    ]
+    async with two_people(server) as (_, friend), listening(friend) as heard:
+        listener, ssrc = server.find(FRIEND), server.find(BOT).ssrc
+        name = {"ssrc": ssrc, "user_id": str(BOT), "speaking": 1}
+        await listener.send(Opcode.SPEAKING, name)
+        for number, moment in places:
+            server.send_sound(
+                listener,
+                ssrc,
+                fake_discord.SILENCE,
+                number=number,
+                moment=moment,
+            )
+        await fake_discord.until(lambda: len(heard) == len(places))
+
+    assert [(packet.number, packet.moment) for packet in heard] == places
+
+
 async def test_a_loop_hears_only_what_is_said_after_its_start(server):
     # People say private things before they know that a bot listens.
     async with (
@@ -449,6 +490,66 @@ async def test_no_sound_leaves_while_discord_turns_the_encryption_off(
         music.cancel()
 
     assert b"open" not in sounds(heard)
+
+
+async def test_everyone_in_the_call_reads_the_same_privacy_code(server):
+    async with join(server, BOT) as call:
+        await fake_discord.until(lambda: server.callers)
+        assert call.privacy_code is None
+        async with join(server, FRIEND) as friend:
+            await asyncio.wait_for(call.wait_until_encrypted(), 5)
+            await asyncio.wait_for(friend.wait_until_encrypted(), 5)
+            first = call.privacy_code
+            assert first is not None
+            assert first == friend.privacy_code
+            async with join(server, GUEST) as guest:
+                await asyncio.wait_for(guest.wait_until_encrypted(), 5)
+                await fake_discord.until(
+                    lambda: (
+                        first != call.privacy_code == friend.privacy_code
+                        and call.privacy_code == guest.privacy_code
+                    )
+                )
+                second = call.privacy_code
+            await fake_discord.until(
+                lambda: call.privacy_code not in {None, first, second}
+            )
+        # Nobody shares a key with somebody who is alone.
+        await fake_discord.until(lambda: call.privacy_code is None)
+
+
+async def test_the_privacy_code_is_gone_after_the_call(server):
+    async with two_people(server) as (call, friend):
+        assert call.privacy_code is not None
+
+    assert call.privacy_code is None
+    assert friend.privacy_code is None
+
+
+async def test_a_new_version_for_the_same_group_goes_on_without_a_break(
+    server,
+):
+    async with (
+        two_people(server) as (call, friend),
+        join(server, GUEST) as guest,
+        listening(friend) as heard,
+    ):
+        await asyncio.wait_for(guest.wait_until_encrypted(), 5)
+        music = asyncio.create_task(call.play(endless([])))
+        await fake_discord.until(lambda: len(heard) > 3)
+        ready = {"transition_id": await server.announce_version()}
+        await fake_discord.until(
+            lambda: all(
+                ready in caller.payloads(Opcode.TRANSITION_READY)
+                for caller in server.callers
+            )
+        )
+        count = len(heard)
+        await fake_discord.until(lambda: len(heard) > count + 5)
+        music.cancel()
+
+    numbers = [packet.number for packet in heard]
+    assert numbers == [*range(numbers[0], numbers[0] + len(numbers))]
 
 
 async def test_a_lost_group_is_joined_again(server):

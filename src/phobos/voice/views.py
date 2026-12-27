@@ -70,6 +70,9 @@ class CallView:
         self.error: Exception | None = None
         """Why the call is over. `None` while it goes on."""
 
+        self.privacy_code: str | None = None
+        """The digits that everybody with the same keys has."""
+
         self._is_encrypted = False
         # A `break` tells nobody that a loop is over. But then nothing
         # else holds its listener, so it disappears from here.
@@ -80,9 +83,10 @@ class CallView:
         """Learns who is in the call."""
         self.members = members
 
-    def show_encryption(self, is_on: bool) -> None:
+    def show_encryption(self, is_on: bool, privacy_code: str | None) -> None:
         """Learns whether the others can decrypt the bot's sound."""
         self._is_encrypted = is_on
+        self.privacy_code = privacy_code
         self._changed.set()
 
     def show_packet(self, packet: packets.Packet) -> None:
@@ -94,6 +98,7 @@ class CallView:
     def end(self, error: Exception) -> None:
         """Raises this error in all that waits. The first one counts."""
         self.error = self.error or error
+        self.privacy_code = None
         self._is_encrypted = False
         self._changed.set()
 

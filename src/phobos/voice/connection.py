@@ -240,14 +240,15 @@ class Connection:
             self._look_at_keys()
 
     def _look_at_keys(self) -> None:
-        """Notes whether the bot can send sound."""
+        """Notes whether the bot can send sound, and tells the user."""
         can_encrypt = self._group.can_encrypt
-        if can_encrypt != self._keys.is_set():
-            if can_encrypt:
-                self._keys.set()
-            else:
-                self._keys.clear()
-            self._user.call(self._view.show_encryption, can_encrypt)
+        if can_encrypt:
+            self._keys.set()
+        else:
+            self._keys.clear()
+        self._user.call(
+            self._view.show_encryption, can_encrypt, self._group.privacy_code
+        )
 
     def _count(self, members: Iterable[models.Snowflake]) -> None:
         """Notes who is in the call, besides the bot."""
@@ -260,18 +261,25 @@ class Connection:
         if received:
             user_id = self._speakers.find(received)
             if user_id is not None:
-                self._pass_on(user_id, received.sound)
+                self._pass_on(user_id, received)
 
     def _name(self, ssrc: int, user_id: models.Snowflake) -> None:
         """Learns who speaks, and passes on what waited for that."""
         for received in self._speakers.name(ssrc, user_id):
-            self._pass_on(user_id, received.sound)
+            self._pass_on(user_id, received)
 
-    def _pass_on(self, user_id: models.Snowflake, sound: bytes) -> None:
+    def _pass_on(
+        self, user_id: models.Snowflake, received: packets.Received
+    ) -> None:
         """Gives a sound to the user, if the bot has the key for it."""
-        opus = self._group.decrypt(user_id, sound)
+        opus = self._group.decrypt(user_id, received.sound)
         if opus is not None:
-            packet = packets.Packet(user_id=user_id, opus=opus)
+            packet = packets.Packet(
+                user_id=user_id,
+                opus=opus,
+                number=received.number,
+                moment=received.moment,
+            )
             self._user.call(self._view.show_packet, packet)
 
 

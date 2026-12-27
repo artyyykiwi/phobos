@@ -2,31 +2,85 @@
 
 import asyncio
 from collections.abc import Awaitable, Callable
+import logging
+import math
+import threading
+import time
 from typing import Final, NoReturn
 
 from phobos.voice.sound import packets
 from phobos.voice.sound import tracks as tracks_lib
 
+_log = logging.getLogger(__name__)
+
 _SILENT_FRAMES: Final = 5
 _MOST_LATE: Final = 0.1
+_QUIET_SECONDS: Final = 60.0
+
+
+class HoleLog:
+    """Explains a hole in the sound, but not again and again."""
+
+    def __init__(self) -> None:
+        """Starts as if the last hole was long ago."""
+        self._told_at = -math.inf
+        self._lock = threading.Lock()  # Each call has its own thread.
+
+    def tell(self, seconds: float, *, now: float) -> None:
+        """Writes one warning, at most once a minute.
+
+        Args:
+            seconds: How long the hole was.
+            now: The time, in seconds.
+        """
+        with self._lock:
+            if now - self._told_at < _QUIET_SECONDS:
+                return
+            self._told_at = now
+        _log.warning(
+            "The sound was %.1f seconds late, so the others heard a hole. "
+            "Most often, something has blocked your program. Use "
+            "`asyncio.sleep` in place of `time.sleep`, `asyncio.to_thread` "
+            "for slow functions, and a "
+            "`concurrent.futures.ProcessPoolExecutor` for long calculations, "
+            "such as `sorted` with a very long list.",
+            seconds,
+        )
+
+
+# What blocks a program makes a hole in all of its calls at once, and
+# one warning is enough for that.
+_holes: Final = HoleLog()
 
 
 class Metronome:
-    """Says when the next frame is due. Small delays do not add up."""
+    """Knows when the next frame is due. Small delays do not add up."""
 
-    def __init__(self) -> None:
-        """Starts with the first `tick`."""
-        self._clock = asyncio.get_running_loop()
+    def __init__(self, holes: HoleLog) -> None:
+        """Nothing is due before `start`.
+
+        Args:
+            holes: Learns about every frame that is much too late.
+        """
+        self._holes = holes
         self._due = 0.0
 
-    async def tick(self) -> None:
-        """Waits until one frame after the last one was due."""
-        now = self._clock.time()
+    def start(self, due: float) -> None:
+        """Starts a new beat.
+
+        Args:
+            due: The time for the first frame, in seconds.
+        """
+        self._due = due
+
+    def tick(self, now: float) -> float:
+        """Returns how long to wait, after a frame was sent."""
+        late = now - self._due
+        if late > _MOST_LATE:
+            self._holes.tell(late, now=now)
+            self._due = now  # Nobody wants to hear it all at once.
         self._due += packets.SECONDS
-        if self._due < now - _MOST_LATE:
-            # There was a break. Nobody wants to hear it all at once.
-            self._due = now + packets.SECONDS
-        await asyncio.sleep(self._due - now)
+        return self._due - now
 
 
 class Player:
@@ -52,7 +106,7 @@ class Player:
         self._keys = keys
         self._send = send
         self._speak = speak
-        self._metronome = Metronome()
+        self._metronome = Metronome(_holes)
 
     async def run(self) -> NoReturn:
         """Plays until the call is over."""
@@ -70,7 +124,9 @@ class Player:
         is_speaking = False
         silent_frames = 0
         while True:
-            await self._keys.wait()
+            if not self._keys.is_set():
+                await self._keys.wait()
+                self._metronome.start(time.monotonic())
             frame = track.take()
             if frame is not None:
                 silent_frames = _SILENT_FRAMES
@@ -80,12 +136,16 @@ class Player:
             elif track.is_complete:
                 break
             else:
-                await track.wait()
+                # The source may want a break. But as long as something
+                # blocks the user's loop, the next frame is only late.
+                blocked = await track.wait()
+                self._metronome.start(time.monotonic() - blocked)
                 continue
             if not is_speaking:
                 await self._speak(True)
                 is_speaking = True
+                self._metronome.start(time.monotonic())
             self._send(frame)
-            await self._metronome.tick()
+            await asyncio.sleep(self._metronome.tick(time.monotonic()))
         if is_speaking:
             await self._speak(False)

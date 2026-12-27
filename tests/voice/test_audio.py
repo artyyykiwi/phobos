@@ -101,6 +101,64 @@ async def test_both_channels_stay_as_they_are(tmp_path):
     assert abs(right).max() < 500
 
 
+@pytest.mark.parametrize("rate", [48_000, 44_100])
+@pytest.mark.parametrize("channels", [1, 2])
+async def test_a_song_is_as_loud_as_its_file(tmp_path, rate, channels):
+    path = tones.write_sound(
+        tmp_path / "tone.wav", rate=rate, channels=channels
+    )
+
+    frames = [frame async for frame in audio.open_file(path)]
+
+    samples = numpy.concatenate(tones.hear(frames))[4_800:43_200]
+    for channel in samples.T:
+        wanted = 10_000 / 2**0.5
+        assert tones.loudness(channel) == pytest.approx(wanted, rel=0.01)
+
+
+@pytest.mark.parametrize("height", [32_767, 100])
+async def test_one_channel_sounds_like_the_same_sound_in_two(tmp_path, height):
+    # So the loudest sound that a file can have is not cut off either.
+    one, two = (
+        tones.write_sound(
+            tmp_path / f"{channels}.wav",
+            rate=48_000,
+            channels=channels,
+            height=height,
+        )
+        for channels in (1, 2)
+    )
+
+    frames = [frame async for frame in audio.open_file(one)]
+
+    assert frames == [frame async for frame in audio.open_file(two)]
+
+
+async def test_the_bitrate_decides_how_big_the_frames_are(song):
+    async def measure(**options: int) -> float:
+        frames = [frame async for frame in audio.open_file(song, **options)]
+        assert len(tones.hear(frames)) == len(frames)
+        assert max(map(len, frames)) < 1_300  # They must fit in a packet.
+        return sum(map(len, frames)) * 8 * 50 / len(frames)
+
+    lowest, usual, high, highest = [
+        await measure(bitrate=bitrate)
+        for bitrate in (6_000, 96_000, 256_000, 510_000)
+    ]
+
+    assert lowest < usual < high < highest
+    assert high == pytest.approx(256_000, rel=0.2)
+    assert await measure() == usual
+
+
+@pytest.mark.parametrize("bitrate", [96, 0, -96_000, 5_999, 510_001])
+def test_a_wrong_bitrate_is_explained_before_anything_opens(bitrate):
+    with pytest.raises(ValueError, match="96_000 for 96 kbit/s") as caught:
+        audio.open_file("nothing.mp3", bitrate=bitrate)
+
+    assert f"{bitrate:,}" in str(caught.value)
+
+
 async def test_a_damaged_song_goes_on(tmp_path, caplog):
     path = write_mp3(tmp_path / "song.mp3")
     whole = [frame async for frame in audio.open_file(path)]
@@ -138,6 +196,10 @@ async def test_songs_that_were_joined_play_to_the_end(tmp_path, form):
     samples = numpy.concatenate(tones.hear(frames))[:, 0]
     assert abs(pitch(samples[:72_000]) - 440) <= 1
     assert abs(pitch(samples[:-9_600]) - 880) <= 1
+    first_half, second_half = samples[24_000:72_000], samples[120_000:168_000]
+    assert tones.loudness(second_half) == pytest.approx(
+        tones.loudness(first_half), rel=0.05
+    )
 
 
 @pytest.mark.skipif(

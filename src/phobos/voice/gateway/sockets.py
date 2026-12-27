@@ -21,7 +21,10 @@ _REASONS: Final[Mapping[int, str]] = {
     4006: "The session is no longer valid.",
     4009: "The session timed out.",
     4011: "Discord does not know this voice server.",
-    4014: "The bot was moved or removed, or it left the channel.",
+    4014: (
+        "The bot was moved or removed, or it left the channel, or its main "
+        "gateway session is gone."
+    ),
     4015: "Discord's voice server crashed.",
     4017: "This channel needs a newer encryption. Update davey.",
     4021: "The bot did too much in a short time.",

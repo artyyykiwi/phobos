@@ -43,6 +43,7 @@ class Group:
         """
         self._user_id = user_id
         self._channel_id = channel_id
+        self._is_off = False
         self._dave = davey.DaveSession(NEWEST_VERSION, user_id, channel_id)
 
     @property
@@ -53,6 +54,11 @@ class Group:
         Discord tells everyone to use the new keys.
         """
         return self._dave.can_encrypt
+
+    @property
+    def privacy_code(self) -> str | None:
+        """30 digits that everybody in the same group has."""
+        return self._dave.voice_privacy_code
 
     def encrypt(self, opus: bytes) -> bytes:
         """Encrypts a sound. Look at `can_encrypt` first."""
@@ -90,15 +96,10 @@ class Group:
         Raises:
             errors.VoiceClosedError: davey does not know this version.
         """
+        _check(version)
         if version == 0:
             self._prepare(_AT_ONCE, version)
             return []
-        if not 0 < version <= NEWEST_VERSION:
-            raise errors.VoiceClosedError(
-                f"Discord wants version {version} of the end-to-end "
-                f"encryption, and davey ends at {NEWEST_VERSION}. Update "
-                "davey."
-            )
         self._dave.reinit(version, self._user_id, self._channel_id)
         package = self._dave.get_serialized_key_package()
         return [frames.KeyPackage(data=package)]
@@ -117,8 +118,8 @@ class Group:
 
         Raises:
             errors.DecodeError: The frame does not have Discord's form.
-            errors.VoiceClosedError: davey does not know the version of
-                the new group.
+            errors.VoiceClosedError: Discord wants a version that davey
+                does not know.
         """
         allowed = [self._user_id, *people]
         try:
@@ -141,9 +142,7 @@ class Group:
         if frame.opcode == frames.Opcode.EXTERNAL_SENDER:
             self._dave.set_external_sender(raw)
         elif frame.opcode == frames.Opcode.PREPARE_EPOCH:
-            epoch = models.decode(raw, frames.PrepareEpoch)
-            if epoch.epoch == _NEW_GROUP:
-                return self.start(epoch.protocol_version)
+            return self._change(models.decode(raw, frames.PrepareEpoch))
         elif frame.opcode == frames.Opcode.PROPOSALS:
             return self._vote(raw, allowed)
         elif frame.opcode in (
@@ -158,6 +157,17 @@ class Group:
             now = models.decode(raw, frames.ExecuteTransition)
             self._dave.execute_transition(now.transition_id)
         return []
+
+    def _change(self, step: frames.PrepareEpoch) -> Sequence[frames.Command]:
+        """Starts over, or uses another version with the same group."""
+        if step.epoch == _NEW_GROUP:
+            return self.start(step.protocol_version)
+        _check(step.protocol_version)
+        if step.epoch == self._dave.epoch:
+            return self._prepare(
+                step.transition_id or _AT_ONCE, step.protocol_version
+            )
+        return []  # A commit follows, and the answer belongs to it.
 
     def _vote(self, raw: bytes, allowed: list[int]) -> list[frames.Command]:
         """Accepts who comes and who goes, and writes the next step.
@@ -203,13 +213,24 @@ class Group:
         self, transition_id: int, version: int
     ) -> Sequence[frames.Command]:
         """Gets ready for other keys, and tells Discord."""
-        if version == 0:
+        if version == 0 and not self._is_off:
             _log.warning(
-                "Channel %d: Discord turns the end-to-end encryption off for "
-                "this call. Phobos sends no sound until it is on again.",
+                "Channel %d: This call has no end-to-end encryption. Phobos "
+                "sends no sound until it is on again. Discord does not "
+                "promise it for stage channels.",
                 self._channel_id,
             )
+        self._is_off = version == 0
         self._dave.prepare_transition(transition_id, version)
         if transition_id == _AT_ONCE:
             return []  # davey uses the keys already.
         return [frames.TransitionReady(transition_id=transition_id)]
+
+
+def _check(version: int) -> None:
+    """Raises if davey does not know this version."""
+    if not 0 <= version <= NEWEST_VERSION:
+        raise errors.VoiceClosedError(
+            f"Discord wants version {version} of the end-to-end encryption, "
+            f"and davey ends at {NEWEST_VERSION}. Update davey."
+        )

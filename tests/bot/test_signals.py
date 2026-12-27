@@ -71,7 +71,10 @@ async def on_ready(event: events.Ready):
 async def on_message(event: events.MessageCreate):
     print("The handler works", flush=True)
     if event.content == "block":
-        time.sleep(60)
+        # On Python 3.14, a signal that comes right before a long sleep
+        # has to wait until the sleep is over.
+        while True:
+            time.sleep(0.01)
     if event.content == "never end":
         await stubborn()
     if event.content == "forget":

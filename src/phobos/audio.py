@@ -25,9 +25,19 @@ _log = logging.getLogger(__name__)
 _RATE: Final = 48_000
 _FRAMES_AT_ONCE: Final = 50
 
+# What Opus itself can do (RFC 6716).
+_LOWEST_BITRATE: Final = 6_000
+_HIGHEST_BITRATE: Final = 510_000
 
-async def open_file(path: str | os.PathLike[str]) -> AsyncGenerator[bytes]:
-    """Yields the sound of a file, as Opus frames of 20 ms.
+# When FFmpeg makes two channels out of one, each of them gets half of
+# the power. With this, both are as loud as the one was.
+_FULL_POWER: Final = {"rematrix_volume": str(2**0.5)}
+
+
+def open_file(
+    path: str | os.PathLike[str], *, bitrate: int = 96_000
+) -> AsyncGenerator[bytes]:
+    """Returns the sound of a file, as Opus frames of 20 ms.
 
     They have two channels and 48,000 samples a second. The file can
     have any format that FFmpeg knows, and a video works too. Damaged
@@ -40,46 +50,60 @@ async def open_file(path: str | os.PathLike[str]) -> AsyncGenerator[bytes]:
 
     Args:
         path: The file. It must be on this computer.
+        bitrate: The quality in bits per second, from 6,000 to 510,000.
+            The default is 96,000. Discord's voice channels have 8,000
+            to 96,000, and up to 384,000 with boosts.
 
-    Yields:
-        One frame after another.
+    Returns:
+        A generator of frames. It opens the file with the first one.
 
     Raises:
         OSError: There is no such file, or it cannot be opened.
-        ValueError: Nothing in the file can be played.
+        ValueError: The bitrate is wrong, or nothing in the file can be
+            played.
     """
-    file = _File(os.fspath(path))
-    try:
-        while frames := await asyncio.to_thread(file.read):
-            for frame in frames:
-                yield frame
-    finally:
-        # A cancel must not stop this, or the file could stay open.
-        await asyncio.shield(asyncio.to_thread(file.close))
+    if not _LOWEST_BITRATE <= bitrate <= _HIGHEST_BITRATE:
+        raise ValueError(
+            f"The bitrate {bitrate:,} is not between {_LOWEST_BITRATE:,} and "
+            f"{_HIGHEST_BITRATE:,} bits per second. Write 96_000 for 96 "
+            "kbit/s."
+        )
+    return _File(os.fspath(path), bitrate).play()
 
 
 class _File:
     """The frames of one file. Threads take turns to use it."""
 
-    def __init__(self, name: str) -> None:
+    def __init__(self, name: str, bitrate: int) -> None:
         """Opens nothing yet, because that can take long."""
-        self._frames = _encode(name)
+        self._frames = _encode(name, bitrate)
         self._lock = threading.Lock()
 
-    def read(self) -> list[bytes]:
+    async def play(self) -> AsyncGenerator[bytes]:
+        """Yields all frames, and closes the file at the end."""
+        try:
+            while frames := await asyncio.to_thread(self._read):
+                for frame in frames:
+                    yield frame
+        finally:
+            # A cancel must not stop this, or the file could stay open.
+            await asyncio.shield(asyncio.to_thread(self._close))
+
+    def _read(self) -> list[bytes]:
         """Returns the next frames, or none at the end."""
         with self._lock:
             return list(itertools.islice(self._frames, _FRAMES_AT_ONCE))
 
-    def close(self) -> None:
+    def _close(self) -> None:
         """Closes the file as soon as no other thread reads it."""
         with self._lock:
             self._frames.close()
 
 
-def _encode(name: str) -> Generator[bytes]:
+def _encode(name: str, bitrate: int) -> Generator[bytes]:
     """Turns the sound of a file into Opus, bit by bit."""
     encoder = av.AudioCodecContext.create("libopus", "w")
+    encoder.bit_rate = bitrate
     encoder.format = "s16"
     encoder.layout = "stereo"
     encoder.sample_rate = _RATE
@@ -132,13 +156,23 @@ def _convert(sounds: Iterable[av.AudioFrame]) -> Generator[av.AudioFrame]:
 
     In files that were joined into one, the form can change.
     """
-    for _, alike in itertools.groupby(sounds, _describe):
-        resampler = av.AudioResampler("s16", "stereo", _RATE)
+    for (channels, *_), alike in itertools.groupby(sounds, _describe):
+        options = _FULL_POWER if channels == 1 else None
+        resampler = av.AudioResampler("s16", "stereo", _RATE, options=options)
         # `None` at the end asks for what is still inside.
         for sound in itertools.chain(alike, [None]):
             yield from resampler.resample(sound)
 
 
-def _describe(sound: av.AudioFrame) -> tuple[str, str, int]:
-    """Returns what a resampler wants to be always the same."""
-    return sound.format.name, sound.layout.name, sound.sample_rate
+def _describe(sound: av.AudioFrame) -> tuple[int, str, str, int]:
+    """Returns what a resampler wants to be always the same.
+
+    The first number says how many channels there are.
+    """
+    layout = sound.layout
+    return (
+        layout.nb_channels,
+        layout.name,
+        sound.format.name,
+        sound.sample_rate,
+    )

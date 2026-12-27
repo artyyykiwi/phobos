@@ -140,12 +140,14 @@ class ExecuteTransition(models.Model, frozen=True, kw_only=True):
 
 
 class PrepareEpoch(models.Model, frozen=True, kw_only=True):
-    """The group that shares the keys will change."""
+    """The encryption will change its version, or start over."""
 
     epoch: int
     """1 means that everyone starts over with a new group."""
 
     protocol_version: int
+    transition_id: int | None = None
+    """The number of the step. A new group does not need it."""
 
 
 class Command(models.Model, frozen=True, kw_only=True):

@@ -4,6 +4,7 @@ import asyncio
 import itertools
 import json
 import os
+import re
 import sys
 
 import davey
@@ -26,6 +27,7 @@ from phobos.voice.gateway import frames
 from phobos.voice.gateway import sockets
 from phobos.voice.sound import lines
 from phobos.voice.sound import packets
+from phobos.voice.sound import players
 from phobos.voice.sound import speakers
 
 AES = "aead_aes256_gcm_rtpsize"
@@ -263,8 +265,8 @@ def test_packets_count_and_come_back(mode):
     assert second[:12] == bytes.fromhex("8078 0001 000003c0 00000007")
     assert (first[-4:], second[-4:]) == (b"\0\0\0\0", b"\0\0\0\1")
     assert b"one" not in first
-    assert there.unpack(second) == packets.Received(7, b"two")
-    assert there.unpack(first) == packets.Received(7, b"one")
+    assert there.unpack(second) == packets.Received(7, 1, 960, b"two")
+    assert there.unpack(first) == packets.Received(7, 0, 0, b"one")
 
 
 def test_the_numbers_of_a_packet_start_over():
@@ -276,6 +278,14 @@ def test_the_numbers_of_a_packet_start_over():
 
     assert (last[2:4], first[2:4]) == (b"\xff\xff", b"\0\0")
     assert int.from_bytes(late[4:8]) == (2**32 // 960 + 1) * 960 - 2**32
+
+
+def test_the_biggest_numbers_of_a_packet_are_read():
+    head = bytes.fromhex("8078 ffff ffffffff 00000005")
+
+    received = packer().unpack(lock(head, b"sound"))
+
+    assert received == packets.Received(5, 2**16 - 1, 2**32 - 1, b"sound")
 
 
 def test_a_nonce_is_never_used_twice():
@@ -306,9 +316,10 @@ def lock(header: bytes, body: bytes) -> bytes:
     ],
 )
 def test_only_the_sound_is_left_of_a_packet(first, more, body):
-    header = bytes([first, 0xF8, 0, 1, 0, 0, 0, 0, 0, 0, 0, 5]) + more
+    header = bytes([first, 0xF8, 0, 1, 0, 0, 3, 0xC0, 0, 0, 0, 5]) + more
 
-    assert packer().unpack(lock(header, body)) == packets.Received(5, b"sound")
+    received = packer().unpack(lock(header, body))
+    assert received == packets.Received(5, 1, 960, b"sound")
 
 
 def test_nothing_from_the_line_can_raise():
@@ -471,12 +482,63 @@ async def test_the_first_reason_for_the_end_counts():
         await anext(listener)
 
 
+# The beat.
+
+
+def beat(*sent: float) -> list[float]:
+    """Sends frames at these times. Returns when the next ones are due."""
+    metronome = players.Metronome(players.HoleLog())
+    metronome.start(sent[0])
+    return [now + metronome.tick(now) for now in sent]
+
+
+def test_small_delays_do_not_add_up(caplog):
+    # The last one is 0.09 seconds late.
+    due = beat(10, 10.02, 10.05, 10.15)
+
+    assert due == pytest.approx([10.02, 10.04, 10.06, 10.08])
+    assert not caplog.records
+
+
+def test_a_missed_beat_is_told_and_nothing_hurries_after_it(caplog):
+    due = beat(10, 10.13, 10.15, 13.57)
+
+    # Nobody wants to hear all the late frames at once.
+    assert due == pytest.approx([10.02, 10.15, 10.17, 13.59])
+    (line,) = caplog.messages
+    assert line.startswith("The sound was 0.1 seconds late, so the others")
+    for advice in ("asyncio.sleep", "asyncio.to_thread", "ProcessPoolExec"):
+        assert advice in line
+
+
+def test_a_late_start_of_the_beat_counts_as_a_hole(caplog):
+    metronome = players.Metronome(players.HoleLog())
+    metronome.start(10)
+
+    assert metronome.tick(13.4) == pytest.approx(0.02)
+    assert "The sound was 3.4 seconds late" in caplog.text
+
+
+def test_holes_are_told_once_a_minute(caplog):
+    holes = players.HoleLog()
+    counts = []
+    for now in (100, 101, 159, 161, 220, 222):
+        holes.tell(0.5, now=now)
+        counts.append(len(caplog.records))
+
+    assert counts == [1, 1, 1, 2, 2, 3]
+
+
 # Who speaks.
+
+
+def received(ssrc: int, sound: bytes) -> packets.Received:
+    return packets.Received(ssrc, number=0, moment=0, sound=sound)
 
 
 def test_a_sound_waits_for_its_name():
     known = speakers.Speakers()
-    early = [packets.Received(ssrc, b"%d" % ssrc) for ssrc in (5, 6, 5)]
+    early = [received(ssrc, b"%d" % ssrc) for ssrc in (5, 6, 5)]
 
     assert [known.find(each) for each in early] == [None] * 3
     assert known.name(5, models.Snowflake(BOT)) == [early[0], early[2]]
@@ -492,7 +554,7 @@ def test_a_sound_waits_for_its_name():
 def test_sounds_without_a_name_do_not_fill_the_memory():
     known = speakers.Speakers()
     for number in range(10_000):
-        known.find(packets.Received(5, b"%d" % number))
+        known.find(received(5, b"%d" % number))
 
     kept = known.name(5, models.Snowflake(BOT))
     assert len(kept) == 500
@@ -611,12 +673,13 @@ def test_a_group_with_a_stranger_is_not_joined():
 @pytest.mark.parametrize("version", [2, -1])
 def test_an_unknown_version_of_the_encryption_ends_the_call(version):
     group = groups.Group(user_id=BOT, channel_id=2)
-    epoch = {"epoch": 1, "protocol_version": version}
-
     with pytest.raises(errors.VoiceClosedError, match="Update davey"):
         group.start(version)
-    with pytest.raises(errors.VoiceClosedError, match="Update davey"):
-        group.handle(frame(frames.Opcode.PREPARE_EPOCH, epoch), [])
+
+    for epoch in (1, 2):
+        change = {"epoch": epoch, "protocol_version": version}
+        with pytest.raises(errors.VoiceClosedError, match="Update davey"):
+            group.handle(frame(frames.Opcode.PREPARE_EPOCH, change), [])
 
 
 def test_a_proposal_can_be_taken_back():
@@ -639,9 +702,58 @@ def test_a_proposal_can_be_taken_back():
     assert mls.Commit(answer.data).references == [stays.reference]
 
 
-def test_only_the_first_epoch_starts_over():
+def add_guest(discord: mls.Group, *members: groups.Group) -> None:
+    """Lets a third person into the group, so its epoch is not 1."""
+    everyone = [BOT, FRIEND, 12]
+    package = davey.DaveSession(1, 12, 2).get_serialized_key_package()
+    raw = b"\0" + mls.vector(discord.add(12, package).message)
+    answers = [
+        member.handle(frame(frames.Opcode.PROPOSALS, raw), everyone)
+        for member in members
+    ]
+    commit = mls.Commit(answers[0][0].data)
+    assert discord.accept(commit, BOT) == [12]
+    done = frame(frames.Opcode.ANNOUNCE_COMMIT, b"\0\0" + commit.message)
+    for member in members:
+        assert member.handle(done, everyone) == []
+
+
+def test_a_new_version_for_the_same_group_is_confirmed():
+    bot, friend, discord = meet(0)
+    add_guest(discord, bot, friend)
+    change = {"epoch": 2, "protocol_version": 1, "transition_id": 7}
+    prepare = frame(frames.Opcode.PREPARE_EPOCH, change)
+    now = frame(frames.Opcode.EXECUTE_TRANSITION, {"transition_id": 7})
+    sounds = [bot.encrypt(b"sound") for _ in range(3)]
+
+    for group in (bot, friend):
+        ready = frames.TransitionReady(transition_id=7)
+        assert group.handle(prepare, [BOT, FRIEND]) == [ready]
+        assert group.can_encrypt
+        assert group.handle(now, [BOT, FRIEND]) == []
+
+    sounds += [bot.encrypt(b"sound") for _ in range(3)]
+    # The key stays. If the count started over, two would be the same,
+    # and that breaks the encryption.
+    assert len(set(sounds)) == 6
+    assert {friend.decrypt(BOT, sound) for sound in sounds} == {b"sound"}
+
+
+@pytest.mark.parametrize("more", [{}, {"transition_id": None}])
+def test_a_new_group_needs_no_number_for_the_step(more):
     bot, *_ = meet(0)
-    later = {"epoch": 2, "protocol_version": 1}
+    change = {"epoch": 1, "protocol_version": 1} | more
+
+    (package,) = bot.handle(frame(frames.Opcode.PREPARE_EPOCH, change), [])
+
+    assert isinstance(package, frames.KeyPackage)
+
+
+def test_a_new_version_with_a_new_epoch_waits_for_the_commit():
+    # The bot is ready only when it has the new keys. The commit brings
+    # them, and the number of the transition as well.
+    bot, *_ = meet(0)
+    later = {"epoch": 2, "protocol_version": 1, "transition_id": 7}
 
     assert bot.handle(frame(frames.Opcode.PREPARE_EPOCH, later), []) == []
     assert bot.can_encrypt
@@ -664,12 +776,46 @@ def test_nonsense_does_not_break_a_group(opcode):
             assert answers == []
 
 
-def test_a_channel_without_encryption_is_explained(caplog):
+def test_a_channel_without_encryption_is_explained_once(caplog):
+    off = {"transition_id": 6, "protocol_version": 0}
     group = groups.Group(user_id=BOT, channel_id=2)
 
     assert group.start(0) == []
+    group.handle(frame(frames.Opcode.PREPARE_TRANSITION, off), [])
+
     assert not group.can_encrypt
-    assert "sends no sound until it is on again" in caplog.text
+    (line,) = caplog.messages
+    assert line.startswith("Channel 2: This call has no end-to-end encryption")
+    assert "sends no sound until it is on again" in line
+    assert "stage channels" in line
+
+
+def test_each_end_of_the_encryption_is_explained(caplog):
+    bot, *_ = meet(0)
+    for version in (0, 0, 1, 0):
+        step = {"transition_id": 0, "protocol_version": version}
+        bot.handle(frame(frames.Opcode.PREPARE_TRANSITION, step), [FRIEND])
+
+    lines = [text for text in caplog.messages if "until it is on" in text]
+    assert len(lines) == 2
+
+
+def test_people_in_one_group_have_the_same_privacy_code():
+    assert groups.Group(user_id=BOT, channel_id=2).privacy_code is None
+    bot, friend, discord = meet(0)
+    first = bot.privacy_code
+    assert first == friend.privacy_code
+    assert first is not None
+    assert re.fullmatch(r"\d{30}", first)
+    assert meet(0)[0].privacy_code != first
+
+    add_guest(discord, bot, friend)
+    assert bot.privacy_code == friend.privacy_code
+    assert bot.privacy_code not in {None, first}
+
+    off = {"transition_id": 0, "protocol_version": 0}
+    bot.handle(frame(frames.Opcode.PREPARE_TRANSITION, off), [FRIEND])
+    assert bot.privacy_code is None
 
 
 def test_silence_stays_silent():
