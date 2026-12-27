@@ -1,0 +1,8 @@
+token = "${DISCORD_TOKEN}"
+database = "films.db"
+
+[reminder]
+channel = 123456789012345678
+weekday = 5
+hour = 18
+zone = "Europe/Berlin"

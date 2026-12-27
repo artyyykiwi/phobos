@@ -113,6 +113,7 @@ nav:
       - What a bot does:
           - guides/bot.md
           - guides/events.md
+          - guides/intents.md
           - guides/commands.md
           - guides/chat-commands.md
           - guides/components.md
@@ -135,7 +136,6 @@ nav:
       - Good to know:
           - guides/testing.md
           - guides/errors-and-logging.md
-          - guides/intents.md
           - guides/security.md
           - guides/typing.md
   - How Discord works:

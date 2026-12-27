@@ -175,7 +175,7 @@ Most of the time, every event comes exactly once. But you cannot rely on it, and
 
 ### An event can come twice
 
-- **`Ready` comes with every new session.** So a handler for it runs again after some lost connections, maybe after three weeks. Do not start things there that must start only once. Give them to `app.run` instead, which calls your function once, before the bot connects:
+- **`Ready` comes with every new session.** So a handler for it runs again after some lost connections, maybe after three weeks. Do not start things there that must start only once. [Give them to `app.run`](../guides/bot.md#do-something-before-it-connects) instead, which calls your function once, before the bot connects:
 
     ```python
     async def prepare() -> None:

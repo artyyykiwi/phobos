@@ -2,7 +2,7 @@
 
 Discord tells your bot what happens over [the gateway](gateway.md). When your bot wants something from Discord, such as sending a message, it makes a call. This page follows one call from your line of code to the bytes on the network. Then it explains how many calls are allowed, and what happens when one gets lost.
 
-You do not need this page to write a bot, because Phobos does all of it for you. [The guide to REST](../guides/rest.md) shows how to use the calls.
+You do not need this page to write a bot, because Phobos does all of it for you. [REST calls](../guides/rest.md) shows how to use the calls.
 
 ## A question and an answer
 
@@ -114,7 +114,7 @@ The first line has the method, the path and the version of HTTP. Below it are th
 
 Then comes an empty line, and then the body. It holds more than your text:
 
-- `allowed_mentions` says who can get a ping from this message. Without it, Discord pings everybody whom the text mentions, also `@everyone` if the bot has the right for that. Phobos writes it into every message, and allows only pings of single people. [The tutorial about messages](../tutorial/messages.md) shows how to allow more.
+- `allowed_mentions` says who can get a ping from this message. Without it, Discord pings everybody whom the text mentions, also `@everyone` if the bot has the right for that. Phobos writes it into every message, and allows only pings of single people. [Whom a message pings](../guides/layouts.md#whom-a-message-pings) shows how to allow more.
 - `nonce` and `enforce_nonce` make sure that [no message is sent twice](#why-a-message-is-not-sent-twice).
 
 The answer has the same form: a line with the result, headers, an empty line, and a body in JSON. Here the body is the new message. Phobos reads it and gives it to you as a [`models.Message`][phobos.models.Message].
@@ -129,7 +129,7 @@ With the real Discord, the address starts with `https`. The `s` stands for secur
 
 The word `Bot` in front of the token says whose token it is. A program can also call with the token of a person who has allowed that, and then the word is `Bearer`.
 
-Some paths have a token of their own. Two examples are a webhook, which is an address for posting into one channel, and an answer to [an interaction](interactions.md). For these calls Phobos leaves out the token of the bot, because nobody needs it there. And it keeps the path itself out of the log, because whoever knows the path can use it:
+Some paths have a token of their own. Two examples are a [webhook](../guides/webhooks.md), which is an address for posting into one channel, and an answer to [an interaction](interactions.md). For these calls Phobos leaves out the token of the bot, because nobody needs it there. And it keeps the path itself out of the log, because whoever knows the path can use it:
 
 ```text
 2026-12-27 01:58:18 DEBUG   phobos.restful   POST /interactions/1/***/callback: 204 after 1 ms
@@ -156,7 +156,7 @@ A reason has up to 512 characters. Discord keeps the entries for 45 days.
 
 ### Files
 
-A picture is not text, so it does not fit into JSON. A call with files has a body of several parts, one after the other. It is the same form that a browser uses when you upload something. This is the body of a message with the text `The map` and a small file:
+[Files and pictures](../guides/layouts.md#files-and-pictures) shows how you send one. Here is what leaves your computer. A picture is not text, so it does not fit into JSON. A call with files has a body of several parts, one after the other. It is the same form that a browser uses when you upload something. This is the body of a message with the text `The map` and a small file:
 
 ```text
 --8701b0ef168e4db4bc8ed846b3ac4a23
@@ -457,4 +457,4 @@ One 429 now and then is normal. Many of them mean that somebody else uses the sa
 
 - [Interactions](interactions.md) explains the calls that have only three seconds.
 - [IDs and permissions](ids-and-permissions.md) explains the numbers in the path.
-- [The guide to REST](../guides/rest.md) shows all that you can do with the calls.
+- [REST calls](../guides/rest.md) shows all that you can do with the calls.

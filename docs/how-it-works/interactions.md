@@ -102,7 +102,7 @@ async def report(context: interactions.Context) -> None:
         )
 ```
 
-If the bot stops in this hour, the work is lost. [The guide to timers](../guides/timers.md) is about work that has to go on.
+If the bot stops in this hour, the work is lost. [Once, but later](../guides/timers.md#once-but-later) shows how work can go on after a restart.
 
 ## The first answer
 
@@ -161,6 +161,7 @@ class Report(components.Form[components.Empty]):
     state_type = components.Empty
     text = components.TextField("What happened?", long=True)
 
+    @override
     async def submit(
         self, context: interactions.Context, state: components.Empty
     ) -> None:
@@ -247,7 +248,7 @@ assert raw.hex(" ") == "62 05 81 68 92 07 05"
 
 The values are written in [MessagePack](https://msgpack.org/), which is like JSON in very few bytes.
 
-You see that nothing is encrypted. So a `custom_id` is no place for secrets. And everybody who sees a button can click it. If it belongs to one person, put their ID into the data and compare it with `context.user.id`. [The guide to components](../guides/components.md) shows how.
+You see that nothing is encrypted. So a `custom_id` is no place for secrets. And everybody who sees a button can click it. If it belongs to one person, put their ID into the data and compare it with `context.user.id`. [A button that remembers](../guides/components.md#a-button-that-remembers) shows how.
 
 ## Suggestions while somebody types
 
@@ -274,7 +275,7 @@ An option can ask your bot for ideas while the person is still typing. Each ques
 
 The answer has the number 8 and at most 25 suggestions. There is no "thinking" here, so your function has to be fast.
 
-Suggestions are only an offer. The person can ignore them and enter something else. So the command itself must check what it gets. Other options that the person has filled in come along too, but some can still be missing.
+Suggestions are only an offer. The person can ignore them and enter something else. So the command itself must check what it gets. Other options that the person has filled in come along too, but some can still be missing. The guide shows [how you write the function](../guides/commands.md#suggest-while-someone-types).
 
 ## How commands get to Discord
 
@@ -294,7 +295,7 @@ A few things follow from this:
 - **A bot without commands uploads nothing.** Another program may have uploaded some, and Phobos leaves them alone. So if you delete the last command from your code, it stays in Discord. To remove it, call `await app.upload_commands()` once, after the bot has connected.
 - **A command can look old for a moment.** Every app keeps a copy of the list. If somebody uses a copy that is out of date, Discord notices, refuses it and lets the app load the new list.
 - **There are limits.** An app can have 100 slash commands, 15 commands for a right click on a person and 15 for a right click on a message. It can make 200 new commands a day in each server. Commands that exist already do not count, so you can restart your bot as often as you like.
-- **A command can belong to one server.** Then only that server has it, and a change is visible at once. This is good for trying things out. Phobos uploads the commands of a bot for all servers. For one server there is [`rest.bulk_overwrite_guild_application_commands`][phobos.restful.RESTClient.bulk_overwrite_guild_application_commands].
+- **A command can belong to one server.** Then only that server has it, and a change is visible at once. This is good for trying things out. Phobos uploads the commands of a bot for all servers. For one server there is [`rest.bulk_overwrite_guild_application_commands`][phobos.restful.RESTClient.bulk_overwrite_guild_application_commands], and the guide has [an example](../guides/commands.md#when-discord-gets-your-commands).
 
 ## Over the gateway or over HTTP
 
@@ -380,7 +381,7 @@ Discord tests this when you save the address, and again from time to time. On pu
 
 And how does a command get its answer here? Discord would take it as the reply to its own request. But Phobos cannot know if your code needs one second or ten. So it replies at once with the status 202, which only means "got it". The real answer follows as a REST call, the same as over the gateway. That is why one command works in both ways.
 
-One thing is different: only `bot.Bot` uploads the commands by itself. Without it, you do that with [`rest.set_commands`][phobos.restful.RESTClient.set_commands]. [The guide to the HTTP endpoint](../guides/http-endpoint.md) shows a whole program.
+One thing is different: only `bot.Bot` uploads the commands by itself. Without it, you do that with [`rest.set_commands`][phobos.restful.RESTClient.set_commands]. The guide [Commands over HTTP](../guides/http-endpoint.md) shows a whole program.
 
 ## If an answer gets lost
 
@@ -427,5 +428,5 @@ Now and then this is Discord's own test. If it happens with every request, the p
 ## Next
 
 - [IDs and permissions](ids-and-permissions.md) explains the numbers in an interaction.
-- [Components](../guides/components.md) shows buttons, menus and forms in full.
-- [The HTTP endpoint](../guides/http-endpoint.md) is about bots without a gateway.
+- [Buttons, menus and forms](../guides/components.md) shows all that you can do with them.
+- [Commands over HTTP](../guides/http-endpoint.md) is about bots without a gateway.

@@ -13,7 +13,7 @@ This is the whole way, from the moment when the bot joins until people hear the 
 5. **Send.** The bot cuts the song into pieces of 20 milliseconds, makes each piece small, and locks it twice. Every 20 milliseconds, one piece leaves.
 6. **Hear.** The voice server passes each piece on to the others in the call. Their apps open the locks and play one piece after another, and that is the song.
 
-If you stop reading here, you have understood voice. The rest of the course opens each step and looks inside.
+If you stop reading here, you have understood voice. Do you only want your bot to play a song? Then the guide about [voice](../../guides/voice.md) is enough. The rest of the course opens each step and looks inside.
 
 ## Why is a call not like a message?
 

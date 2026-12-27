@@ -6,7 +6,7 @@ Everything here can be checked. The code is [on GitHub](https://github.com/artyy
 
 ## The parts
 
-Phobos is one package with almost thirty parts. Each part has one job, and you can use each one without the parts above it. The drawing shows them in ten layers. A part may use what is below it, and nothing else.
+Phobos is one package with almost thirty parts. Each part has one job, and you can use each one without the parts above it. The drawing shows them in ten layers. A part may use what is below it, and nothing else. In the table, the names lead to the guides.
 
 <figure class="diagram">
 --8<-- "docs/assets/diagrams/parts-layers.svg"
@@ -14,32 +14,32 @@ Phobos is one package with almost thirty parts. Each part has one job, and you c
 
 | Part | Its job |
 | --- | --- |
-| `bot` | puts the other parts together, starts them and stops them |
-| `testing` | uses commands without Discord |
-| `settings` | reads settings from files and from the environment |
-| `plugins` | loads, unloads and reloads features |
-| `sharding` | runs several connections to the gateway |
-| `cache` | remembers servers, channels and members |
-| `chat` | makes commands out of messages such as `!ping` |
-| `commands`, `components` | find the right command, button, menu or form, and run it |
-| `hooks` | checks, cooldowns, and what runs around a command |
-| `gateway` | holds the connection that brings events |
-| `restful` | makes calls to Discord and waits for its limits |
-| `voice` | sends and receives sound |
-| `listeners` | gives each event to the functions that want it |
+| [`bot`](../guides/bot.md) | puts the other parts together, starts them and stops them |
+| [`testing`](../guides/testing.md) | uses commands without Discord |
+| [`settings`](../guides/settings.md) | reads settings from files and from the environment |
+| [`plugins`](../guides/plugins.md) | loads, unloads and reloads features |
+| [`sharding`](../guides/sharding.md) | runs several connections to the gateway |
+| [`cache`](../guides/cache.md) | remembers servers, channels and members |
+| [`chat`](../guides/chat-commands.md) | makes commands out of messages such as `!ping` |
+| [`commands`](../guides/commands.md), [`components`](../guides/components.md) | find the right command, button, menu or form, and run it |
+| [`hooks`](../guides/permissions-and-checks.md) | checks, cooldowns, and what runs around a command |
+| [`gateway`](../guides/gateway-alone.md) | holds the connection that brings events |
+| [`restful`](../guides/rest.md) | makes calls to Discord and waits for its limits |
+| [`voice`](../guides/voice.md) | sends and receives sound |
+| [`listeners`](../guides/events.md) | gives each event to the functions that want it |
 | `interactions` | answers commands and clicks |
-| `endpoint` | gets commands over HTTP instead of the gateway |
+| [`endpoint`](../guides/http-endpoint.md) | gets commands over HTTP instead of the gateway |
 | `signatures` | reads the parameters of your functions |
-| `layouts` | what you send: messages, embeds, files |
-| `events`, `options` | the classes for events, and for the options of commands |
-| `models` | the classes for users, servers, messages and so on |
-| `shared` | gives your functions a database, or any other value |
-| `errors` | the exceptions of Phobos |
-| `logs` | makes the log easy to read in a terminal |
-| `intents` | which kinds of events you want |
-| `permissions` | what somebody may do, and how to work that out |
-| `tasks` | timers |
-| `audio` | turns sound files into small pieces |
+| [`layouts`](../guides/layouts.md) | what you send: messages, embeds, files |
+| [`events`](../guides/events.md), [`options`](../guides/commands.md#options) | the classes for events, and for the options of commands |
+| [`models`](../guides/models.md) | the classes for users, servers, messages and so on |
+| [`shared`](../guides/shared-values.md) | gives your functions a database, or any other value |
+| [`errors`](../guides/errors-and-logging.md) | the exceptions of Phobos |
+| [`logs`](../guides/errors-and-logging.md#the-log) | makes the log easy to read in a terminal |
+| [`intents`](../guides/intents.md) | which kinds of events you want |
+| [`permissions`](../guides/permissions-and-checks.md#look-at-permissions-in-your-code) | what somebody may do, and how to work that out |
+| [`tasks`](../guides/timers.md) | timers |
+| [`audio`](../guides/voice.md#what-it-can-play) | turns sound files into small pieces |
 
 ### The rule of the layers
 
@@ -215,6 +215,7 @@ class InOrder(plugins.Plugin):
 
     name = "in-order"
 
+    @override
     async def on_load(self, scope: plugins.Scope) -> None:
         scope.spawn(follow())
 ```
@@ -250,9 +251,9 @@ Each file writes under its own name, such as `phobos.gateway.connection`, so you
 
 The order in which a bot starts is chosen so that a mistake shows up early. It stops the other way round: what came in first goes out last.
 
-1. The REST client opens. It makes no call yet.
+1. The REST client opens. It makes no call yet. Phobos looks for mistakes that it can see already.
 2. Your `prepare` function runs, if there is one. Most bots load their plugins here.
-3. Phobos looks for mistakes: a value that nobody shares, an event that can never arrive, a command that Discord would refuse. After a mistake, it ends here. Nobody has seen the bot online.
+3. Phobos looks again, because a plugin may have brought something new: a value that nobody shares, an event that can never arrive, a command that Discord would refuse. After a mistake, it ends here. Nobody has seen the bot online.
 4. The timers start.
 5. The gateway connects, and events come in.
 6. After Discord has said Ready, the commands are uploaded. Later, this happens again only when they have changed.
@@ -359,7 +360,7 @@ You are changing Phobos, and `lint-imports` has found an import that points the 
 
 - [How Discord works](index.md) follows one command from the phone to your function and back.
 - [Security](../guides/security.md) says what Phobos protects, and what you have to do yourself.
-- [Typing](../guides/typing.md) shows what a type checker can find in your bot.
+- [Types](../guides/typing.md) shows what a type checker can find in your bot.
 - [Testing](../guides/testing.md) uses the same ideas for your own commands.
 
 Do you want to change something in Phobos? Read [Help with Phobos](../contributing.md), and open [an issue](https://github.com/artyyykiwi/phobos/issues) first.

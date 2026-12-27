@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 372" role="img" aria-label="A timer with an interval of 10 minutes starts at 10:00. Its work takes 12 minutes. The first run starts at 10:10 and ends at 10:22. The moment 10:20 is left out, because the first run still works. The second run starts at 10:30 and ends at 10:42. The moment 10:40 is left out too. The third run starts at 10:50.">
+  <path class="time" d="M72 24V364"/>
+  <g class="bot">
+    <path class="line" d="M78 80H146"/>
+    <path class="head" d="M154 80l-10-5v10z"/>
+    <rect class="box" x="160" y="80" width="192" height="67" rx="6"/>
+    <path class="line" d="M78 192H146"/>
+    <path class="head" d="M154 192l-10-5v10z"/>
+    <rect class="box" x="160" y="192" width="192" height="67" rx="6"/>
+    <path class="line" d="M78 304H146"/>
+    <path class="head" d="M154 304l-10-5v10z"/>
+    <rect class="box" x="160" y="304" width="192" height="60" rx="6"/>
+  </g>
+  <g class="problem">
+    <path class="line" d="M78 136H146"/>
+    <path class="line" d="M78 248H146"/>
+  </g>
+  <g text-anchor="middle">
+    <text class="code" x="34" y="28">10:00</text>
+    <text class="code" x="34" y="84">10:10</text>
+    <text class="code" x="34" y="140">10:20</text>
+    <text class="code" x="34" y="196">10:30</text>
+    <text class="code" x="34" y="252">10:40</text>
+    <text class="code" x="34" y="308">10:50</text>
+    <text class="small" x="112" y="71">starts</text>
+    <text class="small" x="112" y="127">left out</text>
+    <text class="small" x="112" y="183">starts</text>
+    <text class="small" x="112" y="239">left out</text>
+    <text class="small" x="112" y="295">starts</text>
+    <text class="name" x="256" y="110">First run</text>
+    <text class="small" x="256" y="128">works until 10:22</text>
+    <text class="name" x="256" y="222">Second run</text>
+    <text class="small" x="256" y="240">works until 10:42</text>
+    <text class="name" x="256" y="330">Third run</text>
+    <text class="small" x="256" y="348">and so on</text>
+  </g>
+</svg>

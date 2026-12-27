@@ -73,7 +73,7 @@ async def ping(context: interactions.Context) -> None:
     await context.respond("Pong!")
 ```
 
-This is the only part that you write. It can also do something that takes long, such as asking a website. If there is no answer after 2 seconds, Phobos tells Discord that the bot is [thinking](interactions.md#thinking). Ada sees that, and now you have 15 minutes and not only 3 seconds.
+This is the only part that you write, and [Commands](../guides/commands.md) shows all that it can be. It can also do something that takes long, such as asking a website. If there is no answer after 2 seconds, Phobos tells Discord that the bot is [thinking](interactions.md#thinking). Ada sees that, and now you have 15 minutes and not only 3 seconds.
 
 ### 6. The answer goes out over REST
 
@@ -120,7 +120,7 @@ The first two rows are measured with a small Discord on the same computer, so wi
 
 A bot does not need the gateway for commands. It can also be a web server, and Discord calls it. Then only step 3 is different: the interaction comes as a request over HTTP, with a signature that proves that it is from Discord. Phobos says at once that it has arrived, and the answer for Ada goes out over REST as before.
 
-Such a bot hears commands, clicks and forms, but not the messages that people write. [Over the gateway or over HTTP](interactions.md#over-the-gateway-or-over-http) compares the two.
+Such a bot hears commands, clicks and forms, but not the messages that people write. [Over the gateway or over HTTP](interactions.md#over-the-gateway-or-over-http) compares the two, and the guide [Commands over HTTP](../guides/http-endpoint.md) has a whole program.
 
 ## The pages of this section
 

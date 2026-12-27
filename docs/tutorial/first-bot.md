@@ -194,7 +194,7 @@ examples/ping.py:7
 --8<--
 ```
 
-`@app.listen()` tells the bot to call the function for every event of the type after `event:`. Here it is [`events.MessageCreate`][phobos.events.MessageCreate], a new message.
+The file has one more import now, `from phobos import events`. `@app.listen()` tells the bot to call the function for every event of the type after `event:`. Here it is [`events.MessageCreate`][phobos.events.MessageCreate], a new message.
 
 The `if` skips two kinds of messages: those from other bots, and those that do not mention yours. `app.me` is the bot itself. Without the first check, two bots could answer each other without an end.
 

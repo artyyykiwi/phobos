@@ -147,8 +147,8 @@ The second one has `numbers=range(8, 16)`. `count` stays 16 in both, because it 
 
 But they also know nothing of each other, and that has consequences:
 
-- **The cache** of each program knows only its own servers. So does everything else that you keep in memory, such as the number of times that somebody has used a command. What all programs need belongs into a database.
-- **Timers** run in every program. If one of them posts the news every morning, the news comes twice. Start it only in the program that has shard 0.
+- **[The cache](../guides/cache.md)** of each program knows only its own servers. So does everything else that you keep in memory, such as the number of times that somebody has used a command. What all programs need belongs into a database.
+- **[Timers](../guides/timers.md)** run in every program. If one of them posts the news every morning, the news comes twice. Start it only in the program that has shard 0.
 - **Direct messages** arrive only in the program with shard 0.
 - **Turns** are not shared either. Start the second program when the first one is done, or their shards call at the same time.
 - **The limit for REST calls**, 50 a second, is for the whole bot. Each program counts only its own calls. See [REST calls and their limits](rest.md).

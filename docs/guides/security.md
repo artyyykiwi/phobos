@@ -1,3 +1,183 @@
 # Security
 
-This page will explain how to stay safe: pings, tokens, and what others can enter.
+People let your bot into their server and trust it with power over their roles, channels and messages. Phobos closes the common holes by itself. The rest is up to you, and most of it takes only one line. This guide shows both.
+
+| Phobos does this | You do this |
+| --- | --- |
+| It stops pings that you did not allow. | Allow only the ones that you need. |
+| It keeps tokens out of the log and out of texts. | Keep them out of your code and your pictures. |
+| It checks permissions again at each use. | Say who may use what. |
+| It shows people one short sentence and no details. | Do not put secrets into your own errors. |
+| It checks what comes back from forms and menus. | Do not trust the content. |
+
+## The token
+
+Whoever has the token *is* your bot. They can read, delete and ban in every server where the bot may do that.
+
+- **Take it from outside.** `os.environ["DISCORD_TOKEN"]` reads it from the environment. [Settings](settings.md#the-token-stays-out-of-the-file) shows how that works together with a file.
+- **Keep files with secrets out of Git.** If you have a file `.env`, write `.env` into the file `.gitignore` before the first commit. Git never forgets, so deleting it later does not help.
+- **Look at your pictures.** Many tokens get out through a screenshot, a video, or a message to somebody who wants to help.
+
+Has it happened? Open your app in the [Developer Portal](https://discord.com/developers/applications), go to **Bot**, and press **Reset Token**. The old one stops working at once. Do this first, and look for the reason after that.
+
+The URL of [a webhook](webhooks.md) is such a secret too. The public key of your app is not one, and the ID of your app is not one either.
+
+Tokens that come from Discord, such as `event.token` of an interaction, are a [`models.Secret`][phobos.models.Secret]. It shows only `Secret('***')`, so you can print the whole object:
+
+```python
+secret = models.Secret("fake-token")
+print(f"The token is {secret}")  # The token is Secret('***')
+```
+
+Only `secret.reveal()` returns the real text. `models.encode` writes the real one as well, because otherwise nobody could load it again. So take care with files that you make in this way.
+
+## Text that comes back
+
+Somebody writes `/say @everyone`, and your bot repeats it. Suddenly 5,000 people get a ping, and it was your bot. This is the most common hole in bots, and in Phobos it is closed: a message pings the people in its text, but no role and not `@everyone`. That is so everywhere: in answers, edits, direct messages and webhooks.
+
+You open it only where you want to, and only for one role:
+
+```python
+news = layouts.Message(
+    content=f"{role.mention} The race begins!",
+    mentions=layouts.Mentions(roles=[role.id]),
+)
+await channel.send(news)
+```
+
+If a text comes from a stranger, you can turn off all pings with `layouts.Mentions(users=False)`. The only call without protection is [`rest.request`](rest.md#a-call-that-phobos-does-not-know), because it sends exactly what you write.
+
+## Who is asking?
+
+### Commands
+
+Your bot may ban people. That does not mean that everybody who can use your command may do it. So say what somebody needs:
+
+```python
+P = permissions.Permissions
+
+
+@app.command(checks=[hooks.Needs(P.BAN_MEMBERS)])
+async def ban(
+    context: interactions.Context, person: models.Member, reason: str
+) -> None:
+    """Ban somebody."""
+    await person.ban(reason=f"{context.user.username}: {reason}")
+    await context.respond("They are gone.", private=True)
+```
+
+Phobos looks at the permissions each time, right before the command runs. [Permissions and checks](permissions-and-checks.md) shows more ways.
+
+There is one more trap. In Discord, a moderator cannot ban somebody who stands above them in the list of roles. Your bot does not know that rule about other people. Discord looks only at the role of the bot, and that one is often high. So compare the two people yourself:
+
+```python
+async def outranks(
+    guild: models.Guild, first: models.Member, second: models.Member
+) -> bool:
+    """Returns whether the first one stands above the second."""
+    if guild.owner_id in {first.user_id, second.user_id}:
+        return guild.owner_id == first.user_id
+    places = {role.id: role.position for role in await guild.fetch_roles()}
+
+    def find_highest(member: models.Member) -> int:
+        return max((places.get(one, 0) for one in member.roles), default=0)
+
+    return find_highest(first) > find_highest(second)
+```
+
+### Buttons
+
+Everybody who sees a button can click it, also when the message answers somebody else. A button that belongs to one person has to compare the IDs. A button for moderators needs the same `checks=` as a command. [A button that remembers](components.md#a-button-that-remembers) has the code.
+
+The data in a button is not encrypted. So put an ID into it, but not a password and nothing that is private.
+
+## Private answers
+
+With `private=True`, only the person who asked can read an answer. If all answers of a command are private, write `ephemeral=True` in its decorator. Then the word "thinking" is private too, and nobody sees that somebody has used it:
+
+```python
+@app.command(ephemeral=True)
+async def balance(context: interactions.Context) -> None:
+    """See how many coins you have."""
+    await context.respond("You have 12 coins.")
+```
+
+## What people enter
+
+Phobos checks that a number is a number, and that a choice was one of the choices. What stands in a text, nobody has checked:
+
+- **A database.** Never build a query with an f-string. Every database has a safe way, and in SQLite it is a `?`.
+- **A file.** `../../bot.toml` is a name for a file too. Do not open a path that somebody else has written. Give files names of your own, such as the ID of the person.
+- **An upload.** The ending of a file says nothing about what is in it, and Discord checks only the name. Look at `size` before you [download it](commands.md#take-a-file).
+- **An address.** If your bot opens a web page that somebody names, they can also name a page inside your own network.
+- **Code.** Never give a text from somebody to `eval` or `exec`. There is no safe way.
+
+This is how a question to SQLite looks. The person can write what they want, and it stays a text:
+
+```python
+database = sqlite3.connect(":memory:")
+database.execute("CREATE TABLE notes (name TEXT, text TEXT)")
+
+
+def find_note(name: str) -> str | None:
+    """Returns the note with this name."""
+    row = database.execute(
+        "SELECT text FROM notes WHERE name = ?", (name,)
+    ).fetchone()
+    return str(row[0]) if row else None
+```
+
+## Take only what you need
+
+If somebody does find a hole, they can do only what your bot can do.
+
+- **Permissions.** Choose them one by one when you make the invite. Administrator is easy, but then one mistake is enough to lose a whole server.
+- **Intents.** Without the intent for the content of messages, your bot cannot read along at all. Slash commands do not need it. [Intents](intents.md#ask-for-less) shows which ones you can leave out.
+- **Data.** What you do not save, nobody can steal. An ID is often enough.
+
+## Too much at once
+
+One person can use a command a hundred times in a minute. If it costs you money or a lot of time, say how often is enough:
+
+```python
+often = hooks.Cooldown(2, seconds=60)
+
+
+@app.command(checks=[often], hooks=[hooks.Limit(1)])
+async def paint(context: interactions.Context, what: str) -> None:
+    """Paint a picture."""
+    await asyncio.sleep(1)  # The slow work.
+    await context.respond(f"Here is {what}.")
+```
+
+[`hooks.Cooldown`][phobos.hooks.Cooldown] allows two uses in a minute for each person. [`hooks.Limit`][phobos.hooks.Limit] lets each person run it only once at the same time. You do not have to care about [Discord's own limits](../how-it-works/rest.md#the-limit-for-the-whole-bot). Phobos does that.
+
+## A program on the internet
+
+A normal bot connects to Discord by itself, so nobody can call it from outside. You have to open no port. With [commands over HTTP](http-endpoint.md) it is the other way round, and everybody can send something to your address. Phobos then checks the signature of every request before anybody looks into it. Do not take a way around that, also not for a test.
+
+## What goes wrong
+
+### Somebody has seen my token
+
+Reset it, as [above](#the-token). Then look into the audit log of your servers for things that the bot did and you did not.
+
+### My bot has pinged a whole server
+
+Look in your code for `everyone=True`, and for `rest.request`. Nothing else in Phobos pings `@everyone`.
+
+### Somebody has used the button of somebody else
+
+The function has to compare `context.user.id` with an ID in the state.
+
+### There is something private in the log
+
+Phobos writes no tokens, no messages, and nothing that people enter. But if your code fails, the text of its error stands there. Write the ID of a person into your errors, not what they have written.
+
+--8<-- "help.md"
+
+## Next
+
+- [Permissions and checks](permissions-and-checks.md): who may use a command
+- [Errors and logging](errors-and-logging.md): what people read when something fails
+- [IDs and permissions](../how-it-works/ids-and-permissions.md): how Discord adds up what somebody may do

@@ -213,7 +213,7 @@ The name `GUILD_CREATE` is a bit confusing, because no server was created. It me
 2. The bot was added to a new server.
 3. The server was away, because a part of Discord was broken, and it is back.
 
-This means for your code: in a handler for [`events.Ready`][phobos.events.Ready], the servers are still empty. If you need their names or channels, listen to [`events.GuildCreate`][phobos.events.GuildCreate] instead:
+This means for your code: in a handler for [`events.Ready`][phobos.events.Ready], the servers are still empty. If you need their names or channels, let a [cache](../guides/cache.md) remember them, or listen to [`events.GuildCreate`][phobos.events.GuildCreate] instead:
 
 ```python
 @app.listen()
@@ -433,7 +433,7 @@ Discord does not know the token in Identify. Get a new one in the Developer Port
 
 ### `Discord closed the gateway with 4014. The bot may not use one of these intents: MESSAGE_CONTENT.`
 
-The text names the privileged intents that your bot asks for. At least one of them is not turned on for the bot. Turn it on in the Developer Portal, on the page **Bot**, or leave the intent out.
+The text names the privileged intents that your bot asks for. At least one of them is not turned on for the bot. [Turn it on](../guides/intents.md#turn-on-a-privileged-intent) in the Developer Portal, on the page **Bot**, or leave the intent out.
 
 ### `greet would never hear GuildMemberAdd`
 
@@ -441,7 +441,7 @@ Discord does not send an event without its intent, and it does not say so. The b
 
 ### The text of messages is empty
 
-The event comes, but `content` is `""`. This is the intent `MESSAGE_CONTENT` again. Without it, Discord sends the text only of direct messages to the bot, of messages that mention the bot, and of the bot's own messages.
+The event comes, but `content` is `""`. This is the intent `MESSAGE_CONTENT` again. Without it, Discord sends the text only of direct messages to the bot, of messages that mention the bot, and of the bot's own messages. [Read the text of messages](../guides/intents.md#read-the-text-of-messages) has the whole list, and what you can do.
 
 ### `RequestSoundboardSounds has 5529 bytes, but the gateway allows only 4096.`
 
@@ -457,4 +457,5 @@ You use `gateway.GatewayClient`, and events come faster than your loop takes the
 
 - [Sessions and lost connections](sessions.md): what happens when the line breaks
 - [Shards](sharding.md): why big bots have several lines
+- [Events](../guides/events.md): what your bot can do with them
 - [The gateway alone](../guides/gateway-alone.md): events without a whole bot

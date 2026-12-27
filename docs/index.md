@@ -85,8 +85,10 @@ You need Python 3.12 or newer. If you use uv in a new folder, run `uv init --bar
 | You want to | Start here |
 | --- | --- |
 | write your first bot | [Your first bot](tutorial/first-bot.md) |
-| move a bot from discord.py | [Coming from discord.py](coming-from-discordpy.md) |
+| move a bot from another library | [Coming from discord.py](coming-from-discordpy.md), [Coming from hikari](coming-from-hikari.md) |
 | understand one topic well | [The guide to `Bot`](guides/bot.md), and the other guides beside it |
+| know what happens behind your code | [How Discord works](how-it-works/index.md) |
 | look up a class or a function | [The reference](reference/index.md) |
+| find out why something does not work | [When something does not work](troubleshooting.md) |
 | ask something | [The Discord server of Phobos](https://discord.gg/cQVMqGJdb) |
 | report a mistake | [The issues on GitHub](https://github.com/artyyykiwi/phobos/issues) |

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 410" role="img" aria-label="A message made of parts, from top to bottom. The whole message is a layout. In it stand a text, then a box, then a row. The box holds a section, a separator and a large picture. The section has text on the left and a small picture beside it. The row holds three buttons next to each other.">
+  <rect class="frame" x="8" y="8" width="344" height="394" rx="6"/>
+  <rect class="frame" x="24" y="88" width="312" height="236" rx="6"/>
+  <rect class="frame" x="40" y="118" width="280" height="76" rx="6"/>
+  <rect class="frame" x="24" y="336" width="312" height="54" rx="6"/>
+  <g class="bot">
+    <rect class="box" x="24" y="40" width="312" height="36" rx="6"/>
+    <rect class="box" x="50" y="146" width="150" height="36" rx="6"/>
+    <rect class="box" x="224" y="128" width="86" height="54" rx="6"/>
+    <path class="line" d="M40 218H112"/>
+    <path class="line" d="M248 218H320"/>
+    <rect class="box" x="40" y="240" width="280" height="72" rx="6"/>
+    <rect class="box" x="82" y="346" width="74" height="34" rx="6"/>
+    <rect class="box" x="166" y="346" width="74" height="34" rx="6"/>
+    <rect class="box" x="250" y="346" width="74" height="34" rx="6"/>
+  </g>
+  <text class="code" x="20" y="29">layout</text>
+  <text class="code" x="36" y="109">box</text>
+  <text class="code" x="50" y="139">section</text>
+  <text class="code" x="36" y="368">row</text>
+  <g text-anchor="middle">
+    <text class="code" x="180" y="63">text</text>
+    <text class="code" x="125" y="169">text</text>
+    <text class="code" x="267" y="160">picture</text>
+    <text class="code" x="180" y="223">separator</text>
+    <text class="code" x="180" y="281">picture</text>
+    <text class="small" x="119" y="368">button</text>
+    <text class="small" x="203" y="368">button</text>
+    <text class="small" x="287" y="368">button</text>
+  </g>
+</svg>

@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 440" role="img" aria-label="What happens around a command, from top to bottom. First the hooks open: those of the bot, of the plugin, of the group and of the command. Then the checks run in the same order. If one of them refuses, the person reads why, and your command does not run. If all of them agree, your command runs. After that, the hooks close, the last one first. They always close, also after a check refused or your command raised an error. Only after an error, the error functions run: first the one of the command, then the one of the bot.">
+  <g class="bot">
+    <rect class="box" x="8" y="8" width="208" height="48" rx="6"/>
+    <path class="line" d="M112 62V90"/>
+    <path class="head" d="M112 98l-5-10h10z"/>
+    <rect class="box" x="8" y="104" width="208" height="48" rx="6"/>
+    <path class="line" d="M112 158V186"/>
+    <path class="head" d="M112 194l-5-10h10z"/>
+    <rect class="box" x="8" y="200" width="208" height="48" rx="6"/>
+    <path class="line" d="M112 254V282"/>
+    <path class="head" d="M112 290l-5-10h10z"/>
+    <rect class="box" x="8" y="296" width="208" height="48" rx="6"/>
+  </g>
+  <g class="problem">
+    <path class="line" d="M222 128H232"/>
+    <path class="head" d="M240 128l-10-5v10z"/>
+    <rect class="box" x="246" y="104" width="106" height="48" rx="6"/>
+    <path class="line" d="M112 350V378"/>
+    <path class="head" d="M112 386l-5-10h10z"/>
+    <rect class="box" x="8" y="392" width="208" height="40" rx="6"/>
+  </g>
+  <text class="small" x="126" y="371">only after an error</text>
+  <g text-anchor="middle">
+    <text class="name" x="112" y="29">Hooks open</text>
+    <text class="small" x="112" y="46">bot, plugin, group, command</text>
+    <text class="name" x="112" y="125">Checks</text>
+    <text class="small" x="112" y="142">in the same order</text>
+    <text class="name" x="112" y="221">Your command</text>
+    <text class="small" x="112" y="238">if every check agrees</text>
+    <text class="name" x="112" y="317">Hooks close</text>
+    <text class="small" x="112" y="334">always, the last one first</text>
+    <text class="name" x="112" y="417">Error functions</text>
+    <text class="name" x="299" y="125">Refused</text>
+    <text class="small" x="299" y="142">they read why</text>
+  </g>
+</svg>

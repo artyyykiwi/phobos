@@ -445,6 +445,8 @@ For adding up, the order of the roles means nothing. But it matters when somebod
 
 So a bot with `BAN_MEMBERS` still cannot ban a moderator who stands above it. To change that, move the role of the bot up in the server settings.
 
+Discord compares only the bot with the other person, and not the one who has used the command. [Security](../guides/security.md#who-is-asking) shows how to compare those two.
+
 ## What goes wrong
 
 ### `403, code 50013. Missing Permissions.`

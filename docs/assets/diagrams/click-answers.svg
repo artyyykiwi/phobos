@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 214" role="img" aria-label="Three ways to answer a click. Ada clicks a button. With respond, the old message stays as it is, and a new message stands below it. With update, the same message changes. With open_form, the old message stays as it is, and a form opens in front of Ada.">
+  <g class="person">
+    <rect class="box" x="124" y="8" width="112" height="32" rx="6"/>
+    <path class="line" d="M122 24H62V56"/>
+    <path class="head" d="M62 64l-5-10h10z"/>
+    <path class="line" d="M180 42V56"/>
+    <path class="head" d="M180 64l-5-10h10z"/>
+    <path class="line" d="M238 24H298V56"/>
+    <path class="head" d="M298 64l-5-10h10z"/>
+  </g>
+  <rect class="frame" x="8" y="96" width="108" height="48" rx="6"/>
+  <rect class="frame" x="244" y="96" width="108" height="48" rx="6"/>
+  <g class="bot">
+    <rect class="box" x="8" y="156" width="108" height="48" rx="6"/>
+    <rect class="box" x="126" y="96" width="108" height="48" rx="6"/>
+    <rect class="box" x="244" y="156" width="108" height="48" rx="6"/>
+  </g>
+  <g text-anchor="middle">
+    <text class="name" x="180" y="29">Ada clicks</text>
+    <text class="code" x="62" y="84">respond</text>
+    <text class="code" x="180" y="84">update</text>
+    <text class="code" x="298" y="84">open_form</text>
+    <text class="name" x="62" y="117">old message</text>
+    <text class="small" x="62" y="134">stays as it is</text>
+    <text class="name" x="62" y="177">new message</text>
+    <text class="small" x="62" y="194">stands below</text>
+    <text class="name" x="180" y="117">old message</text>
+    <text class="small" x="180" y="134">changes</text>
+    <text class="name" x="298" y="117">old message</text>
+    <text class="small" x="298" y="134">stays as it is</text>
+    <text class="name" x="298" y="177">form</text>
+    <text class="small" x="298" y="194">opens in front</text>
+  </g>
+</svg>
