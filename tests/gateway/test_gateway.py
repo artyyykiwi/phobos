@@ -187,9 +187,10 @@ async def test_a_slow_loop_body_keeps_the_connection(discord):
 
 async def test_a_loop_body_that_never_waits_lets_heartbeats_out(discord):
     def work() -> None:
-        time.sleep(0.002)  # Something like SQLite or `print`.
+        time.sleep(0.005)  # Something like SQLite or `print`.
 
-    discord.heartbeat_interval = 0.1
+    # Not shorter: on a busy computer, the client would reconnect.
+    discord.heartbeat_interval = 0.4
     async with asyncio.timeout(10), connect(discord) as client:
         for number in range(300):
             await discord.send("COUNT", number)
