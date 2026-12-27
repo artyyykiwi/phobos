@@ -131,7 +131,7 @@ uv run bot.py
 The terminal shows a small moon, because Phobos is a moon of Mars. Below it, a log says what the bot does:
 
 ```text
-2026-12-27 12:31:05 INFO    phobos.bot       Phobos 0.0.1 on Python 3.14.6
+2026-12-27 12:31:05 INFO    phobos.bot       Phobos 0.0.2 on Python 3.14.6
 2026-12-27 12:31:05 INFO    phobos.gateway   Connecting to Discord
 2026-12-27 12:31:06 INFO    phobos.gateway   Connected to Discord
 2026-12-27 12:31:06 INFO    phobos.bot       Online as my-bot in 1 server
@@ -232,11 +232,7 @@ Discord does not know this token. Maybe you have pressed **Reset Token** since t
 
 ### `ImportError: cannot import name 'bot'`
 
-You have an older version of Phobos. Run `uv remove phobos-discord`, and then the `uv add` line of [step 2](#2-make-a-folder-for-the-bot) again. Without the first line, uv keeps the old version. If one of your own files is called `phobos.py`, give it another name too.
-
-### `Hash mismatch for phobos-discord`
-
-Phobos has changed since you installed it. Run `uv remove phobos-discord` first, and then the `uv add` line again.
+You have an older version of Phobos. Run `uv add "phobos-discord>=0.0.2"`. If one of your own files is called `phobos.py`, give it another name too.
 
 ### `ping: it has no description.`
 

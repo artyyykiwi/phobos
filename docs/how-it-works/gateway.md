@@ -402,7 +402,7 @@ Phobos can show you all of this in its log. Make your bot with `bot.Bot(token, l
 
 ```text
 2026-12-27 02:05:41 DEBUG   asyncio          Using selector: EpollSelector
-2026-12-27 02:05:41 INFO    phobos.bot       Phobos 0.0.1 on Python 3.12.3
+2026-12-27 02:05:41 INFO    phobos.bot       Phobos 0.0.2 on Python 3.12.3
 2026-12-27 02:05:41 INFO    phobos.gateway   Connecting to Discord
 2026-12-27 02:05:41 DEBUG   phobos.gateway   The event READY came
 2026-12-27 02:05:41 INFO    phobos.gateway   Connected to Discord

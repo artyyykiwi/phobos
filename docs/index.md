@@ -80,8 +80,6 @@ You need Python 3.12 or newer. If you use uv in a new folder, run `uv init --bar
 
 --8<-- "install.md"
 
-In your code, the name is `phobos`. Do not install the package `phobos` from PyPI. It is a different project.
-
 ## Where to go next
 
 | You want to | Start here |

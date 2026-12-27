@@ -358,13 +358,13 @@ It needs `pynacl`, a package that can check such stamps. Phobos brings it if you
 === "uv"
 
     ```bash
-    uv add "phobos-discord[http] @ https://github.com/artyyykiwi/phobos/archive/refs/heads/main.zip"
+    uv add "phobos-discord[http]"
     ```
 
 === "pip"
 
     ```bash
-    pip install "phobos-discord[http] @ https://github.com/artyyykiwi/phobos/archive/refs/heads/main.zip"
+    pip install "phobos-discord[http]"
     ```
 
 Then start the program with `uv run stamp.py`. It prints:

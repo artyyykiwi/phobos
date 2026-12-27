@@ -12,7 +12,7 @@
 
 Phobos is an async Discord framework for Python. Build a whole bot with it, or take only the part you need: the gateway, REST, voice, or a single webhook.
 
-> **Phobos is still being written, so names can change.** Its tests use a fake Discord server. Nobody has tried it with the real Discord yet.
+> **Phobos is still being written, so names can change.** Its tests use a fake Discord server. With the real Discord, only the start has been tried: it logs in, reads, stays connected and comes back after a lost connection. Commands, messages and voice have not been tried there yet.
 
 ## Install
 
@@ -23,6 +23,10 @@ uv add phobos-discord
 ```
 
 With pip, use `pip install phobos-discord`. In your code, the name is only `phobos`. The package called `phobos` on PyPI is a different project, so do not install both.
+
+## Documentation
+
+The [documentation](https://artyyykiwi.github.io/phobos/) starts with [your first bot](https://artyyykiwi.github.io/phobos/tutorial/first-bot/), and it explains [how Discord works](https://artyyykiwi.github.io/phobos/how-it-works/), also [how sound gets into a call](https://artyyykiwi.github.io/phobos/how-it-works/voice/start/). Some guides are still being written. The [reference](https://artyyykiwi.github.io/phobos/reference/) has every class and function.
 
 ## A whole bot
 
@@ -206,11 +210,9 @@ uv add "phobos-discord[voice,audio]"
 | `voice` | `voice` |
 | `audio` | `audio` |
 
-Coming next: a first run with the real Discord, and documentation pages.
-
 ## Examples
 
-There are no documentation pages yet. Every public class and function has a docstring that your editor can show, and these files show how the parts work together:
+These files show how the parts work together:
 
 | File | What it shows |
 | --- | --- |

@@ -283,13 +283,13 @@ Now you need Phobos, with its two extras for sound:
 === "uv"
 
     ```bash
-    uv add "phobos-discord[voice,audio] @ https://github.com/artyyykiwi/phobos/archive/refs/heads/main.zip"
+    uv add "phobos-discord[voice,audio]"
     ```
 
 === "pip"
 
     ```bash
-    pip install "phobos-discord[voice,audio] @ https://github.com/artyyykiwi/phobos/archive/refs/heads/main.zip"
+    pip install "phobos-discord[voice,audio]"
     ```
 
 [`audio.open_file`][phobos.audio.open_file] reads a sound file and gives you its pieces, one after another. It makes two ears and 48,000 measurements out of whatever is in the file. This program looks at how long each piece is:

@@ -1,15 +1,13 @@
 === "uv"
 
     ```bash
-    uv add https://github.com/artyyykiwi/phobos/archive/refs/heads/main.zip
+    uv add phobos-discord
     ```
 
 === "pip"
 
     ```bash
-    pip install https://github.com/artyyykiwi/phobos/archive/refs/heads/main.zip
+    pip install phobos-discord
     ```
 
-This installs the newest code from GitHub. It does not change by itself. For newer code, first run `uv remove phobos-discord` or `pip uninstall phobos-discord`, and then the line above again.
-
-The package on PyPI is called `phobos-discord`. Its version 0.0.1 is older than these pages, so the programs here do not run with it.
+These pages need version 0.0.2 or newer. In your code, the name is only `phobos`. The package called `phobos` on PyPI is a different project, so do not install it.
