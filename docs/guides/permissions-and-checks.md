@@ -74,6 +74,7 @@ You need these permissions: Kick Members.
 - An administrator may do everything, so Phobos lets them through.
 - In a direct message nobody has permissions, so it refuses everyone there.
 - It is about the channel where the person uses the command. Discord adds up the roles and the exceptions of the channel. [IDs and permissions](../how-it-works/ids-and-permissions.md#who-may-do-what) shows how.
+- If the command does something in another channel, look at that one too. [Security](security.md#other-channels) shows it.
 
 The reference has [all permissions][phobos.permissions.Permissions]. A few have another name in Discord's app: `MANAGE_GUILD` is Manage Server there, and `MODERATE_MEMBERS` is Timeout Members.
 
@@ -219,7 +220,7 @@ async def think(context: interactions.Context) -> None:
 
 With `try` and `finally`, the second part also runs after an error. A hook can see the error with `except`, but the error goes on afterwards. To answer people after an error, use [`handles_errors`](errors-and-logging.md#handle-an-error-yourself).
 
-A hook can refuse someone too: raise `errors.CheckFailedError` before the `yield`.
+A hook can refuse someone too: raise `errors.CheckFailedError` before the `yield`. But hooks do not run while somebody still types and sees [suggestions](commands.md#suggest-while-someone-types). So if a rule says who may use a command, write it as a check. Checks also run before suggestions.
 
 ## For many commands at once
 
@@ -249,6 +250,8 @@ async def rename(context: interactions.Context, name: str) -> None:
 
 app.add(admin)
 ```
+
+A group or a plugin can be a class as well. Then `checks = (...)` and `hooks = (...)` in the class work as in a command. Only a class of `bot.Bot` has to pass them on, with `super().__init__(token, checks=[...])`. If they stand in the class, the bot does not start and says so.
 
 This happens at each use, from top to bottom:
 

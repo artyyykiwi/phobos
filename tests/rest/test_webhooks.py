@@ -7,6 +7,7 @@ import traceback
 import pytest
 
 from fake_discord import rest as fake_rest
+from models import variables
 from phobos import errors
 from phobos import layouts
 from phobos import models
@@ -149,6 +150,41 @@ def test_a_wrong_url_raises_and_is_not_shown(url) -> None:
     with pytest.raises(ValueError, match="webhook URL") as caught:
         restful.WebhookClient(url)
     assert "secret" not in str(caught.value)
+    assert "secret" not in variables.show(caught.value)
+
+
+async def test_a_refused_call_leaves_no_secret_in_a_variable(
+    discord, hook
+) -> None:
+    # Some log tools print the variables of each function that failed.
+    for call in (
+        lambda: hook.send("x"),
+        lambda: hook.get_message(1),
+        lambda: hook.edit_message(1, "x"),
+        lambda: hook.delete_message(1),
+        hook.get_webhook,
+        lambda: hook.modify_webhook(name="x"),
+        hook.delete_webhook,
+    ):
+        discord.refuse_next(400, 50035, "Invalid Form Body")
+        with pytest.raises(errors.HTTPError) as caught:
+            await call()
+        shown = variables.show(caught.value)
+        assert "/***" in shown
+        assert fake_rest.WEBHOOK_TOKEN not in shown
+
+
+async def test_an_unreadable_answer_leaves_no_secret_in_a_variable(
+    discord, hook
+) -> None:
+    broken = {"id": "7", "token": fake_rest.WEBHOOK_TOKEN, "channel_id": []}
+    for call in (hook.get_webhook, lambda: hook.modify_webhook(name="x")):
+        discord.reply_next(broken)
+        with pytest.raises(errors.DecodeError) as caught:
+            await call()
+        shown = variables.show(caught.value)
+        assert "Webhook" in shown
+        assert fake_rest.WEBHOOK_TOKEN not in shown
 
 
 @pytest.mark.parametrize(

@@ -61,6 +61,7 @@ class Turns:
             on_end: Runs at the end of each turn, before the next one.
         """
         self._on_end = on_end
+        self._loop: asyncio.AbstractEventLoop | None = None
 
         self.changed = asyncio.Event()
         """Somebody came, or something that a plugin does has ended."""
@@ -106,6 +107,7 @@ class Turns:
 
     @contextlib.asynccontextmanager
     async def _take(self) -> AsyncGenerator[None]:
+        self._follow_loop()
         caller = asyncio.current_task()
         self.callers.add(caller)
         self.changed.set()
@@ -118,3 +120,15 @@ class Turns:
                         self._on_end()
         finally:
             self.callers.remove(caller)
+
+    def _follow_loop(self) -> None:
+        """Lets a manager work in one event loop after the other.
+
+        Both of these belong to the first loop in which somebody has
+        waited for them. In the next one, nobody waits yet.
+        """
+        loop = asyncio.get_running_loop()
+        if loop is not self._loop:
+            self._loop = loop
+            self.changed = asyncio.Event()
+            self._lock = asyncio.Lock()

@@ -88,17 +88,18 @@ class Values:
         """
         failure: BaseException | None = None
         async with contextlib.AsyncExitStack() as stack:
-            opened = {
-                kind: await stack.enter_async_context(self._opener(kind)())
-                for kind in dict.fromkeys(needs.values())
-            }
             try:
+                opened = {
+                    kind: await stack.enter_async_context(self._opener(kind)())
+                    for kind in dict.fromkeys(needs.values())
+                }
                 yield {name: opened[kind] for name, kind in needs.items()}
             except BaseException as error:
                 failure = error
                 raise
         if failure is not None:
-            # An opener that catches the error would hide a failed call.
+            # An opener that catches the error would hide a failed call,
+            # or that a later opener failed.
             raise failure
 
     def _opener(self, kind: type) -> Opener[Any]:

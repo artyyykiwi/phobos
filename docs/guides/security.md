@@ -85,6 +85,25 @@ async def outranks(
     return find_highest(first) > find_highest(second)
 ```
 
+### Other channels
+
+`hooks.Needs` looks at the channel where somebody uses the command. If the command does something in another channel, that is not enough. Somebody may be a moderator in one channel and only a reader in the other. So look at the target too:
+
+```python
+@app.command(checks=[hooks.Needs(P.MANAGE_MESSAGES)])
+async def announce(
+    context: interactions.Context, where: commands.ChannelId, text: str
+) -> None:
+    """Write something into another channel."""
+    allowed = await app.rest.fetch_permissions(where, context.user.id)
+    if not allowed.allows(P.MANAGE_MESSAGES):
+        raise errors.CheckFailedError("You may not do that in this channel.")
+    await app.rest.send_message(where, text)
+    await context.respond("Done.", private=True)
+```
+
+One part of this is closed by itself. In a [chat command](chat-commands.md), people can write the ID of any channel, also of one in another server where your bot is. Phobos asks Discord first. If the channel is not in this server, or if the person cannot see it, the command does not run.
+
 ### Buttons
 
 Everybody who sees a button can click it, also when the message answers somebody else. A button that belongs to one person has to compare the IDs. A button for moderators needs the same `checks=` as a command. [A button that remembers](components.md#a-button-that-remembers) has the code.

@@ -293,6 +293,7 @@ A few things follow from this:
 
 - **The list stays when the bot is off.** People still see your commands, but nobody answers.
 - **A bot without commands uploads nothing.** Another program may have uploaded some, and Phobos leaves them alone. So if you delete the last command from your code, it stays in Discord. To remove it, call `await app.upload_commands()` once, after the bot has connected.
+- **The command of an activity stays.** An app can have an activity, such as a game inside of Discord. Then Discord makes a command that opens it, and refuses a list without that command. So Phobos asks for it, and sends the list again with it.
 - **A command can look old for a moment.** Every app keeps a copy of the list. If somebody uses a copy that is out of date, Discord notices, refuses it and lets the app load the new list.
 - **There are limits.** An app can have 100 slash commands, 15 commands for a right click on a person and 15 for a right click on a message. It can make 200 new commands a day in each server. Commands that exist already do not count, so you can restart your bot as often as you like.
 - **A command can belong to one server.** Then only that server has it, and a change is visible at once. This is good for trying things out. Phobos uploads the commands of a bot for all servers. For one server there is [`rest.bulk_overwrite_guild_application_commands`][phobos.restful.RESTClient.bulk_overwrite_guild_application_commands], and the guide has [an example](../guides/commands.md#when-discord-gets-your-commands).

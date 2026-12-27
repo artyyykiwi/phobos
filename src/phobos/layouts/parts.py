@@ -66,6 +66,9 @@ def picture(
 ) -> models.Thumbnail:
     """Shows a picture: small beside a section, and large elsewhere.
 
+    It cannot stand in a `models.CollapsibleItem`. Use a
+    `models.MediaGallery` there.
+
     Args:
         url: A web address, or `attachment://` and the name of a file in
             the same message.

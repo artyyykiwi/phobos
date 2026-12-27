@@ -33,6 +33,10 @@ class Gate[L: limits.Limit]:
     def __init__(self, limit: L) -> None:
         """Starts with an empty queue."""
         self.limit = limit
+        self.renew()
+
+    def renew(self) -> None:
+        """Makes a new queue, and keeps what the limit has learned."""
         self._queue = asyncio.Lock()  # First come, first served.
         self._finished = asyncio.Event()
 
@@ -74,6 +78,7 @@ class Gates:
         self._names: dict[str, str] = {}  # Route key to Discord's name.
         self._gates: dict[tuple[str, str], Gate[limits.RouteLimit]] = {}
         self._enough = _MANY
+        self._loop: asyncio.AbstractEventLoop | None = None
 
     def __len__(self) -> int:
         """Returns how many entries the table holds now."""
@@ -86,6 +91,7 @@ class Gates:
         Before the block ends, tell `learn` or `lose` what came of it. A
         call that never left needs neither, and gives its place back.
         """
+        self._follow_loop()
         if route.is_answer:
             async with self._answers.turn(route):
                 yield
@@ -134,6 +140,20 @@ class Gates:
             await asyncio.sleep(wait.seconds + 2 * _TICK)
         else:
             self._find(route).limit.block(until)
+
+    def _follow_loop(self) -> None:
+        """Lets a client work in one event loop after the other.
+
+        A queue belongs to the first loop in which a call has waited.
+        But the limits are the same in the next one.
+        """
+        loop = asyncio.get_running_loop()
+        if loop is not self._loop:
+            self._loop = loop
+            self._total.renew()
+            self._answers.renew()
+            for gate in self._gates.values():
+                gate.renew()
 
     def _find(self, route: routes.Route) -> Gate[limits.RouteLimit]:
         if len(self) >= self._enough:

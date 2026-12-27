@@ -355,6 +355,88 @@ async def test_what_hangs_while_it_cleans_up_ends_too(
     assert "work did not clean up in time" in line.getMessage()
 
 
+async def test_a_job_stops_also_while_a_timeout_in_it_ends(
+    room, caplog
+) -> None:
+    async def ask() -> None:
+        try:
+            await asyncio.Event().wait()
+        finally:
+            room.notes.append("hangs up")
+            await may_go_on.wait()
+            await asyncio.sleep(0.02)
+
+    async def watch() -> None:
+        while True:
+            with contextlib.suppress(TimeoutError):
+                async with asyncio.timeout(0.03):
+                    await ask()
+
+    may_go_on = asyncio.Event()
+    scope = await load(room)
+    scope.spawn(watch())
+    await fake_discord.until(lambda: room.notes)
+    unloading = asyncio.create_task(room.plugins.unload("some"))
+    await plugin_room.settle()
+
+    may_go_on.set()
+    async with asyncio.timeout(2):  # Less than its patience.
+        await unloading
+    assert caplog.records == []
+
+
+async def test_a_job_that_takes_back_the_cancel_can_still_clean_up(
+    room, caplog
+) -> None:
+    async def watch() -> None:
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            # Python's own pages say so, for those who go on after it.
+            asyncio.current_task().uncancel()
+            await asyncio.sleep(0.3)
+            room.notes.append("saved")
+
+    scope = await load(room)
+    scope.spawn(watch())
+    await plugin_room.settle()
+    await room.plugins.unload("some")
+
+    assert room.notes == ["saved"]
+    assert caplog.records == []
+
+
+def test_a_job_cannot_hide_behind_its_own_rhythm(caplog) -> None:
+    async def ask() -> None:
+        try:
+            await asyncio.Event().wait()
+        finally:
+            await asyncio.sleep(0.02)
+
+    async def watch() -> None:
+        while True:  # It starts again every 0.05 seconds.
+            with contextlib.suppress(TimeoutError):
+                async with asyncio.timeout(0.03):
+                    await ask()
+
+    async def program() -> None:
+        plugin = plugins.Plugin("some")
+
+        @plugin.when_loaded
+        async def prepare(scope: plugins.Scope) -> None:
+            scope.spawn(watch())
+
+        async with plugins.PluginManager() as manager:
+            await manager.load(plugin)
+            await asyncio.sleep(0.04)
+
+    with asyncio.Runner(loop_factory=fake_discord.JumpingLoop) as runner:
+        runner.run(program())
+
+    # It had to be cancelled only once.
+    assert caplog.records == []
+
+
 async def test_no_kind_of_error_stops_the_closing(room, caplog) -> None:
     @contextlib.asynccontextmanager
     async def explodes() -> AsyncGenerator[None]:

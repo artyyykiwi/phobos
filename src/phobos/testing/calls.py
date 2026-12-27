@@ -9,6 +9,7 @@ from typing import Any, Final, TypeGuard, cast
 import msgspec
 
 from phobos import errors
+from phobos import layouts
 from phobos import models
 
 _CALLS: Final = tuple(
@@ -24,6 +25,12 @@ _QUESTIONS: Final = frozenset(
 )
 """Those that change nothing. Nobody makes one without a need for the
 answer. All calls for an `async for` are here.
+"""
+
+_WITH_A_MESSAGE: Final = frozenset(
+    {"edit_message", "send", "start_forum_thread"}
+)
+"""Those that carry a message. It is always the last one without a name.
 """
 
 _LEFT_OUT: Final[dict[str, object]] = {
@@ -72,6 +79,9 @@ class FakeRESTClient:
     It is a list for a call that returns several objects. If it is an
     error, the call raises it. Without an answer, a question such as
     `guild.fetch_roles()` fails, and all other calls return None.
+
+    A message that is too long or empty raises an error, as it does
+    without a test, and is not in `calls`.
 
     To link an object of your own, use `connect` of this class, not
     `models.connect`. The class itself has none of the calls.
@@ -133,6 +143,8 @@ class FakeRESTClient:
         self, name: str, /, *arguments: object, **options: object
     ) -> object:
         """Answers a call that returns one object, or a list."""
+        if name in _WITH_A_MESSAGE:
+            _check(arguments[-1], options)
         self._write_down(name, arguments, options)
         return self._find_answer(name)
 
@@ -199,6 +211,17 @@ def explain(error: Exception, rest: FakeRESTClient) -> None:
             f"{', '.join(dict.fromkeys(names))}. For the first one: "
             f"{_advise(names[0])}"
         )
+
+
+def _check(message: Any, options: dict[str, Any]) -> None:  # noqa: ANN401
+    """Refuses a message as the real client does, before it is sent.
+
+    Raises:
+        errors.InvalidMessageError: Discord would refuse it.
+    """
+    if isinstance(message, str):
+        message = layouts.Message(content=message)
+    layouts.check(message, stickers=options.get("stickers", ()))
 
 
 def _advise(name: str) -> str:

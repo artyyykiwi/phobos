@@ -151,8 +151,9 @@ class Plugin(listeners.Listener, holders.FeatureHolder):
         Return copies, such as `list(self.queue)`. If the new version
         does not load, the old one goes on with what it has.
 
-        Commands and handlers have ended when Phobos calls this. Jobs
-        and timers have not, so what they change later is lost.
+        Commands and handlers have ended when Phobos calls this, and so
+        have their error functions and suggestions. Jobs and timers have
+        not, so what they change later is lost.
 
         Without an override, or with `None`, the new version starts from
         zero.

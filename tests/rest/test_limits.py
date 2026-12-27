@@ -516,3 +516,28 @@ async def test_a_caller_that_gives_up_leaves_no_hole() -> None:
 
     async with asyncio.timeout(1), table.turn(route):
         pass
+
+
+@pytest.mark.parametrize("scope", responses.Scope)
+def test_every_queue_works_in_one_event_loop_after_the_other(scope) -> None:
+    table = gates.Gates()
+    route = {
+        responses.Scope.ROUTE: channel(1),
+        responses.Scope.BOT: channel(2),
+        responses.Scope.ADDRESS: routes.Route(
+            "POST", "/webhooks/1/x", is_answer=True
+        ),
+    }[scope]
+
+    async def call() -> None:
+        async with table.turn(route):
+            pass
+
+    async def job() -> None:
+        wait = responses.Wait(seconds=0.05, scope=scope)
+        await table.hold_back(channel(1), wait)
+        # One waits for the limit, and the other one in the queue.
+        await asyncio.gather(call(), call())
+
+    for _ in range(2):
+        asyncio.run(job())

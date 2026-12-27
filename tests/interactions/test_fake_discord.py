@@ -382,6 +382,17 @@ def test_the_fake_refuses_rows_that_discord_refuses():
         assert problems(*wrong)
 
 
+def test_the_fake_finds_twins_below_a_title_too():
+    button = {"type": 2, "style": 1, "label": "x", "custom_id": "a"}
+    row = {"type": 1, "components": [button]}
+    fold = {"type": 24, "items": [{"label": "x", "components": [row]}]}
+    gallery = {"type": 12, "items": [{"media": {"url": "https://x.y/z"}}]}
+
+    assert not list(components.find_message_problems([fold, gallery]))
+    assert list(components.find_message_problems([fold, row]))
+    assert list(components.find_message_problems([fold, fold]))
+
+
 async def test_the_fake_turns_a_follow_up_after_thinking_into_an_edit():
     one_time = models.Secret("one-time")
     async with (

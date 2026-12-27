@@ -211,6 +211,34 @@ async def test_a_failed_opener_closes_the_ones_before_it() -> None:
     assert log == ["open", "undo", "close"]
 
 
+@pytest.mark.parametrize(
+    "error",
+    [ConnectionError("no way there"), errors.CheckFailedError("No account.")],
+    ids=["mistake", "refusal"],
+)
+async def test_an_opened_value_cannot_hide_that_the_next_one_failed(
+    error,
+) -> None:
+    @contextlib.asynccontextmanager
+    async def forgetful() -> AsyncGenerator[Transaction]:
+        with contextlib.suppress(Exception):
+            yield Transaction([])
+
+    @contextlib.asynccontextmanager
+    async def broken() -> AsyncGenerator[Database]:
+        raise error
+        yield Database()
+
+    values = shared.Values()
+    values.put_opener(Transaction, forgetful)
+    values.put_opener(Database, broken)
+
+    with pytest.raises(type(error)) as caught:
+        async with values.open({"a": Transaction, "b": Database}):
+            pytest.fail("The call must not start.")
+    assert caught.value is error
+
+
 def test_missing_values_are_listed_with_the_fix() -> None:
     values = shared.Values()
     values.put(Transaction, Transaction([]))

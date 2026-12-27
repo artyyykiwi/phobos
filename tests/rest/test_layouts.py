@@ -487,7 +487,8 @@ PICTURE = layouts.picture("https://x.y/z.png")
         (
             layouts.Message(content="x", components=[layouts.text("y")]),
             "layouts.text cannot stand in components, only in "
-            "layouts.layout, layouts.box or layouts.section",
+            "layouts.layout, layouts.box, models.CollapsibleItem or "
+            "layouts.section",
         ),
         (
             layouts.Message(content="x", components=[button()]),
@@ -513,7 +514,8 @@ PICTURE = layouts.picture("https://x.y/z.png")
                 content="x", components=[layouts.row(layouts.text("x"))]
             ),
             "layouts.text cannot stand in layouts.row, only in "
-            "layouts.layout, layouts.box or layouts.section",
+            "layouts.layout, layouts.box, models.CollapsibleItem or "
+            "layouts.section",
         ),
         (
             layouts.layout(layouts.row(PICTURE)),
@@ -523,7 +525,8 @@ PICTURE = layouts.picture("https://x.y/z.png")
         (
             layouts.layout(layouts.section("x", beside=layouts.text("y"))),
             "layouts.text cannot stand in layouts.section(beside=...), only "
-            "in layouts.layout, layouts.box or layouts.section",
+            "in layouts.layout, layouts.box, models.CollapsibleItem or "
+            "layouts.section",
         ),
     ],
 )

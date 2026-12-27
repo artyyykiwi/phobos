@@ -191,6 +191,8 @@ Write `@YourBot ping` in place of `!ping`, with a real mention of the bot. A men
 - **The mention works.** Then the bot most likely cannot read the other messages. The log has said so at the start: `Without the intent MESSAGE_CONTENT, a command with the prefix works only in direct messages.` [Turn the intent on](guides/intents.md#turn-on-a-privileged-intent), or let people always mention the bot. If this line is not in the log, compare the prefix in `bot.Bot(...)` with the one that you write.
 - **The mention does not work either.** Look for `prefix=` in `bot.Bot(...)`. Without it, there are no chat commands at all, also not with a mention. If it is there, look at the name of the command, because the bot says nothing about a name that it does not know.
 
+If the bot answers with `must be a channel of this server that you can see`, [Chat commands](guides/chat-commands.md#where-must-be-a-channel-of-this-server-that-you-can-see) has the reasons.
+
 A chat command that forgets to answer stays silent too. There is no `Done.` in chat, and no warning in the log. The other cases are in [Nothing happens after `!roll`](guides/chat-commands.md#nothing-happens-after-roll).
 
 If you read the messages yourself, with `@app.listen()` and `event.content`, the reason is the same. [The text is empty](guides/events.md#the-text-of-a-message-is-empty) without this intent.

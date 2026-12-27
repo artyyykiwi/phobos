@@ -279,7 +279,7 @@ A handler that `on_load` itself adds through the scope works at once, while the 
 **Unloading** goes in three steps:
 
 1. The doors close. From this moment, no new event, command or click reaches the plugin.
-2. What already runs may finish, for up to 5 seconds. Then it is stopped.
+2. What already runs may finish, for up to 5 seconds. Then it is stopped. The handler for the errors of a stopped command runs after that, and it gets up to 5 seconds more. So it can still use the database and answer the person.
 3. The rest ends, the newest first. Timers and jobs are cancelled. Files and connections close.
 
 After that, the scope takes nothing new. A forgotten line that still wants to start a job gets [an error that says why](#what-goes-wrong). Python also forgets the file, so the next load reads it fresh from the disk.

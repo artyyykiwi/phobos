@@ -571,7 +571,7 @@ await app.plugins.unload("dice")
 This happens then, in this order:
 
 1. No new events, commands and clicks come in.
-2. Whatever runs in the plugin may finish, for up to 5 seconds. Then it is stopped.
+2. Whatever runs in the plugin may finish, for up to 5 seconds. Then it is stopped. If a command or a click fails, also because it was stopped, its [handler for errors](errors-and-logging.md#handle-an-error-yourself) gets time too: up to 5 seconds more, to clean up and to answer the person.
 3. Timers and jobs are cancelled. Files and databases close, the newest first.
 
 Nothing of the plugin is left, and [Inside Phobos](../how-it-works/phobos-inside.md#what-a-plugin-leaves-behind) explains how that works. When the bot stops, all plugins unload in the same way.

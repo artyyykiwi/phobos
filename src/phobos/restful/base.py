@@ -35,6 +35,8 @@ class Caller(abc.ABC):
         Raises:
             ValueError: This cannot be a token.
         """
+        # Some tools print the variables of a function that failed.
+        token = models.Secret(token) if isinstance(token, str) else token
         self._transport = transport.Transport(
             url.rstrip("/"), token=models.Secret.from_token(token)
         )

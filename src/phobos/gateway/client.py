@@ -71,6 +71,8 @@ class GatewayClient:
         Raises:
             ValueError: The token, the shard or the URL is impossible.
         """
+        # Some tools print the variables of a function that failed.
+        token = models.Secret(token) if isinstance(token, str) else token
         if not url.startswith(("ws://", "wss://")) or "?" in url or "#" in url:
             raise ValueError(
                 "url must start with wss:// or ws:// and have no ? or #, but "

@@ -71,7 +71,7 @@ Shard (0, 2) has 1 servers.
 Shard (1, 2) has 3 servers.
 ```
 
-The second shard comes 5 seconds after the first one. Discord does not let them all start at once, and Phobos waits for you.
+The second shard comes about 5 seconds after the first one. Discord does not let them all start at once, and Phobos waits for you.
 
 This is all that you have to change. Commands, buttons, handlers and plugins stay as they are. They do not know which shard an event came from.
 
@@ -241,7 +241,7 @@ This program has asked the gateway for something about a server that another pro
 
 ### It takes minutes until all servers are there
 
-With a `max_concurrency` of 1, a shard starts every 5 seconds. 16 shards need more than a minute. This is Discord's rule, and you cannot make it faster. Restart such a bot less often, also because Discord counts [how many shards start in a day](../how-it-works/sharding.md#starting-in-turns).
+With a `max_concurrency` of 1, a shard starts about every 5 seconds. 16 shards need more than a minute. This is Discord's rule, and you cannot make it faster. Restart such a bot less often, also because Discord counts [how many shards start in a day](../how-it-works/sharding.md#starting-in-turns).
 
 ### A command answers twice
 

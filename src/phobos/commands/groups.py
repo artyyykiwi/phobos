@@ -17,6 +17,19 @@ from phobos.commands import shelves
 _LIMITS: Final = {models.CommandType.CHAT_INPUT: 25}
 """How many commands and groups fit into one group."""
 
+_ONLY_OUTSIDE: Final = (
+    "default_member_permissions",
+    "contexts",
+    "integration_types",
+    "nsfw",
+    "dm_permission",
+    "default_permission",
+)
+"""What Discord knows for a whole group, but for nothing inside it."""
+
+_ONLY_INSIDE: Final = ("ephemeral", "slash", "chat", "aliases", "on_error")
+"""What only a command can have. A group would ignore it."""
+
 
 class CommandHolder(abc.ABC):
     """Gives all styles to anything that can `add` a command.
@@ -125,10 +138,13 @@ class Group(base.AnyCommand, CommandHolder):
         description: str,
         commands: Sequence[base.AnyCommand] = (),
         *,
-        checks: Sequence[hooks_lib.Check] = (),
-        hooks: Sequence[hooks_lib.Hook] = (),
+        checks: Sequence[hooks_lib.Check] | None = None,
+        hooks: Sequence[hooks_lib.Hook] | None = None,
     ) -> None:
         """Adds the first commands.
+
+        A class of your own can have `checks` and `hooks` as attributes.
+        What you pass in here wins over them.
 
         Args:
             name: What people write before the name of a command.
@@ -142,8 +158,11 @@ class Group(base.AnyCommand, CommandHolder):
         """
         self.name = name
         self.description = description
-        self.checks = checks
-        self.hooks = hooks
+        # What is left out must not hide an attribute of the class.
+        if checks is not None:
+            self.checks = checks
+        if hooks is not None:
+            self.hooks = hooks
         self.shelf = shelves.Shelf(_LIMITS)
         self._parents: set[Group] = set()
         """The groups that got this one. Some may have lost it again."""
@@ -184,6 +203,12 @@ class Group(base.AnyCommand, CommandHolder):
     @override
     def validate(self) -> None:
         super().validate()
+        for setting in _ONLY_INSIDE:
+            if hasattr(self, setting):
+                raise errors.CommandError(
+                    f"{self.describe()}: a group has no {setting}, so it "
+                    "would change nothing. Write it into each command."
+                )
         rules.check_texts(self.describe(), self.name, self.description)
         rules.check_size(self.describe(), self.to_model())
 
@@ -227,7 +252,21 @@ class Group(base.AnyCommand, CommandHolder):
 def _nest(
     command: base.AnyCommand, model: models.ApplicationCommand
 ) -> models.CommandOption:
-    """Turns a command into a part of its group."""
+    """Turns a command into a part of its group.
+
+    Raises:
+        errors.CommandError: The command sets something that Discord
+            knows only for the whole group.
+    """
+    plain = models.ApplicationCommand(name=model.name)
+    for setting in _ONLY_OUTSIDE:
+        # Without this, a hidden command would be there for everybody.
+        if getattr(model, setting) != getattr(plain, setting):
+            raise errors.CommandError(
+                f"{command.describe()}: Discord knows {setting} only for a "
+                "whole group, and not for a part of it. Set it in to_model "
+                "of the group around it."
+            )
     return models.CommandOption(
         type=(
             models.OptionType.SUB_COMMAND_GROUP
@@ -235,6 +274,8 @@ def _nest(
             else models.OptionType.SUB_COMMAND
         ),
         name=model.name,
+        name_localizations=model.name_localizations,
         description=model.description,
+        description_localizations=model.description_localizations,
         options=model.options,
     )

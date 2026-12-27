@@ -252,7 +252,7 @@ With `logs.setup()`, the lines with `DEBUG` stay away.
 ## Other settings
 
 - `compress=False` turns the packing of the data off. You need this only if you want to read along with another tool.
-- `url=` is the address. [Tests](testing.md) use one on their own computer.
+- `url=` is the address. [Tests](testing.md) use one on their own computer. If it only points to another address, Phobos does not go there, because that server would get the token.
 - `shard=(0, 2)` makes the client one part of a bigger bot. [`ShardedGateway`](sharding.md) does that for you, and also `before_identify=`, which makes the parts start one after the other.
 
 ## What goes wrong

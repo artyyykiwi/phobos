@@ -102,6 +102,23 @@ async def test_a_bot_without_commands_leaves_those_of_others_alone(
     assert room.uploads() == [[]]
 
 
+async def test_the_command_of_an_activity_stays_after_every_upload(
+    room, ada, caplog
+) -> None:
+    launch = {"id": "7", "type": 4, "name": "launch", "handler": 2}
+    room.api.commands = [launch | {"application_id": "9", "version": "3"}]
+    app = room.make_bot()
+    app.command("ping", "Answer")(nothing)
+
+    async with room.running(app):
+        await fake_discord.until(lambda: len(room.api.commands) == 2)
+        await app.upload_commands()
+
+    assert [one["name"] for one in room.api.commands] == ["ping", "launch"]
+    assert room.api.commands[1] == launch
+    assert "were not uploaded" not in caplog.text
+
+
 async def test_a_failed_upload_is_loud_and_the_bot_goes_on(
     room, ada, caplog
 ) -> None:

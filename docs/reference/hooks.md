@@ -44,6 +44,8 @@ Code that runs before and around commands, buttons and forms. The guide is [Perm
 
 ### ::: phobos.hooks.Surroundings
 
+### ::: phobos.hooks.Tracker
+
 ### ::: phobos.hooks.Named
 
 ### ::: phobos.hooks.Usable

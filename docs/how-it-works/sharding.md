@@ -112,19 +112,19 @@ With 6 shards and a `max_concurrency` of 2, it looks like this:
 | Shards | They start |
 | --- | --- |
 | 0 and 1 | at once |
-| 2 and 3 | after 5 seconds |
-| 4 and 5 | after 10 seconds |
+| 2 and 3 | after about 5 seconds |
+| 4 and 5 | after about 10 seconds |
 
 A bot with many shards needs some time to start:
 
 | Shards | `max_concurrency` | The last one starts after |
 | --- | --- | --- |
-| 4 | 1 | 15 seconds |
-| 16 | 1 | 75 seconds |
+| 4 | 1 | about 15 seconds |
+| 16 | 1 | about 80 seconds |
 | 16 | 16 | at once |
-| 64 | 16 | 15 seconds |
+| 64 | 16 | about 15 seconds |
 
-Phobos does this for you. If a shard calls too early anyway, Discord answers with Invalid Session. Then the shard waits a moment and tries again, and the others go on.
+Phobos does this for you. It waits a quarter of a second longer each time than Discord wants, because not every message is equally fast on its way. If a shard calls too early anyway, Discord answers with Invalid Session. Then the shard waits a moment and tries again, and the others go on.
 
 Only new sessions have to wait for their turn. A shard that lost its line and resumes comes back at once.
 

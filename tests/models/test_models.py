@@ -2,12 +2,12 @@
 
 import datetime
 import pprint
-import traceback
 from typing import Any
 
 import msgspec
 import pytest
 
+from models import variables
 from phobos import errors
 from phobos import events
 from phobos import models
@@ -184,21 +184,12 @@ def test_an_error_names_the_field_and_hides_the_value() -> None:
     assert caught.value.__cause__ is None
 
 
-def locals_of_phobos(error: BaseException) -> str:
-    """Returns what a tool shows that prints local variables."""
-    told = traceback.TracebackException.from_exception(
-        error, capture_locals=True
-    )
-    assert told.__context__ is None
-    return str([frame.locals for frame in told.stack if "src" in str(frame)])
-
-
 def test_an_error_does_not_keep_the_json_with_a_token() -> None:
     raw = b'{"id": "1", "token": "real-token", "type": "broken"}'
     with pytest.raises(errors.DecodeError) as caught:
         models.decode(raw, models.Webhook)
 
-    shown = locals_of_phobos(caught.value)
+    shown = variables.show(caught.value)
     assert "Webhook" in shown
     assert "real-token" not in shown
 
@@ -207,7 +198,7 @@ def test_a_refused_token_is_not_kept_either() -> None:
     with pytest.raises(ValueError, match="DISCORD_TOKEN") as caught:
         models.Secret.from_token("real-token\n")
 
-    shown = locals_of_phobos(caught.value)
+    shown = variables.show(caught.value)
     assert "Secret" in shown
     assert "real-token" not in shown
 

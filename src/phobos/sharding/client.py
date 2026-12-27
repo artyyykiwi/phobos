@@ -67,6 +67,8 @@ class ShardedGateway:
         Raises:
             ValueError: The token, a number or the URL is impossible.
         """
+        # Some tools print the variables of a function that failed.
+        token = models.Secret(token) if isinstance(token, str) else token
         if count < 1 or max_concurrency < 1:
             raise ValueError(
                 "count and max_concurrency must be at least 1, but they are "

@@ -37,7 +37,7 @@ async def test_add() -> None:
     assert answers[0].content == "5"
 ```
 
-`testing.run` uses the command as a person would, with all its checks. You get back what the bot would have written. `assert` says what must be true. If it is not, the test fails.
+`testing.run` uses the command as a person would, with its own checks and hooks. Those of a [group](#commands-in-a-group) or a [plugin](#plugins) do not run. You get back what the bot would have written. `assert` says what must be true. If it is not, the test fails.
 
 To run tests, you need the packages `pytest` and `pytest-asyncio`:
 
@@ -170,7 +170,32 @@ async def test_times_in_chat() -> None:
     ]
 ```
 
-Behind the text, you can give several commands, and also groups.
+Behind the text, you can give several commands, and also groups. If a channel stands in the message, the test takes it as one that the person can see.
+
+### Commands in a group
+
+A command does not know its group. So `testing.run` uses only the command itself, without the checks and hooks of the group. Give the whole group to `testing.say`, and they run too:
+
+```python
+P = permissions.Permissions
+admin = commands.Group(
+    "admin", "Look after the server", checks=[hooks.Needs(P.MANAGE_GUILD)]
+)
+
+
+@admin.command()
+async def rename(context: interactions.Context, name: str) -> None:
+    """Give the server another name."""
+    await context.respond(f"We are {name} now.")
+
+
+async def test_only_managers_rename() -> None:
+    answers = await testing.run(rename, name="Mars")
+    refused = await testing.say("!admin rename Mars", admin)
+
+    assert answers[0].content == "We are Mars now."
+    assert refused == ["You need these permissions: Manage Guild."]
+```
 
 ## Commands after a right click
 
@@ -272,7 +297,7 @@ async def test_kick() -> None:
     ]
 ```
 
-The name is the one of the method in [`restful.RESTClient`][phobos.restful.RESTClient]. If you do not know it, write `print(context.rest.calls)` into the test and look.
+The name is the one of the method in [`restful.RESTClient`][phobos.restful.RESTClient]. If you do not know it, write `print(context.rest.calls)` into the test and look. A message that is [too long or empty](layouts.md#phobos-counts-for-you) is not in the list. It raises an error, as it does in the real bot.
 
 ### When the command needs an answer from Discord
 

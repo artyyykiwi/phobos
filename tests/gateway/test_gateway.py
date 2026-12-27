@@ -760,6 +760,27 @@ async def test_a_refused_handshake_is_tried_again(log):
     assert "503" in log.text
 
 
+async def test_a_redirect_is_not_followed(discord, log):
+    # The other server would get the token.
+    calls = []
+
+    async def answer(request: web.Request) -> web.Response:
+        calls.append(request)
+        there = discord.url.replace("ws://", "http://")
+        moved = web.StreamResponse(status=302, headers={"Location": there})
+        await moved.prepare(request)
+        # The rest never comes, so only the client can end this.
+        await asyncio.Event().wait()
+        return moved
+
+    async with asyncio.timeout(5), serve(answer) as url, connect_to(url):
+        await fake_discord.until(lambda: len(calls) == 3)
+
+    assert discord.connections == []
+    assert "Could not connect to Discord. The server points to" in log.text
+    assert "(status 302)" in log.text
+
+
 @pytest.mark.parametrize(
     "last_words",
     [

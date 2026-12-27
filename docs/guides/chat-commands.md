@@ -159,6 +159,7 @@ In a slash command, each option has a field of its own. In chat, there is only o
 - An empty pair of quotes, `""`, skips an option that has a default.
 - For yes or no, these words work: `yes`, `y`, `true`, `on`, `1`, and `no`, `n`, `false`, `off`, `0`.
 - A person, a channel or a role can be a mention or an ID. An option with the type `models.Member` needs the mention.
+- A channel must be in this server, and the person must be able to see it. Otherwise, somebody could write the ID of a hidden channel, or of a channel in another server where your bot is. In a direct message, there is no channel to choose.
 - Files come from the message itself. The first one fills the first option for a file.
 - Choices work by what people read, or by the value behind it.
 
@@ -185,6 +186,7 @@ You write `context.respond` as always. But a message is not a slash command, so 
 | `context.update(...)` | changes the first answer | the same |
 | `context.open_form(...)` | opens a form | the person reads that they should use the slash command |
 | `context.fetch_permissions()` | Discord has sent them already | asks Discord, so it is a little slower |
+| an option for a channel | Discord offers the channels | Phobos asks Discord whether the person sees the channel |
 | a check says no, or an option is wrong | only the person reads why | the bot replies in the channel |
 | the command does not answer | the person reads `Done.` | nothing happens |
 
@@ -279,6 +281,15 @@ The person has written more words than the command has options. If one option sh
 ### `` `who` must be a mention of someone who is in this server. ``
 
 An option with the type `models.Member` needs a real mention in chat. If an ID should work too, take `commands.UserId`.
+
+### `` `where` must be a channel of this server that you can see. ``
+
+The channel is in another server, it is hidden from this person, or it does not exist. The answer is always the same, so that nobody can find out which channels there are. If the person does see the channel, there are two more reasons:
+
+- The bot cannot look. It must see the channel too, and in a voice channel it needs the permission Connect.
+- It is a private thread. Phobos cannot know who has an invitation. So only people with the permission Manage Threads can name one from outside. Inside the thread, everybody can.
+
+If Discord cannot answer Phobos at that moment, the command does not run either. The person reads `Something went wrong.`, and the log says why. [`handles_errors`](errors-and-logging.md#handle-an-error-yourself) gets no such error, because the command has not begun.
 
 ### `A chat message cannot open a form, so please use the slash command instead.`
 

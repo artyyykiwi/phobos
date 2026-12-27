@@ -257,7 +257,7 @@ class Song(components.Menu[components.Empty]):
 menu = Song.build(components.Empty(), choices=["Moonlight", "Orbit"])
 ```
 
-`max_values` lets people pick several at once, and `min_values` says how many they must pick at least. `values` always holds what they picked, in a tuple. With `min_values = 0`, it can be empty.
+`max_values` lets people pick several at once, and `min_values` says how many they must pick at least. If `build` gets fewer choices than that, it raises an error. `values` always holds what they picked, in a tuple. With `min_values = 0`, it can be empty.
 
 Each line can also have a small text below it, or an emoji. For that, give a copy of the menu its [`models.SelectOption`][phobos.models.SelectOption] objects:
 

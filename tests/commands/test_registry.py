@@ -8,6 +8,7 @@ from typing import Annotated, Any, override
 import pytest
 
 from phobos import commands
+from phobos import components
 from phobos import errors
 from phobos import events
 from phobos import hooks
@@ -328,6 +329,93 @@ async def test_a_plugin_that_is_off_in_one_server_refuses_there(
     }
     assert open_in == [21, None]
     assert log == ["plugin", "plugin"]  # Nothing of it runs in server 20.
+
+
+class Notes(list[str]):
+    """A tracker that writes everything down. It starts empty."""
+
+    @contextlib.asynccontextmanager
+    async def note(self, name: str):
+        self.append(f"{name} starts")
+        try:
+            yield
+        finally:
+            self.append(f"{name} ends")
+
+    def track(self, context: interactions.Context):
+        return self.note("work")
+
+    def hold(self):
+        return self.note("use")
+
+
+@pytest.mark.parametrize("way", ["command", "button"])
+async def test_a_tracker_hears_about_the_work_and_the_whole_use(
+    calls, way
+) -> None:
+    notes = Notes()
+
+    @commands.command()
+    async def play(context: interactions.Context) -> None:
+        """Fail."""
+        raise LookupError("here")
+
+    @components.button("play", "Play", components.Empty)
+    async def again(
+        context: interactions.Context, state: components.Empty
+    ) -> None:
+        raise LookupError("here")
+
+    async def report(context: interactions.Context, error: Exception) -> None:
+        notes.append("error function")
+
+    custom_id = again.build(components.Empty()).custom_id
+    click = {"custom_id": custom_id, "component_type": 2}
+    make, thing, event = {
+        "command": (commands.CommandRegistry, play, used("play")),
+        "button": (
+            components.ComponentRegistry,
+            again,
+            used("", type=3, data=click),
+        ),
+    }[way]
+    thing.handles_errors(report)
+    registry = make(calls, hooks=[lambda _: notes.note("bot")])
+    registry.add(thing, hooks=[lambda _: notes.note("plugin")], tracker=notes)
+
+    await registry.handle(event)
+
+    assert notes == [
+        *("use starts", "bot starts", "work starts", "plugin starts"),
+        *("plugin ends", "work ends", "bot ends"),
+        *("error function", "use ends"),
+    ]
+
+
+async def test_a_tracker_hears_about_suggestions(registry, calls) -> None:
+    notes = Notes()
+
+    @commands.command()
+    async def find(
+        context: interactions.Context,
+        name: Annotated[str, commands.string("Who", autocomplete=True)],
+    ) -> None:
+        """Find a person."""
+
+    @find.suggests
+    async def suggest(option: str, text: str) -> list[str]:
+        notes.append("suggests")
+        return ["ada"]
+
+    registry.add(commands.Group("people", "People", [find]), tracker=notes)
+    option = {"name": "name", "type": 3, "value": "a", "focused": True}
+    inner = {"name": "find", "type": 1, "options": [option]}
+    data = {"id": "3", "name": "people", "type": 1, "options": [inner]}
+
+    await registry.handle(used("", type=4, data=data))
+
+    assert notes == ["work starts", "suggests", "work ends"]
+    assert len(calls.answers) == 1
 
 
 def test_a_decorator_returns_the_command(registry) -> None:

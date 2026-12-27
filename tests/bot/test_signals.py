@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import inspect
+import logging
 import signal
 import sys
 import threading
@@ -342,6 +343,63 @@ def test_a_signal_while_the_bot_is_prepared_ends_it_too(old_handlers) -> None:
     app.run(prepare)  # It connects to nothing, and it raises nothing.
 
     assert notes == ["first loads", "first unloads"]
+
+
+@pytest.mark.parametrize("number", [signal.SIGTERM, signal.SIGINT])
+def test_a_signal_while_a_timeout_ends_is_not_lost(
+    old_handlers, caplog, number
+) -> None:
+    app = bot.Bot(bot_room.TOKEN)
+    notes: list[str] = []
+
+    async def connect() -> None:
+        try:
+            await asyncio.Event().wait()
+        finally:
+            signal.raise_signal(number)
+            await asyncio.sleep(0.1)  # Closing takes a moment.
+            notes.append("closed")
+
+    async def prepare() -> None:
+        with contextlib.suppress(TimeoutError):
+            async with asyncio.timeout(0.01):
+                await connect()
+        notes.append("starts without a database")
+        await fake_discord.until(lambda: False, seconds=3)
+
+    with caplog.at_level(logging.INFO):
+        app.run(prepare)  # It connects to nothing, and it raises nothing.
+
+    assert notes == ["closed", "starts without a database"]
+    assert caplog.text.count("The bot ends. Press Ctrl+C again") == 1
+
+
+def test_who_takes_back_the_cancel_can_still_clean_up(old_handlers) -> None:
+    app = bot.Bot(bot_room.TOKEN)
+    notes: list[str] = []
+
+    async def save(name: str) -> None:
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            # Python's own pages say so, for those who go on after it.
+            asyncio.current_task().uncancel()
+            await asyncio.sleep(0.3)
+            notes.append(name)
+            asyncio.current_task().cancel()
+            await asyncio.sleep(0)
+
+    async def prepare() -> None:
+        tasks.append(asyncio.create_task(save("forgotten task")))
+        asyncio.get_running_loop().call_soon(
+            signal.raise_signal, signal.SIGTERM
+        )
+        await save("prepare")
+
+    tasks: list[asyncio.Task[None]] = []
+    app.run(prepare)
+
+    assert notes == ["prepare", "forgotten task"]
 
 
 def test_run_works_in_another_thread_without_signals() -> None:

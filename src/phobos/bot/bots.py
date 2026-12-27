@@ -88,22 +88,27 @@ class Bot(plugins_lib.FeatureHolder):
                 a terminal.
 
         Raises:
-            errors.CommandError: A check or a hook could not work.
+            errors.CommandError: A check or a hook could not work, or
+                it stands in the class of the bot.
             ValueError: The token is missing, or `gateway_client` has
                 other intents.
         """
-        secret = models.Secret.from_token(token)
+        # First hidden, then checked: some tools print the variables of
+        # a function that failed.
+        token = models.Secret(token) if isinstance(token, str) else token
+        _check_class(type(self))
+        token = models.Secret.from_token(token)
         if gateway_client is None:
             if intents is None:
                 intents = intents_lib.UNPRIVILEGED
-            gateway_client = gateway.GatewayClient(secret, intents=intents)
+            gateway_client = gateway.GatewayClient(token, intents=intents)
         elif intents is not None and intents != gateway_client.intents:
             raise ValueError(
                 "The bot and its gateway_client have different intents. "
                 "Leave out the `intents` of the bot."
             )
         if rest_client is None:
-            rest_client = restful.RESTClient(secret)
+            rest_client = restful.RESTClient(token)
 
         self.gateway = gateway_client
         """What brings the events. It can also join voice channels."""
@@ -333,3 +338,26 @@ def _is_in_loop() -> bool:
     except RuntimeError:
         return False
     return True
+
+
+def _check_class(kind: type[Bot]) -> None:
+    """Refuses settings in a class, because `Bot` would ignore them.
+
+    A plugin and a group read them there. So a bot that should be only
+    for its owner would be open for everybody.
+
+    Raises:
+        errors.CommandError: There is one.
+    """
+    for setting in ("checks", "hooks"):
+        if hasattr(kind, setting):
+            raise errors.CommandError(
+                f"{kind.__name__}: a bot does not read {setting} from its "
+                f"class. Pass them on with super().__init__(token, {setting}="
+                "[...])."
+            )
+    if hasattr(kind, "ephemeral"):
+        raise errors.CommandError(
+            f"{kind.__name__}: a bot has no ephemeral, so it would change "
+            "nothing. Write it into each command."
+        )

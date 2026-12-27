@@ -339,6 +339,10 @@ async def test_people_channels_and_roles_as_a_mention_or_an_id(room) -> None:
         """Give a role."""
         got.append((who, where, what))
 
+    room.discord.add_channel(8)
+    sees = int(permissions.Permissions.VIEW_CHANNEL)
+    room.discord.permissions[8, room.ada.id] = sees
+
     await room.say("!give <@7> <#8> <@&9>")
     await room.say("!give <@!7> 8 9")
     await room.say("!give 7 <#8>")

@@ -284,6 +284,15 @@ async def test_checks_and_hooks_of_the_bot_go_around_all_it_does(
     assert order == for_command
 
 
+@pytest.mark.parametrize("setting", ["checks", "hooks", "ephemeral"])
+def test_a_setting_in_the_class_of_a_bot_is_refused(setting) -> None:
+    """Without this, a bot that is only for its owner is for everybody."""
+    mine = type("MyBot", (bot.Bot,), {setting: (hooks.guild_only,)})
+
+    with pytest.raises(errors.CommandError, match=f"^MyBot: .*{setting}"):
+        mine("a-token")
+
+
 async def test_with_a_prefix_commands_also_work_in_chat(room, caplog) -> None:
     app = room.make_bot(prefix="!")
 

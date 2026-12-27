@@ -35,7 +35,7 @@ _SORRY: Final = (
 
 
 class ChatCalls(Protocol):
-    """The calls that answer a chat message.
+    """The calls that read and answer a chat message.
 
     `RESTClient` has them. Any other object with them works too.
     """
@@ -62,6 +62,10 @@ class ChatCalls(Protocol):
 
     async def open_direct_message(self, user_id: int) -> models.Channel:
         """Returns the channel for direct messages with a person."""
+        ...
+
+    async def get_channel(self, channel_id: int) -> models.Channel:
+        """Returns a channel or a thread, with the ID of its server."""
         ...
 
     async def fetch_permissions(

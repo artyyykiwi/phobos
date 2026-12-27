@@ -659,12 +659,30 @@ class Quiz(components.Menu[components.Empty]):
         await context.respond(" ".join(values))
 
 
+def fold(*parts: models.Component) -> models.Collapsible:
+    """Hides parts under the second of two titles."""
+    first = models.CollapsibleItem(
+        label="Rules", components=(layouts.text("Pick two."),)
+    )
+    second = models.CollapsibleItem(label="Quiz", components=parts)
+    return models.Collapsible(items=(first, second))
+
+
+@pytest.mark.parametrize(
+    "place",
+    [
+        layouts.layout,
+        lambda row: layouts.layout(layouts.box(row)),
+        lambda row: layouts.layout(fold(row)),
+        lambda row: layouts.layout(layouts.box(fold(row))),
+    ],
+)
 async def test_a_menu_can_get_its_choices_when_it_is_built(
-    discord, rest, registry, ada
+    discord, rest, registry, ada, place
 ) -> None:
     registry.add(Quiz())
     menu = Quiz.build(components.Empty(), choices=["one", "two"])
-    await rest.send(5, layouts.layout(layouts.box(layouts.row(menu))))
+    await rest.send(5, place(layouts.row(menu)))
     (message,) = discord.channels[5]
 
     await registry.handle(read(ada.pick(message, "two", "one")))

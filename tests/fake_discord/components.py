@@ -32,6 +32,8 @@ def list_parts(parts: list[Json]) -> Iterator[Json]:
         inner = [part.get("component"), part.get("accessory")]
         yield from list_parts([one for one in inner if one])
         yield from list_parts(part.get("components") or [])
+        for item in part.get("items") or []:  # Titles that hide parts.
+            yield from list_parts(item.get("components") or [])
 
 
 def find_message_problems(parts: list[Json]) -> Problems:

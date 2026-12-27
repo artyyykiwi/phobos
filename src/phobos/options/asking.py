@@ -256,6 +256,10 @@ def channel(
 ) -> base.Option[Any]:
     """Asks for a channel. The command gets the ID.
 
+    In chat, it must be a channel of the same server that the person can
+    see. What else they may do there, the command has to ask, because
+    `hooks.Needs` looks only at the channel where they use the command.
+
     Args:
         description: What people read beside the option.
         default: `None` means that people may leave it out.

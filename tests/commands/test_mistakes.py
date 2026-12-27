@@ -417,6 +417,52 @@ def test_a_group_that_grows_too_large_later_raises_before_the_upload(
         registry.payload()
 
 
+class Everywhere(commands.Command):
+    """Has 7,701 characters, or more in the longest other languages."""
+
+    name = "x"
+    description = "y" * 100
+    more = 0
+
+    @override
+    def to_model(self) -> models.ApplicationCommand | None:
+        german, french = models.Locale.GERMAN, models.Locale.FRENCH
+        choice = models.CommandChoice(
+            name="n" * 100,
+            value="v" * 80,
+            name_localizations={german: "n", french: "n" * (100 + self.more)},
+        )
+        option = models.CommandOption(
+            type=models.OptionType.STRING,
+            name="o" * 20,
+            name_localizations={french: "o" * (20 + self.more)},
+            description="d" * 80,
+            description_localizations={german: "d" * (80 + self.more)},
+            choices=(choice,) * 10,
+        )
+        return models.ApplicationCommand(
+            name=self.name, description=self.description, options=(option,) * 4
+        )
+
+    @override
+    async def run(self, context: interactions.Context) -> None:
+        """Does nothing."""
+
+
+def test_the_longest_language_counts_for_the_size(registry) -> None:
+    """Discord takes the longest text of each field, and only that."""
+    fits, too_large = Everywhere(), Everywhere()
+    size = 1 + 100 + 4 * (20 + 80 + 10 * (100 + 80))
+    fits.more = (8000 - size) // 48
+    too_large.more = fits.more + 1
+
+    registry.add(fits)()
+    with pytest.raises(
+        errors.CommandError, match=f"have {size + 48 * too_large.more} char"
+    ):
+        registry.add(too_large)
+
+
 def test_a_command_with_a_run_of_its_own_kind_is_no_mistake(registry) -> None:
     class Own(commands.RunnableCommand):
         command_type = models.CommandType.CHAT_INPUT

@@ -13,6 +13,8 @@ import sys
 import threading
 import time
 
+from aiohttp import test_utils
+from aiohttp import web
 import davey
 import pytest
 
@@ -760,6 +762,32 @@ async def test_a_server_that_only_accepts_ends_the_call(server, monkeypatch):
         ) as call:
             with pytest.raises(errors.VoiceClosedError, match=r"within 0\.1"):
                 await asyncio.wait_for(anext(aiter(call)), 5)
+
+
+async def test_a_redirect_is_not_followed(server):
+    # The other server would get the token of the call.
+    async def answer(request: web.Request) -> web.Response:
+        there = server.url.replace("ws://", "http://")
+        moved = web.StreamResponse(status=302, headers={"Location": there})
+        await moved.prepare(request)
+        # The rest never comes, so only the client can end this.
+        await asyncio.Event().wait()
+        return moved
+
+    app = web.Application()
+    app.router.add_get("/", answer)
+    async with (
+        test_utils.TestServer(app) as moved,
+        join(server, BOT, endpoint=f"ws://127.0.0.1:{moved.port}") as call,
+    ):
+        with pytest.raises(errors.VoiceClosedError) as caught:
+            await asyncio.wait_for(anext(aiter(call)), 5)
+
+    assert str(caught.value).startswith(
+        "The call is over. The voice server points to another address (status "
+        "302)"
+    )
+    assert server.callers == []
 
 
 async def test_a_call_may_last_longer_than_joining(server, monkeypatch):

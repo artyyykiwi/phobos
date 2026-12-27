@@ -37,6 +37,9 @@ _FILLED: Final[Mapping[MenuKind, type[models.SelectMenu]]] = {
 }
 """The menus that Discord fills."""
 
+_MOST_CHOICES: Final = 25
+"""How many a menu can offer, and how many people can pick."""
+
 
 class Menu[S: models.Model](base.StatefulComponent[S]):
     """A menu. `build` makes one for a message."""
@@ -95,8 +98,9 @@ class Menu[S: models.Model](base.StatefulComponent[S]):
 
         Raises:
             errors.PayloadTooLargeError: The state is too large.
-            errors.ComponentError: A value cannot travel in it, or it is
-                not clear what people can pick.
+            errors.ComponentError: A value cannot travel in it, it is
+                not clear what people can pick, or there are fewer
+                choices than `min_values`.
         """
         if choices is not None and cls.choices:
             raise errors.ComponentError(
@@ -111,7 +115,9 @@ class Menu[S: models.Model](base.StatefulComponent[S]):
         cls, custom_id: str, choices: options_lib.Choices[str]
     ) -> models.SelectMenu:
         try:
-            menu = _begin(cls.kind, choices, cls.max_values)
+            menu = _begin(
+                cls.kind, choices, least=cls.min_values, most=cls.max_values
+            )
         except ValueError as error:
             raise errors.ComponentError(
                 f"The menu {cls.name!r} cannot work. {error}"
@@ -168,18 +174,26 @@ class Menu[S: models.Model](base.StatefulComponent[S]):
                 f"{self.kind!r} cannot be its kind. Use a "
                 "components.MenuKind, such as MenuKind.USER.",
             )
-        needs_choices = self.kind not in _FILLED and not self.choices
-        choices = ("sample",) if needs_choices else self.choices
+        choices = self.choices
+        if self.kind not in _FILLED and not choices:
+            # `build` gets the real ones. With fewer than `min_values`,
+            # a good menu would look wrong here.
+            count = max(1, min(self.max_values, _MOST_CHOICES))
+            choices = [f"sample {number}" for number in range(count)]
         base.check_look(self, self._draw(self.name, choices))
 
 
 def _begin(
-    kind: MenuKind, choices: options_lib.Choices[str], most: int
+    kind: MenuKind,
+    choices: options_lib.Choices[str],
+    *,
+    least: int,
+    most: int,
 ) -> models.SelectMenu:
     """Makes a menu that only knows what people can pick.
 
     Raises:
-        ValueError: The choices are missing, wrong or too much.
+        ValueError: The choices are missing, wrong, too many or too few.
     """
     options = list_options(choices)
     if kind in _FILLED:
@@ -192,6 +206,13 @@ def _begin(
         raise ValueError(
             "It has no choices. Write them into the class, or give them to "
             "build."
+        )
+    # If `least` itself is wrong, more choices would not help. The check
+    # of the whole menu finds that.
+    if len(options) < least <= min(most, _MOST_CHOICES):
+        raise ValueError(
+            f"People must pick at least {least}, but it offers only "
+            f"{len(options)}. Give it more choices, or lower min_values."
         )
     # With choices from a database, there can be fewer.
     return models.StringSelect(
@@ -266,3 +287,6 @@ def _flatten(parts: Iterable[models.Component]) -> Iterator[models.Component]:
         yield part
         if isinstance(part, models.ActionRow | models.Container):
             yield from _flatten(part.components)
+        elif isinstance(part, models.Collapsible):
+            for item in part.items:
+                yield from _flatten(item.components)

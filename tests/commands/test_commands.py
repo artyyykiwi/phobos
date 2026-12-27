@@ -1,7 +1,7 @@
 """People use commands, and each of them gets the right answer."""
 
 import asyncio
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Sequence
 import json
 from typing import Annotated, Literal, override
 
@@ -12,6 +12,7 @@ from fake_discord import rest as fake_rest
 from phobos import commands
 from phobos import errors
 from phobos import events
+from phobos import hooks
 from phobos import interactions
 from phobos import models
 from phobos import restful
@@ -490,6 +491,40 @@ async def test_suggestions_are_only_for_people_who_may_use_the_command(
         assert ada.answer["data"]["choices"]
     await registry.handle(read(ada.use("play", song="song 1")))
     assert ada.answer["message"]["content"] == "song 1"
+
+
+async def test_checks_guard_suggestions_but_hooks_do_not_run_for_them(
+    rest, registry, ada
+) -> None:
+    log: list[str] = []
+
+    async def owner_only(context: interactions.Context) -> None:
+        raise errors.CheckFailedError("Only my owner may do that.")
+
+    @hooks.hook
+    async def closed(context: interactions.Context) -> AsyncGenerator[None]:
+        log.append("hook")
+        raise errors.CheckFailedError("Only my owner may do that.")
+        yield
+
+    guarded = commands.Group("safe", "Safe", [Play()], checks=[owner_only])
+    registry.add(guarded, hooks=[closed])
+    registry.add(commands.Group("open", "Open", [Play()], hooks=[closed]))
+    await upload(registry, rest)
+
+    counts = {}
+    for name in ("safe", "open"):
+        await registry.handle(read(ada.type(f"{name} play", "song", "")))
+        counts[name] = len(ada.answer["data"]["choices"])
+    assert counts == {"safe": 0, "open": 25}
+    assert log == []
+
+    # Nobody can use either of them.
+    for name in ("safe", "open"):
+        await registry.handle(read(ada.use(f"{name} play")))
+        said = ada.answer["message"]["content"]
+        assert said == "Only my owner may do that."
+    assert log == ["hook", "hook"]
 
 
 class Wave(commands.UserCommand):

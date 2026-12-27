@@ -413,3 +413,48 @@ async def test_a_right_click_can_be_tested_too() -> None:
     assert [call.name for call in moderator.rest.calls] == ["pin_message"]
     with pytest.raises(errors.NotConnectedError):
         await message.pin()
+
+
+LONG = "x" * 3000
+
+
+@pytest.mark.parametrize(
+    "act",
+    [
+        lambda message: message.edit(LONG),
+        lambda message: message.reply(LONG),
+        lambda message: message.respond(layouts.Message(content=LONG)),
+        lambda message: message.author.send(LONG),
+        lambda message: message.author.send(" "),
+    ],
+)
+async def test_a_message_that_discord_would_refuse_fails_in_a_test(
+    act,
+) -> None:
+    @commands.command()
+    async def write(context: interactions.Context) -> None:
+        """Write something that is too long or empty."""
+        await act(context.rest.connect(MESSAGE))
+        await context.respond("Done.")
+
+    ada = testing.FakeContext()
+
+    with pytest.raises(errors.InvalidMessageError, match="would refuse"):
+        await testing.run(write, ada)
+
+    sent = [call.name for call in ada.rest.calls]
+    assert sent in ([], ["open_direct_message"])  # Never the message.
+
+
+async def test_a_post_in_a_forum_is_looked_at_too() -> None:
+    rest = testing.FakeRESTClient(guild_id=20)
+    forum = rest.connect(models.Channel(id=3))
+
+    with pytest.raises(errors.InvalidMessageError, match="limit is 2000"):
+        await forum.create_post("Title", LONG)
+    with pytest.raises(errors.InvalidMessageError, match="stickers: 4"):
+        await forum.create_post("Title", "x", stickers=[1, 2, 3, 4])
+    await forum.create_post("Title", "", stickers=[7])
+
+    (call,) = rest.calls
+    assert call.arguments == (3, "Title", "")

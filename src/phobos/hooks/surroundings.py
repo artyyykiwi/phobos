@@ -2,7 +2,7 @@
 
 from collections.abc import Callable, Coroutine, Sequence
 import contextlib
-from typing import Any
+from typing import Any, Protocol
 
 import msgspec
 
@@ -13,6 +13,31 @@ from phobos.hooks import checks as checks_lib
 from phobos.hooks import limits
 
 
+class Tracker(Protocol):
+    """Knows what people use at this moment, for example of a plugin.
+
+    So a plugin can wait for the last ones before it closes anything.
+    """
+
+    def track(
+        self, context: interactions.Context, /
+    ) -> contextlib.AbstractAsyncContextManager[object]:
+        """Goes around the work itself, or around the suggestions.
+
+        Args:
+            context: Who wants it.
+        """
+        ...
+
+    def hold(self) -> contextlib.AbstractAsyncContextManager[object]:
+        """Goes around a whole use.
+
+        That is the work with all its hooks, then its error function,
+        and then the answer about the error.
+        """
+        ...
+
+
 class Surroundings(msgspec.Struct, frozen=True, kw_only=True, eq=False):
     """Who may use something, where, and what runs around it."""
 
@@ -20,6 +45,27 @@ class Surroundings(msgspec.Struct, frozen=True, kw_only=True, eq=False):
     hooks: Sequence[around.Hook] = ()
     is_enabled: Callable[[int], bool] | None = None
     """Whether it works in a server. Without it, it works everywhere."""
+
+    tracker: Tracker | None = None
+    """What counts the uses. Without it, nobody does."""
+
+    def hold(self) -> contextlib.AbstractAsyncContextManager[object]:
+        """Goes around a whole use, with its error function."""
+        if self.tracker is None:
+            return contextlib.nullcontext()
+        return self.tracker.hold()
+
+    def track_suggestions(
+        self, context: interactions.Context
+    ) -> contextlib.AbstractAsyncContextManager[object]:
+        """Goes around suggestions, because hooks do not.
+
+        Args:
+            context: Who types something.
+        """
+        if self.tracker is None:
+            return contextlib.nullcontext()
+        return self.tracker.track(context)
 
     def check_server(self, context: interactions.Context) -> None:
         """Looks whether it works in this server.

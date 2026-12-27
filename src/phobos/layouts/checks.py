@@ -212,6 +212,11 @@ def _check_part(part: models.Component) -> Iterator[str]:
         yield from _count(
             "texts in a section", part.components, limits.SECTION_TEXTS
         )
+        if part.accessory is None:
+            yield (
+                "layouts.section: it needs a picture or a button beside it. "
+                "For text alone, use layouts.text"
+            )
     elif isinstance(part, models.TextDisplay):
         yield from _need("layouts.text", part.content)
     elif isinstance(part, models.Button):

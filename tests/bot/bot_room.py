@@ -82,7 +82,7 @@ class Room:
         return [
             [command["name"] for command in call.json]
             for call in self.api.calls
-            if call.path == "/applications/9/commands"
+            if (call.method, call.path) == ("PUT", "/applications/9/commands")
         ]
 
 

@@ -16,6 +16,7 @@ from phobos import interactions
 from phobos import listeners
 from phobos import models
 from phobos.chat import contexts
+from phobos.chat import places
 from phobos.chat import reading
 
 _log = logging.getLogger(__name__)
@@ -61,7 +62,8 @@ class ChatReader(listeners.Listener):
 
         Args:
             registry: The commands.
-            rest: What sends the answers, such as a `RESTClient`.
+            rest: What sends the answers and asks about channels, such
+                as a `RESTClient`.
             prefix: What stands before a command, such as `!`. It can be
                 a list. Without it, people must mention the bot.
 
@@ -186,17 +188,22 @@ class ChatReader(listeners.Listener):
         size = len(found.path)
         text = "".join(order.text.split(maxsplit=size)[size:])
         options = found.command.options
+        # What the command itself refuses goes the same way.
+        context.is_private = found.command.ephemeral
         try:
             values = reading.read_all(
                 options, text, event.attachments, event.mentions
             )
+            await interactions.perform(
+                places.check_channels(values, event, self._rest)
+            )
         except errors.BadValueError as refusal:
-            # What the command itself refuses goes the same way.
-            context.is_private = found.command.ephemeral
             usage = order.opening + reading.write_usage(found.path, options)
             await self._explain(f"{refusal} Usage: `{usage}`", found, context)
-            return
-        await self._registry.run(found, context, values)
+        except Exception as error:  # `ChatCalls` can be any object.
+            await self._refuse(error, found, context)
+        else:
+            await self._registry.run(found, context, values)
 
     async def _explain(
         self, text: str, found: _Found, context: interactions.Context
@@ -205,10 +212,19 @@ class ChatReader(listeners.Listener):
         # The problem comes first, so the end can go. This also shortens
         # all the space that someone wrote after the prefix.
         short = textwrap.shorten(text, _LONGEST_ANSWER, placeholder=" ...")
+        await self._refuse(errors.BadValueError(short), found, context)
+
+    async def _refuse(
+        self, problem: Exception, found: _Found, context: interactions.Context
+    ) -> None:
+        """Ends the use of a command with an error, before it has begun.
+
+        The person reads a refusal. The log gets everything else.
+        """
 
         async def refuse() -> None:
             found.check_server(context)
-            raise errors.BadValueError(short)
+            raise problem
 
         await self._supervisor.run(
             refuse, context, name=f"!{' '.join(found.path)}"

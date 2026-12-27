@@ -4,7 +4,8 @@ import asyncio
 from collections.abc import Callable, Coroutine, Sequence
 import contextlib
 import logging
-from typing import Any, Protocol, TypeGuard, overload, override
+import random
+from typing import Any, Final, Protocol, TypeGuard, overload, override
 
 import msgspec
 
@@ -23,6 +24,9 @@ from phobos.plugins.running import turns as turns_lib
 from phobos.plugins.running import uses as uses_lib
 
 _log = logging.getLogger(__name__)
+
+_BEAT: Final = 0.05
+"""The seconds between two looks at a job that must end, on average."""
 
 
 class Registries(msgspec.Struct, frozen=True, kw_only=True, eq=False):
@@ -49,9 +53,10 @@ class Scope(holders.FeatureHolder):
     """Everything that one plugin has started.
 
     When the plugin unloads, new events, commands and clicks stay out.
-    Those that run already get some seconds to finish. Then the rest
-    ends, the newest first: a timer or a job is cancelled, and what came
-    in through `enter` closes.
+    Those that run already get some seconds to finish, with their error
+    functions and suggestions. Then the rest ends, the newest first: a
+    timer or a job is cancelled, and what came in through `enter`
+    closes.
 
     `on_load` gets the scope. You can keep it, and use it as long as the
     plugin is loaded.
@@ -161,14 +166,26 @@ class Scope(holders.FeatureHolder):
         async def stop(_failure: BaseException | None) -> None:
             # A second cancel cuts off how the job cleans up. So it
             # comes late, but it comes also if nobody waits here then.
-            if not task.cancelling():
-                task.cancel()
             loop = asyncio.get_running_loop()
             again = loop.call_later(self._patience, _cancel_again, task)
             task.add_done_callback(lambda _: again.cancel())
-            _, running = await asyncio.wait([task], timeout=2 * self._patience)
-            if running:
-                raise TimeoutError("It was cancelled twice, but still runs.")
+            end = loop.time() + 2 * self._patience
+            is_cancelled = False
+            while True:
+                # A timeout that ends in the job looks like a cancel,
+                # but the job goes on after it. So this looks again, and
+                # not in a rhythm that the job could have too.
+                if not (is_cancelled or task.cancelling()):
+                    is_cancelled = True
+                    task.cancel()
+                beat = min(_BEAT, self._patience) * random.uniform(0, 2)
+                _, running = await asyncio.wait([task], timeout=beat)
+                if not running:
+                    return
+                if loop.time() >= end:
+                    raise TimeoutError(
+                        "It was cancelled twice, but still runs."
+                    )
 
         forget = self._cleanup.add_ending(task.get_name(), stop)
         task.add_done_callback(_log_error)
@@ -198,8 +215,9 @@ class Scope(holders.FeatureHolder):
             registry.add(
                 command,
                 checks=self._owner.checks,
-                hooks=(self._uses.track, *self._owner.hooks),
+                hooks=self._owner.hooks,
                 is_enabled=self._is_enabled,
+                tracker=self._uses,
             )
         )
 
@@ -215,8 +233,9 @@ class Scope(holders.FeatureHolder):
             registry.add(
                 component,
                 checks=self._owner.checks,
-                hooks=(self._uses.track, *self._owner.hooks),
+                hooks=self._owner.hooks,
                 is_enabled=self._is_enabled,
+                tracker=self._uses,
             )
         )
 

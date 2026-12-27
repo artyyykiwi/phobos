@@ -13,6 +13,7 @@ from phobos import models
 from phobos import permissions as permissions_lib
 from phobos.restful import answers
 from phobos.restful import calls
+from phobos.restful import entry_points
 from phobos.restful import history as history_lib
 from phobos.restful import routes
 from phobos.restful import uploads
@@ -372,10 +373,14 @@ class RESTClient(
     async def set_commands(
         self, application_id: int, payload: Sequence[object]
     ) -> None:
-        """Replaces all commands of the bot with these."""
-        await self.request(
-            "PUT", f"/applications/{application_id:d}/commands", json=payload
-        )
+        """Replaces all commands of the bot with these.
+
+        Only the command that opens the app's activity stays, because
+        Discord takes no list without it. To change or remove it, use
+        `edit_global_application_command` or
+        `delete_global_application_command`.
+        """
+        await entry_points.replace_commands(self, application_id, payload)
 
     async def create_answer(
         self,
@@ -404,10 +409,9 @@ class RESTClient(
         Raises:
             ValueError: This kind cannot have such data, or be private.
         """
-        path = f"/interactions/{interaction_id:d}/{token.reveal()}/callback"
         await self._call(
             calls.Call(
-                route=routes.Route("POST", path),
+                route=routes.to_interaction(interaction_id, token),
                 body=answers.write(kind, data, private=private),
                 is_idempotent=True,
                 done_code=_ANSWERED,
@@ -432,19 +436,17 @@ class RESTClient(
                 first one changes.
         """
         wanted = "@original" if message_id is None else f"{message_id:d}"
-        path = f"/webhooks/{application_id:d}/{token.reveal()}"
-        return await self._edit(
-            routes.Route("PATCH", f"{path}/messages/{wanted}", is_answer=True),
-            message,
+        route = routes.to_answer(
+            "PATCH", application_id, token, f"/messages/{wanted}"
         )
+        return await self._edit(route, message)
 
     async def delete_answer(
         self, application_id: int, token: models.Secret
     ) -> None:
         """Deletes the first answer. It also ends "thinking"."""
-        path = f"/webhooks/{application_id:d}/{token.reveal()}"
-        route = routes.Route(
-            "DELETE", f"{path}/messages/@original", is_answer=True
+        route = routes.to_answer(
+            "DELETE", application_id, token, "/messages/@original"
         )
         await self._call(calls.Call(route=route, done_code=_UNKNOWN_MESSAGE))
 
@@ -467,10 +469,9 @@ class RESTClient(
         """
         message = uploads.prepare(message)
         payload = layouts.MessagePayload.new(message, private=private)
-        path = f"/webhooks/{application_id:d}/{token.reveal()}"
         raw = await self._call(
             calls.Call(
-                route=routes.Route("POST", path, is_answer=True),
+                route=routes.to_answer("POST", application_id, token),
                 body=uploads.Body.with_files(payload, message.files),
             )
         )

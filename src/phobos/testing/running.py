@@ -1,6 +1,6 @@
 """Uses commands as a person would, but without any network."""
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 import itertools
 import re
 from typing import Any, Final, override
@@ -11,6 +11,8 @@ from phobos import errors
 from phobos import events
 from phobos import interactions
 from phobos import models
+from phobos import permissions
+from phobos import shared as shared_lib
 from phobos.testing import calls
 from phobos.testing import contexts
 
@@ -28,6 +30,10 @@ async def run(
     **options: object,
 ) -> list[contexts.Answer]:
     """Uses a slash command, with its checks and hooks.
+
+    The checks and hooks of its group or plugin do not run, because the
+    command does not know them. Give the whole group to `say`, and those
+    of the group run too.
 
     Example:
         answers = await testing.run(add, a=2, b=3)
@@ -82,6 +88,9 @@ async def say(
     context: contexts.FakeContext | None = None,
 ) -> list[str]:
     """Writes a chat message to a bot with the prefix `!`.
+
+    The checks and hooks of a group run too. In a server, every channel
+    in the message counts as one that the person can see.
 
     Example:
         assert await testing.say("!add 2 3", add) == ["5"]
@@ -149,12 +158,16 @@ class _Stage:
         supervisor = interactions.Supervisor()
         supervisor.error_handler = self._keep_error
         self.registry = commands_lib.CommandRegistry(
-            _NO_CALLS, supervisor=supervisor
+            _NO_CALLS, shared=_Everything(), supervisor=supervisor
         )
-        for kind, value in context.shared.items():
-            self.registry.shared.put(kind, value)
         for command in commands:
             self.registry.add(command)
+        # No shared value can help against these, so they come first.
+        if mistakes := self.registry.list_missing():
+            raise errors.CommandError(" ".join(mistakes))
+        self.registry.shared = shared_lib.Values()
+        for kind, value in context.shared.items():
+            self.registry.shared.put(kind, value)
         if missing := self.registry.list_missing():
             raise errors.NotSharedError(
                 f"{' '.join(missing)} In a test, that is "
@@ -175,6 +188,35 @@ class _Stage:
         self._error = error
 
 
+class _Everything(shared_lib.Values):
+    """Says that every value is there, so only other mistakes count."""
+
+    @override
+    def list_missing(self, owner: str, needs: Mapping[str, type]) -> list[str]:
+        return []
+
+
+class _Channels:
+    """Says that every channel is in this server, and can be seen."""
+
+    def __init__(self, guild_id: models.Snowflake | None) -> None:
+        """Remembers the server."""
+        self._guild_id = guild_id
+
+    async def get_channel(self, channel_id: int) -> models.Channel:
+        """Returns any channel."""
+        return models.Channel(
+            id=models.Snowflake(channel_id), guild_id=self._guild_id
+        )
+
+    async def fetch_permissions(
+        self, channel_id: int, user_id: int
+    ) -> permissions.Permissions:
+        """Returns only that the person sees the channel."""
+        del channel_id, user_id
+        return permissions.Permissions.VIEW_CHANNEL
+
+
 class _Reader(chat.ChatReader):
     """Reads a message as usual, but answers into a fake context."""
 
@@ -184,7 +226,8 @@ class _Reader(chat.ChatReader):
         context: contexts.FakeContext,
     ) -> None:
         """Remembers who writes."""
-        super().__init__(registry, _NO_CALLS, prefix=_PREFIX)
+        rest: Any = _Channels(context.guild_id)  # Nothing else asks.
+        super().__init__(registry, rest, prefix=_PREFIX)
         self._context = context
 
     @override

@@ -187,6 +187,72 @@ async def test_the_context_brings_the_shared_values() -> None:
         await testing.run(show)
 
 
+async def test_only_a_missing_value_is_a_not_shared_error() -> None:
+    song = commands.string("Which", autocomplete=True)
+
+    @commands.command(options={"song": song})
+    async def play(context, song, db: shared.Shared[Database]) -> None:
+        """Play a song."""
+
+    empty = commands.Group("music", "Music")
+    # The value is there, and it could not help here anyway.
+    context = testing.FakeContext(shared={Database: Database()})
+
+    for ada in (context, None):
+        with pytest.raises(errors.CommandError) as caught:
+            await testing.run(play, ada, song="x")
+        assert "nobody suggests values" in str(caught.value)
+        assert "FakeContext" not in str(caught.value)
+        assert "Database" not in str(caught.value)
+    with pytest.raises(errors.CommandError, match="group without commands"):
+        await testing.say("!music", empty)
+
+    @play.suggests
+    async def find(option: str, text: str) -> list[str]:
+        return []
+
+    assert await testing.run(play, context, song="x") == []
+    with pytest.raises(errors.NotSharedError, match="no Database was shared"):
+        await testing.run(play, song="x")
+
+
+async def test_run_uses_only_the_command_but_say_its_group_too() -> None:
+    needs = hooks.Needs(permissions.Permissions.MANAGE_GUILD)
+    admin = commands.Group("admin", "Look after us", checks=[needs])
+
+    @admin.command()
+    async def rename(context: interactions.Context, name: str) -> None:
+        """Give the server another name."""
+        await context.respond("renamed")
+
+    (answer,) = await testing.run(rename, name="x")
+
+    assert answer.content == "renamed"
+    assert await testing.say("!admin rename x", admin) == [
+        "You need these permissions: Manage Guild."
+    ]
+
+
+async def test_a_channel_in_a_test_is_one_that_the_person_sees() -> None:
+    @commands.command()
+    async def post(
+        context: interactions.Context, where: commands.ChannelId, text: str
+    ) -> None:
+        """Write into a channel."""
+        await context.respond(f"{where}: {text}")
+
+    context = testing.FakeContext()
+    direct = testing.FakeContext(guild_id=None)
+
+    for place in ("<#7>", "7"):
+        text = f"!post {place} hi"
+        assert await testing.say(text, post, context=context) == ["7: hi"]
+    assert context.rest.calls == []  # The command has asked nothing.
+    # A direct message has no channels to choose from.
+    (answer,) = await testing.say("!post 7 hi", post, context=direct)
+    assert answer.startswith("`where` must be a channel of this server")
+
+
 async def test_one_context_can_be_used_several_times() -> None:
     context = testing.FakeContext()
 

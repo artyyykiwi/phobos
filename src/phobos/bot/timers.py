@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import Callable
 import logging
 from typing import Final, Self
+import weakref
 
 from phobos import tasks
 
@@ -19,6 +20,10 @@ class Timers:
     def __init__(self) -> None:
         """Starts without timers."""
         self._timers: list[tasks.Timer] = []
+        # Those that somebody took away. The last run of one can still
+        # clean up, and that keeps the timer alive. After it, this
+        # forgets the timer by itself.
+        self._stopped = weakref.WeakSet[tasks.Timer]()
         self._is_open = False
 
     def add(self, timer: tasks.Timer) -> Callable[[], None]:
@@ -34,6 +39,7 @@ class Timers:
         def remove() -> None:
             if timer in self._timers:
                 self._timers.remove(timer)
+                self._stopped.add(timer)
                 timer.stop()
 
         return remove
@@ -50,8 +56,14 @@ class Timers:
         self._is_open = False
         for timer in self._timers:
             timer.stop()
+        # A copy, because a run may take its own timer away while this
+        # waits. One that somebody has started again is not ours.
+        timers = {
+            *self._timers,
+            *(timer for timer in self._stopped if not timer.is_running),
+        }
         deadline = asyncio.get_running_loop().time() + _PATIENCE
-        for timer in self._timers:
+        for timer in timers:
             try:
                 async with asyncio.timeout_at(deadline):
                     await timer.wait()

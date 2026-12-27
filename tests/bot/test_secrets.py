@@ -1,19 +1,57 @@
 """Nothing private reaches the log, also not at the level DEBUG."""
 
+from collections.abc import Callable
+from typing import Any
+
 import pytest
 
 from bot import bot_room
 from bot import stories
 import fake_discord
 from fake_discord import rest as fake_rest
+from models import variables
 from phobos import bot
 from phobos import components
 from phobos import errors
+from phobos import gateway
+from phobos import intents
 from phobos import interactions
 from phobos import restful
+from phobos import sharding
 
 SECRET = "s3cret"
 """It is in everything that a person or a bot writes here."""
+
+WRONG: Any = [1]
+"""No check, and no list of shards."""
+
+NOTHING = intents.Intents(0)
+
+MISTAKES: dict[str, Callable[[], object]] = {
+    "bot-line-break": lambda: bot.Bot(f"{SECRET}\n"),
+    "bot-check": lambda: bot.Bot(SECRET, checks=WRONG),
+    "bot-prefix": lambda: bot.Bot(SECRET, prefix=""),
+    "gateway-line-break": lambda: gateway.GatewayClient(
+        f"{SECRET}\n", intents=NOTHING
+    ),
+    "gateway-shard": lambda: gateway.GatewayClient(
+        SECRET, intents=NOTHING, shard=(3, 2)
+    ),
+    "gateway-url": lambda: gateway.GatewayClient(
+        SECRET, intents=NOTHING, url="https://discord.com"
+    ),
+    "shards-line-break": lambda: sharding.ShardedGateway(
+        f"{SECRET}\n", intents=NOTHING, count=1
+    ),
+    "shards-count": lambda: sharding.ShardedGateway(
+        SECRET, intents=NOTHING, count=0
+    ),
+    "rest-line-break": lambda: restful.RESTClient(f"{SECRET}\n"),
+    "webhook-url": lambda: restful.WebhookClient(
+        f"https://discord.com/api/webhooks/1/{SECRET}/slack"
+    ),
+}
+"""What goes wrong while a program starts, with a real token in it."""
 
 
 class Diary(components.Form[components.Empty]):
@@ -136,3 +174,14 @@ async def test_the_log_shows_no_token_and_no_text_of_a_person(
         *ada.tokens,
     ):
         assert private not in story.text + refused.text, private
+
+
+@pytest.mark.parametrize("name", MISTAKES)
+def test_a_mistake_at_the_start_leaves_no_token_in_a_variable(name) -> None:
+    # Some log tools print the variables of each function that failed.
+    with pytest.raises((ValueError, errors.PhobosError)) as caught:
+        MISTAKES[name]()
+
+    shown = variables.show(caught.value)
+    assert "self" in shown
+    assert SECRET not in shown

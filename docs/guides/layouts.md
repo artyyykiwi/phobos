@@ -113,7 +113,7 @@ await channel.send(base)
 | [`layouts.text`][phobos.layouts.text] | Text with Markdown. A line that starts with `#` and a space is a title. |
 | [`layouts.box`][phobos.layouts.box] | A frame with a color. A box cannot stand in another box. |
 | [`layouts.section`][phobos.layouts.section] | Up to three texts, with one picture or one button beside them. |
-| [`layouts.picture`][phobos.layouts.picture] | A picture: small beside a section, and large everywhere else. |
+| [`layouts.picture`][phobos.layouts.picture] | A picture: small beside a section, and large in a layout or a box. |
 | [`layouts.separator`][phobos.layouts.separator] | Space between two parts, with a line or without. |
 | [`layouts.row`][phobos.layouts.row] | Up to five buttons, or one menu. |
 
@@ -185,6 +185,8 @@ more = layouts.layout(
     files=[layouts.File(name="log.txt", data=b"Sol 1: dust")],
 )
 ```
+
+A `models.CollapsibleItem` holds the same parts as a box, but no other `models.Collapsible`. `layouts.picture` does not work there either, so use a `models.MediaGallery`, as above.
 
 ## A poll
 
@@ -262,7 +264,7 @@ await sent.edit(build_score(1))
 
 ## Phobos counts for you
 
-Discord has a limit for almost every part of a message. Phobos checks them before it sends anything, and names all problems at once. These are the ones that people meet first:
+Discord has a limit for almost every part of a message. Phobos knows most of them. It checks them before it sends anything, and names all problems at once. These are the ones that people meet first:
 
 | What | Limit |
 | --- | --- |
@@ -310,6 +312,10 @@ Write `datetime.datetime.now(datetime.UTC)` and not `datetime.datetime.now()`.
 ### `a button cannot stand in layouts.layout, only in layouts.row or layouts.section(beside=...)`
 
 Every part has its places. The error names the right ones.
+
+### `layouts.layout cannot hold str. Use parts such as layouts.text(...)`
+
+A text alone is no part. Write `layouts.text("Hello")`. A list is no part either, so write `layouts.row(yes, no)` and not `layouts.row([yes, no])`. If you already have a list, put a `*` in front of it: `layouts.layout(*parts)`.
 
 ### `400, code 50035. Invalid Form Body`
 

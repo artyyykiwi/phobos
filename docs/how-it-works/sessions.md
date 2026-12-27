@@ -248,6 +248,10 @@ This was Invalid Session, mostly because the old session is over. Phobos then st
 
 The computer has no internet, or it cannot find Discord. Phobos goes on trying, so you can repair the network and wait.
 
+### `Could not connect to Discord. The server points to another address (status 302)`
+
+Something answered, but it was not Discord's gateway. It said that the bot should go to another address. Phobos does not do that, because the other server would get the token. Look at `url`, if you have set it. If not, something in your network stands between the bot and Discord, such as a proxy.
+
 ### The bot answers everything twice
 
 It runs twice. Look for the old program on every computer where you have ever started it, and stop it. If you cannot find it, press **Reset Token** in the Developer Portal. Then the old one stops working, and only the program with the new token goes on.

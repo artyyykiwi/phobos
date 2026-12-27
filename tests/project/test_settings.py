@@ -367,8 +367,32 @@ def test_a_name_of_your_own_and_a_choice_of_classes_work(load):
         "`store.max_size` is unknown. Did you mean max-size?",
         "`store.path` is unknown.",
     )
-    with pytest.raises(errors.SettingsError, match=r"`store\.kind` is missin"):
+    with pytest.raises(errors.SettingsError) as caught:
         load('[store]\npath = "x"', Shop)
+    # Nobody knows which class was meant, so `path` may be right.
+    assert caught.value.problems == ("`store.kind` is missing.",)
+
+
+def test_a_single_class_needs_no_tag_and_a_wrong_name_is_still_found(load):
+    class Lite(models.Model, frozen=True, tag="lite", tag_field="kind"):
+        """The only one."""
+
+        path: str = "bot.db"
+
+    class Shop(models.Model, frozen=True):
+        """Has it twice."""
+
+        store: Lite
+        spare: Lite | None = None
+
+    text = '[store]\npath = "x"\n[spare]\npath = "y"'
+    assert load(text, Shop) == Shop(Lite(path="x"), Lite(path="y"))
+    with pytest.raises(errors.SettingsError) as caught:
+        load(text.replace("path", "paht"), Shop)
+    assert caught.value.problems == (
+        "`store.paht` is unknown. Did you mean path?",
+        "`spare.paht` is unknown. Did you mean path?",
+    )
 
 
 def test_a_check_of_your_own_names_its_place(load):

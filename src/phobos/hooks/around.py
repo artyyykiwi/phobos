@@ -23,6 +23,9 @@ def hook(
     that the second part also runs after an error. To refuse someone,
     raise `errors.CheckFailedError` before the `yield`.
 
+    Hooks do not run for suggestions, while someone still types. So a
+    rule about who may use a command belongs into a check.
+
     Raises:
         errors.CommandError: The function has no `yield` or no `async`.
     """

@@ -200,11 +200,13 @@ class Transport:
 
     def _write_headers(self, call: calls.Call) -> dict[str, str]:
         headers: dict[str, str] = {}
-        # A token in the path is enough, so the bot's stays at home.
-        if self._token is not None and not call.route.has_token:
-            headers["Authorization"] = "Bot " + self._token.reveal()
         if call.reason is not None:
             headers["X-Audit-Log-Reason"] = urllib.parse.quote(call.reason)
+        # The token comes last, because broken text can raise above, and
+        # some tools print the variables of a function that failed. A
+        # token in the path is enough, so the bot's stays at home.
+        if self._token is not None and not call.route.has_token:
+            headers["Authorization"] = "Bot " + self._token.reveal()
         return headers
 
 

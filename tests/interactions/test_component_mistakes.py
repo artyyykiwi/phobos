@@ -497,6 +497,51 @@ def test_a_menu_says_where_its_choices_are_missing() -> None:
         refuse(make, expected)
 
 
+class Two(components.Menu[components.Empty]):
+    """People must pick two. The choices come later."""
+
+    name = "two"
+    min_values = 2
+    max_values = 2
+    state_type = components.Empty
+
+    @override
+    async def pick(self, context, state, values) -> None: ...
+
+
+def test_a_menu_that_gets_its_choices_later_can_want_several(
+    registry,
+) -> None:
+    registry.add(Two())
+
+    menu = Two.build(components.Empty(), choices=["a", "b", "c"])
+
+    assert (menu.min_values, menu.max_values) == (2, 2)
+
+
+@pytest.mark.parametrize(
+    ("least", "most", "expected"),
+    [
+        (3, 2, "menu picks: 3 to 2, but the most is 25"),
+        (26, 26, "menu picks: 26 to 25, but the most is 25"),
+        (0, 0, "menu picks: 0 to 0, but the most is 25"),
+    ],
+)
+def test_wrong_numbers_are_loud_without_choices_too(
+    registry, least, most, expected
+) -> None:
+    with pytest.raises(errors.ComponentError, match=expected):
+        registry.add(change(Two, min_values=least, max_values=most))
+
+
+def test_a_menu_with_too_few_choices_says_so(registry) -> None:
+    expected = "People must pick at least 2, but it offers only 1. Give it"
+
+    refuse(lambda: Two.build(components.Empty(), choices=["a"]), expected)
+    with pytest.raises(errors.ComponentError, match=expected):
+        registry.add(change(Two, choices=["a"]))
+
+
 @pytest.mark.parametrize(
     ("make", "expected"),
     [

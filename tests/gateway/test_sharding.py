@@ -21,6 +21,7 @@ from phobos.sharding import turns
 Opcode = fake_discord.Opcode
 
 PAUSE = 0.2
+MARGIN = 0.05
 
 
 @pytest.fixture
@@ -40,6 +41,7 @@ def quick(monkeypatch) -> None:
     monkeypatch.setattr(limits, "Backoff", backoff)
     monkeypatch.setattr("phobos.gateway.sockets._CLOSE_SECONDS", 0.2)
     monkeypatch.setattr("phobos.sharding.turns._PAUSE", PAUSE)
+    monkeypatch.setattr("phobos.sharding.turns._MARGIN", MARGIN)
 
 
 @pytest.fixture(autouse=True)
@@ -191,24 +193,6 @@ def test_a_bot_can_take_either_gateway():
 # Turns
 
 
-class JumpingLoop(asyncio.SelectorEventLoop):
-    """Moves its clock instead of waiting, so five seconds take none."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self._now = 1_000.0
-        self._real_select = self._selector.select
-        self._selector.select = self._jump
-
-    def _jump(self, timeout: float | None):
-        assert timeout is not None, "Everyone waits, and nothing will come."
-        self._now += timeout
-        return self._real_select(0)
-
-    def time(self) -> float:
-        return self._now
-
-
 def start_times(numbers, *, most: int, arrive=None) -> dict[int, float]:
     """Says after how many seconds each shard may start."""
     times = {}
@@ -225,16 +209,20 @@ def start_times(numbers, *, most: int, arrive=None) -> dict[int, float]:
         line = turns.Turns(numbers, most=most)
         await asyncio.gather(*(shard(line, number) for number in numbers))
 
-    with asyncio.Runner(loop_factory=JumpingLoop) as runner:
+    with asyncio.Runner(loop_factory=fake_discord.JumpingLoop) as runner:
         runner.run(program())
     return times
 
 
 @pytest.fixture
 def real_pause(monkeypatch) -> None:
-    """Undoes `quick`. The clock of a `JumpingLoop` is always exact."""
+    """Undoes `quick`. The clock of a `JumpingLoop` is always exact.
+
+    Nothing travels there either, so only Discord's own number is left.
+    """
     monkeypatch.undo()
     monkeypatch.setattr("phobos.sharding.turns._TICK", 0)
+    monkeypatch.setattr("phobos.sharding.turns._MARGIN", 0)
 
 
 @pytest.mark.usefixtures("real_pause")
@@ -270,6 +258,14 @@ def test_a_late_clock_lets_no_shard_start_early(monkeypatch):
     monkeypatch.setattr("phobos.sharding.turns._TICK", 0.016)
 
     assert start_times(range(3), most=1) == {0: 0, 1: 5.032, 2: 10.064}
+
+
+def test_a_slow_first_message_makes_no_second_one_too_early(monkeypatch):
+    # Discord counts the seconds between two messages as they arrive.
+    monkeypatch.undo()
+    times = start_times(range(3), most=1)
+
+    assert min(times[1], times[2] - times[1]) >= 5.2
 
 
 async def test_shards_start_in_turns(discord):
@@ -314,7 +310,7 @@ async def test_a_shard_connects_only_when_its_turn_is_near(discord):
         session.started_at - session.connection.opened_at
         for session in discord.sessions
     ]
-    assert max(waits) < PAUSE * 1.5
+    assert max(waits) < (PAUSE + MARGIN) * 1.5
 
 
 async def test_a_shard_that_is_lost_while_it_waits_still_starts(discord):

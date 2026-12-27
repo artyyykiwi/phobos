@@ -157,6 +157,8 @@ class _Reader:
             for index, (each, item_type) in enumerate(pairs):
                 self._find_unknown(each, item_type, f"{place}[{index}]")
         elif isinstance(kind, msgspec.inspect.UnionType):
+            if _lacks_tag(value, kind):
+                return  # Nobody knows which names belong there.
             for choice in kind.types:
                 self._find_unknown(value, choice, place)
         elif isinstance(kind, msgspec.inspect.Metadata):
@@ -199,6 +201,24 @@ def _explain(mistake: str) -> str:
         where = "A name in " if found and found["key"] else ""
         text = f"{where}`{place}`: {text}"
     return text.rstrip(".") + "."
+
+
+def _lacks_tag(value: object, kind: msgspec.inspect.UnionType) -> bool:
+    """Whether a table does not say which class of a `|` it is for.
+
+    With only one class in it, msgspec needs no tag.
+    """
+    classes = [
+        choice
+        for choice in kind.types
+        if isinstance(choice, msgspec.inspect.StructType)
+    ]
+    # msgspec makes sure that all of them have the same `tag_field`.
+    return (
+        len(classes) > 1
+        and _is_table(value)
+        and classes[0].tag_field not in value
+    )
 
 
 def _join(place: str, name: str) -> str:

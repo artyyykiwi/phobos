@@ -2,6 +2,8 @@
 
 from typing import Final, override
 
+from phobos import models
+
 _OWNERS: Final = frozenset({"channels", "guilds", "webhooks"})
 """Discord counts separately for each of these."""
 
@@ -78,6 +80,35 @@ class Route:
     @override
     def __repr__(self) -> str:
         return f"Route({self._shown!r})"
+
+
+def to_interaction(interaction_id: int, token: models.Secret) -> Route:
+    """Names the call for the first answer to an interaction.
+
+    The path has the token. So nobody may keep it as text, because some
+    tools print the variables of a function that failed.
+    """
+    return Route(
+        "POST", f"/interactions/{interaction_id:d}/{token.reveal()}/callback"
+    )
+
+
+def to_answer(
+    method: str, application_id: int, token: models.Secret, rest: str = ""
+) -> Route:
+    """Names a call for an answer that is there, or for one more.
+
+    Args:
+        method: Such as `PATCH`.
+        application_id: The bot's application.
+        token: The token of the interaction.
+        rest: How the path goes on, such as `/messages/@original`.
+    """
+    return Route(
+        method,
+        f"/webhooks/{application_id:d}/{token.reveal()}{rest}",
+        is_answer=True,
+    )
 
 
 def find_guild(path: str) -> int | None:

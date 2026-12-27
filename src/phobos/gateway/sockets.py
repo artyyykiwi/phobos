@@ -14,6 +14,7 @@ from phobos import errors
 _OPEN_SECONDS: Final = 20.0
 _CLOSE_SECONDS: Final = 2.0
 _DATA: Final = frozenset({aiohttp.WSMsgType.TEXT, aiohttp.WSMsgType.BINARY})
+_REDIRECTS: Final = range(300, 400)
 _END_OF_MESSAGE: Final = b"\x00\x00\xff\xff"
 
 
@@ -146,14 +147,16 @@ async def connect(url: str, *, compress: bool) -> AsyncGenerator[Socket]:
         compress: Whether Discord packs its data.
 
     Raises:
-        LostError: Nobody answered.
+        LostError: Nobody answered, or somebody pointed elsewhere.
     """
     query = {"v": "10", "encoding": "json"}
     if compress:
         query["compress"] = "zlib-stream"
     address = f"{url.rstrip('/')}/?{urllib.parse.urlencode(query)}"
     lines = _Lines()
-    async with aiohttp.ClientSession(middlewares=(lines.add,)) as http:
+    # The first one gets the response last, when it is remembered.
+    middlewares = (_stay_here, lines.add)
+    async with aiohttp.ClientSession(middlewares=middlewares) as http:
         with contextlib.closing(lines):
             yield Socket(await _open(http, address))
 
@@ -184,6 +187,23 @@ class _Lines:
             response.close()
 
 
+async def _stay_here(
+    request: aiohttp.ClientRequest, handler: aiohttp.ClientHandlerType
+) -> aiohttp.ClientResponse:
+    """Stops aiohttp from going where a redirect points.
+
+    Another server must not get the token.
+    """
+    response = await handler(request)
+    if response.status in _REDIRECTS:
+        raise LostError(
+            "The server points to another address (status "
+            f"{response.status}), but Phobos does not take the token there. "
+            "Check `url`, or a proxy on the way."
+        )
+    return response
+
+
 async def _open(
     http: aiohttp.ClientSession, address: str
 ) -> aiohttp.ClientWebSocketResponse[Literal[False]]:
@@ -203,6 +223,8 @@ async def _open(
         raise LostError(
             f"Nobody answered within {_OPEN_SECONDS} seconds."
         ) from None
+    except LostError:
+        raise
     except Exception as error:
         # Discord sends addresses too. A broken one can raise nearly
         # anything here, for example an `IndexError`.

@@ -22,6 +22,7 @@ from phobos.hooks.rules import check_methods
 from phobos.hooks.rules import check_spelling
 from phobos.hooks.rules import check_surroundings
 from phobos.hooks.surroundings import Surroundings
+from phobos.hooks.surroundings import Tracker
 from phobos.hooks.usable import BaseSettings
 from phobos.hooks.usable import ErrorFunction
 from phobos.hooks.usable import FunctionBased
@@ -42,6 +43,7 @@ __all__ = [
     "Registry",
     "RegistrySettings",
     "Surroundings",
+    "Tracker",
     "Usable",
     "by_channel",
     "by_server",

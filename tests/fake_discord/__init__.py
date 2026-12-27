@@ -19,6 +19,7 @@ from fake_discord.senders import FakeSender
 from fake_discord.voice import SILENCE
 from fake_discord.voice import FakeVoice
 from fake_discord.waiting import TICK
+from fake_discord.waiting import JumpingLoop
 from fake_discord.waiting import until
 
 __all__ = [
@@ -35,6 +36,7 @@ __all__ = [
     "FakeSession",
     "FakeVoice",
     "Frame",
+    "JumpingLoop",
     "Opcode",
     "VoiceOpcode",
     "until",

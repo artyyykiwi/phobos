@@ -71,7 +71,8 @@ class PluginManager:
             components: Where buttons, menus and forms go.
             patience: The seconds that a running command or handler gets
                 to finish when its plugin unloads. Then it is stopped,
-                and gets the same time again to clean up.
+                and gets the same time again to clean up, together with
+                its error function and the answer to the person.
             on_change: Runs each time that plugins were loaded, reloaded
                 or unloaded, also after a mistake. It must not wait or
                 raise.
@@ -246,8 +247,9 @@ class PluginManager:
         """Unloads a plugin, with everything that it has started.
 
         Commands, clicks and handlers that run at that moment may go on
-        for `patience` seconds, and then they are stopped. Timers and
-        jobs are cancelled. Errors while it closes go to the log.
+        for `patience` seconds, and then they are stopped. After that,
+        error functions get the same time. Timers and jobs are
+        cancelled. Errors while it closes go to the log.
 
         Args:
             name: The name of the plugin, not of its file.

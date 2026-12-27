@@ -114,9 +114,10 @@ class Registry:
             name: What the log calls it, such as `/play`.
         """
         context.is_private = use.ephemeral
-        await self._supervisor.run(
-            functools.partial(around_it.surround, context, work),
-            context,
-            name=name,
-            on_error=use.on_error,
-        )
+        async with around_it.hold():
+            await self._supervisor.run(
+                functools.partial(around_it.surround, context, work),
+                context,
+                name=name,
+                on_error=use.on_error,
+            )

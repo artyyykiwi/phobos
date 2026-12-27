@@ -12,6 +12,7 @@ from phobos import errors
 _OPEN_SECONDS: Final = 20.0
 _CLOSE_SECONDS: Final = 2.0
 _DATA: Final = frozenset({aiohttp.WSMsgType.TEXT, aiohttp.WSMsgType.BINARY})
+_REDIRECTS: Final = range(300, 400)
 
 # Phobos never continues a call, so Discord can always forget it.
 _GOODBYE: Final = 1000
@@ -111,7 +112,8 @@ async def connect(url: str) -> AsyncGenerator[Socket]:
         url: Discord's address, without a query.
 
     Raises:
-        errors.VoiceClosedError: Nobody answered.
+        errors.VoiceClosedError: Nobody answered, or somebody pointed
+            elsewhere.
     """
     responses: list[aiohttp.ClientResponse] = []
 
@@ -123,7 +125,9 @@ async def connect(url: str) -> AsyncGenerator[Socket]:
         responses.append(response)
         return response
 
-    async with aiohttp.ClientSession(middlewares=(remember,)) as http:
+    # The first one gets the response last, when it is remembered.
+    middlewares = (_stay_here, remember)
+    async with aiohttp.ClientSession(middlewares=middlewares) as http:
         try:
             socket = Socket(await _open(http, f"{url.rstrip('/')}/?v=8"))
             try:
@@ -135,6 +139,23 @@ async def connect(url: str) -> AsyncGenerator[Socket]:
             # web socket does not free its connection.
             for response in responses:
                 response.close()
+
+
+async def _stay_here(
+    request: aiohttp.ClientRequest, handler: aiohttp.ClientHandlerType
+) -> aiohttp.ClientResponse:
+    """Stops aiohttp from going where a redirect points.
+
+    Another server must not get the token of the call.
+    """
+    response = await handler(request)
+    if response.status in _REDIRECTS:
+        raise errors.VoiceClosedError(
+            "The voice server points to another address (status "
+            f"{response.status}), but Phobos does not take the token there. "
+            "Join again, or look for a proxy on the way."
+        )
+    return response
 
 
 async def _open(
@@ -149,6 +170,8 @@ async def _open(
         raise errors.VoiceClosedError(
             f"Nobody answered within {_OPEN_SECONDS} seconds."
         ) from None
+    except errors.VoiceClosedError:
+        raise
     except Exception as error:
         # Discord sends the address. A broken one can raise anything.
         raise errors.VoiceClosedError(

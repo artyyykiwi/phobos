@@ -1,5 +1,6 @@
 """Finds mistakes in commands before Discord or a person does."""
 
+from collections.abc import Mapping
 from typing import Final
 
 from phobos import errors
@@ -103,8 +104,19 @@ def _measure(
     """Counts the characters that Discord counts."""
     choices = model.choices if isinstance(model, models.CommandOption) else ()
     return (
-        len(model.name)
-        + len(model.description)
-        + sum(len(each.name) + len(str(each.value)) for each in choices)
+        _find_longest(model.name, model.name_localizations)
+        + _find_longest(model.description, model.description_localizations)
+        + sum(
+            _find_longest(each.name, each.name_localizations)
+            + len(str(each.value))
+            for each in choices
+        )
         + sum(_measure(option) for option in model.options)
     )
+
+
+def _find_longest(
+    text: str, others: Mapping[models.Locale, str] | None
+) -> int:
+    """Returns the size of a text in its longest language."""
+    return max(len(each) for each in (text, *(others or {}).values()))

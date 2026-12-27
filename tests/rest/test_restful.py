@@ -12,6 +12,7 @@ import msgspec
 import pytest
 
 from fake_discord import rest as fake_rest
+from models import variables
 import phobos
 from phobos import errors
 from phobos import layouts
@@ -217,6 +218,52 @@ async def test_commands_are_replaced_as_a_whole(discord, rest) -> None:
 
     assert discord.commands == [play]
     assert discord.calls[0].path == "/applications/9/commands"
+
+
+async def test_the_command_of_an_activity_goes_back_as_it_was(
+    discord, rest
+) -> None:
+    launch = {
+        "id": "7",
+        "type": 4,
+        "name": "launch",
+        "name_localizations": {"de": "starten"},
+        "description": "Open the game",
+        "default_member_permissions": "0",
+        "contexts": [0, 1],
+        "integration_types": [0],
+        "handler": 2,
+    }
+    # Discord decides these, so they do not go back.
+    discord.commands = [
+        {"id": "8", "name": "old", "description": "Old"},
+        launch | {"application_id": "9", "version": "3"},
+    ]
+    play = {"name": "play", "description": "Play a song"}
+
+    await rest.set_commands(APP, [play])
+
+    # A bot sends permissions as a number, and Discord as text.
+    assert discord.commands == [
+        play,
+        launch | {"default_member_permissions": 0},
+    ]
+    assert [call.method for call in discord.calls] == ["PUT", "GET", "PUT"]
+
+
+async def test_other_problems_with_the_commands_raise_at_once(
+    discord, rest
+) -> None:
+    discord.refuse_next(400, 50035, "Invalid Form Body")
+    with pytest.raises(errors.HTTPError, match="50035"):
+        await rest.set_commands(APP, [])
+    assert len(discord.calls) == 1
+
+    # Somebody has deleted the command of the activity in between.
+    discord.refuse_next(400, 50240, "You cannot remove this command")
+    with pytest.raises(errors.HTTPError, match="50240"):
+        await rest.set_commands(APP, [])
+    assert [call.method for call in discord.calls] == ["PUT", "PUT", "GET"]
 
 
 async def test_a_reply_names_its_message_and_pings_nobody(
@@ -1030,6 +1077,41 @@ async def test_a_closed_client_can_be_opened_again(discord) -> None:
     assert len(discord.channels[5]) == 2
 
 
+@pytest.mark.parametrize("kind", ["bot", "webhook"])
+async def test_a_client_waits_for_its_limits_in_every_event_loop(
+    discord, kind
+) -> None:
+    # A script without a loop of its own calls `asyncio.run` for each
+    # job, and has one client for all of them.
+    bot = restful.RESTClient(fake_rest.TOKEN, url=discord.url)
+    webhook = restful.WebhookClient(discord.webhook_url)
+    client, send, path = {
+        "bot": (
+            bot,
+            lambda: bot.send_message(5, "x"),
+            "/channels/{id}/messages",
+        ),
+        "webhook": (
+            webhook,
+            lambda: webhook.send("x"),
+            f"/webhooks/{{id}}/{fake_rest.WEBHOOK_TOKEN}",
+        ),
+    }[kind]
+    discord.limit("POST", path, size=2, seconds=0.3, name="few")
+
+    async def report() -> None:
+        async with client:
+            for _ in range(4):
+                await send()
+
+    for _ in range(3):
+        await asyncio.to_thread(asyncio.run, report())
+
+    assert len(discord.calls) == 12
+    # Each job also remembers what the one before it has used up.
+    assert discord.too_many == 0
+
+
 @pytest.mark.parametrize("token", ["", "abc\n", "a b"])
 def test_a_token_that_cannot_work_raises_at_once(token) -> None:
     with pytest.raises(ValueError, match="DISCORD_TOKEN") as caught:
@@ -1059,3 +1141,39 @@ async def test_the_token_is_never_shown(discord, caplog, quick) -> None:
     shown = f"{phobos} {client!r} {vars(client)!r} {caught.value!r}"
     assert fake_rest.TOKEN not in shown
     assert "one-time" not in shown
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda rest: rest.create_answer(1, ONE_TIME, 5),
+        lambda rest: rest.edit_answer(APP, ONE_TIME, "x"),
+        lambda rest: rest.edit_answer(APP, ONE_TIME, "x", message_id=3),
+        lambda rest: rest.delete_answer(APP, ONE_TIME),
+        lambda rest: rest.send_follow_up(APP, ONE_TIME, "x"),
+    ],
+    ids=["create", "edit", "edit-later", "delete", "follow-up"],
+)
+async def test_a_refused_answer_leaves_no_token_in_a_variable(
+    discord, rest, call
+) -> None:
+    # Some log tools print the variables of each function that failed.
+    discord.refuse_next(400, 50035, "Invalid Form Body")
+
+    with pytest.raises(errors.HTTPError) as caught:
+        await call(rest)
+
+    shown = variables.show(caught.value)
+    assert "/***" in shown
+    assert ONE_TIME.reveal() in discord.calls[0].path
+    assert ONE_TIME.reveal() not in shown
+
+
+async def test_a_broken_reason_leaves_no_token_in_a_variable(rest) -> None:
+    # Half of an emoji. A text that somebody cuts can end like this.
+    with pytest.raises(UnicodeEncodeError) as caught:
+        await rest.create_guild_ban(1, 6, reason="\ud83d")
+
+    shown = variables.show(caught.value)
+    assert "/bans/6" in shown
+    assert fake_rest.TOKEN not in shown

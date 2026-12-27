@@ -30,3 +30,21 @@ async def until(
     async with asyncio.timeout(seconds):
         while not condition():
             await asyncio.sleep(0.001)
+
+
+class JumpingLoop(asyncio.SelectorEventLoop):
+    """Moves its clock instead of waiting, so five seconds take none."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._now = 1_000.0
+        self._real_select = self._selector.select
+        self._selector.select = self._jump
+
+    def _jump(self, timeout: float | None):
+        assert timeout is not None, "Everyone waits, and nothing will come."
+        self._now += timeout
+        return self._real_select(0)
+
+    def time(self) -> float:
+        return self._now

@@ -20,6 +20,10 @@ async def guild_only(context: interactions.Context) -> None:
 class Needs:
     """Refuses people without some permissions.
 
+    It looks at the channel where somebody uses the command. If the
+    command does something in another one, ask for that one too, with
+    `RESTClient.fetch_permissions`.
+
     Administrators may do everything. A direct message has no
     permissions, so there it refuses everybody.
     """

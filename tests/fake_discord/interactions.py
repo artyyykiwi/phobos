@@ -369,6 +369,9 @@ def find_problems(commands: list[Json]) -> Iterator[tuple[str, str]]:
             continue
         if not 1 <= len(command["name"]) <= 32:
             yield f"{place}.name", "Must be between 1 and 32 in length."
+        # The command that opens an activity has a description.
+        if command["type"] == 4:
+            continue
         if command.get("description") or command.get("options"):
             yield f"{place}.description", "Context menus cannot have this"
 

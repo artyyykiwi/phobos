@@ -61,6 +61,7 @@ class CommandRegistry(groups.CommandHolder, hooks_lib.Registry):
         checks: Sequence[hooks_lib.Check] = (),
         hooks: Sequence[hooks_lib.Hook] = (),
         is_enabled: Callable[[int], bool] | None = None,
+        tracker: hooks_lib.Tracker | None = None,
     ) -> Callable[[], None]:
         """Adds a command, a group or a right click.
 
@@ -70,6 +71,7 @@ class CommandRegistry(groups.CommandHolder, hooks_lib.Registry):
             hooks: They run around its own hooks. A plugin has some.
             is_enabled: Says if it works in the server with this ID.
                 Without it, it works everywhere.
+            tracker: Gets to know about each use. A plugin has one.
 
         Returns:
             A function that removes it again. If someone uses it at that
@@ -79,12 +81,15 @@ class CommandRegistry(groups.CommandHolder, hooks_lib.Registry):
             errors.CommandError: Something in it is wrong, or its name
                 is taken.
         """
+        if tracker is not None:
+            hooks = (tracker.track, *hooks)
         return self._shelf.put(
             shelves.Placed(
                 command=command,
                 checks=checks,
                 hooks=hooks,
                 is_enabled=is_enabled,
+                tracker=tracker,
             )
         )
 
@@ -95,7 +100,8 @@ class CommandRegistry(groups.CommandHolder, hooks_lib.Registry):
         commands a bot can create in a day.
 
         Raises:
-            errors.CommandError: A group has become too large.
+            errors.CommandError: A group has become too large, or got a
+                command that does not fit.
         """
         found: list[models.ApplicationCommand] = []
         for placed in self._shelf.content:
@@ -291,12 +297,13 @@ class CommandRegistry(groups.CommandHolder, hooks_lib.Registry):
     ) -> Sequence[models.CommandChoice[Any]]:
         """Asks the command, but only for people who may use it."""
         context = interactions.InteractionContext(event, self._rest)
-        found.check_server(context)
-        await found.check(context, is_use=False)
-        use = found.command.prepare(self.shared)
-        use.fill_in(reading.read_some(use.options, event.data))
-        text = "" if written.value is None else str(written.value)
-        return await use.find_choices(written.name, text)
+        async with found.track_suggestions(context):
+            found.check_server(context)
+            await found.check(context, is_use=False)
+            use = found.command.prepare(self.shared)
+            use.fill_in(reading.read_some(use.options, event.data))
+            text = "" if written.value is None else str(written.value)
+            return await use.find_choices(written.name, text)
 
     def _find(
         self, kind: models.CommandType | None, names: Sequence[str]
@@ -311,7 +318,7 @@ class CommandRegistry(groups.CommandHolder, hooks_lib.Registry):
         path: list[str] = []
         checks = [*self._checks]
         hooks = [*self._hooks]
-        is_enabled = None
+        is_enabled = tracker = None
         for name in names:
             placed = shelf.find((kind, name))
             if placed is None:
@@ -321,6 +328,7 @@ class CommandRegistry(groups.CommandHolder, hooks_lib.Registry):
             checks += (*placed.checks, *command.checks)
             hooks += (*placed.hooks, *command.hooks)
             is_enabled = is_enabled or placed.is_enabled
+            tracker = placed.tracker if tracker is None else tracker
             if isinstance(command, groups.Group):
                 shelf = command.shelf
             elif isinstance(command, base.RunnableCommand):
@@ -330,6 +338,7 @@ class CommandRegistry(groups.CommandHolder, hooks_lib.Registry):
                     checks=tuple(checks),
                     hooks=tuple(hooks),
                     is_enabled=is_enabled,
+                    tracker=tracker,
                 )
         return None
 

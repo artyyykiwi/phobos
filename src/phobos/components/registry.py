@@ -57,6 +57,7 @@ class ComponentRegistry(hooks_lib.Registry):
         checks: Sequence[hooks_lib.Check] = (),
         hooks: Sequence[hooks_lib.Hook] = (),
         is_enabled: Callable[[int], bool] | None = None,
+        tracker: hooks_lib.Tracker | None = None,
     ) -> Callable[[], None]:
         """Adds a button, a menu, pages or a form.
 
@@ -66,6 +67,7 @@ class ComponentRegistry(hooks_lib.Registry):
             hooks: They run around its own hooks. A plugin has some.
             is_enabled: Says if it works in the server with this ID.
                 Without it, it works everywhere.
+            tracker: Gets to know about each use. A plugin has one.
 
         Returns:
             A function that removes it again. If someone uses it at that
@@ -83,6 +85,8 @@ class ComponentRegistry(hooks_lib.Registry):
                 "components.button."
             )
         component.validate()
+        if tracker is not None:
+            hooks = (tracker.track, *hooks)
         hooks_lib.check_surroundings(
             component.describe(), checks, hooks, is_enabled=is_enabled
         )
@@ -98,6 +102,7 @@ class ComponentRegistry(hooks_lib.Registry):
             checks=(*self._checks, *checks, *component.checks),
             hooks=(*self._hooks, *hooks, *component.hooks),
             is_enabled=is_enabled,
+            tracker=tracker,
         )
         self._places[name] = placed
 

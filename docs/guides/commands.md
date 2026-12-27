@@ -296,6 +296,8 @@ If there are more than 25 choices, or if they change, let your code suggest some
 
 Be fast here, because there is no "thinking" for suggestions. And check the value in the command, because people can ignore the suggestions and enter anything.
 
+[Checks](permissions-and-checks.md) run here too, so nobody sees the suggestions of a command that they may not use. Hooks do not run.
+
 ### Take a file
 
 A `models.Attachment` says what the file is, but the content is still at Discord. Get it from `file.url`, and look at the size before that:
@@ -464,11 +466,15 @@ Now people without this permission do not see `/purge` at all, and nobody sees i
 
 In the same way, you can give a command a name in other languages with `name_localizations`, or keep it for adults with `nsfw=True`. [`models.ApplicationCommand`][phobos.models.ApplicationCommand] has the whole list.
 
+A command in a [group](#put-commands-into-a-group) can have names in other languages too. But Discord knows the other settings only for the whole group. So if `Purge` stands in a group, make a class of `commands.Group`, and write them into `to_model` there. If you leave them in `Purge`, you get an error before the bot connects.
+
 ## When Discord gets your commands
 
 Phobos uploads your commands when the bot has connected, and again when a plugin brings new ones. The log says `Uploaded 3 commands`. You do not have to do anything, and it costs nothing to start the bot often.
 
 If the upload fails, the bot goes on, and people see the old commands. The log says why. After that, you can try again with `await app.upload_commands()`.
+
+An app can have an activity, such as a game that people play inside of Discord. Then Discord makes a command called Launch by itself, which opens it. Your uploads leave it alone, so you do not have to write it. To change or delete it, use [`rest.edit_global_application_command`][phobos.restful.RESTClient.edit_global_application_command] or [`rest.delete_global_application_command`][phobos.restful.RESTClient.delete_global_application_command].
 
 With `bot.Bot(token, upload_commands=False)`, nothing is uploaded until you call `app.upload_commands()`. You can also give the commands to one server only, for example while you try them out:
 
@@ -649,6 +655,14 @@ You have read an option from the class or from the object that you added. It has
 ### `Roll: Phobos cannot see the option 'sides', because __init__ makes it. Write it into the class.`
 
 Write the option directly below `class`, beside the name and the description.
+
+### `Purge: Discord knows default_member_permissions only for a whole group, and not for a part of it. Set it in to_model of the group around it.`
+
+The command stands in a group, and it has a setting that counts only for all commands of the group together. Take it out of the command, and write it into the class of the group, [as above](#who-may-use-it). It is the same with `contexts` and `nsfw`.
+
+### `Group('admin'): a group has no ephemeral, so it would change nothing. Write it into each command.`
+
+Take `ephemeral = True` out of the class of the group, and write it into every command that should answer in private.
 
 ### `A form must be the first answer, and there is one already.`
 

@@ -5,6 +5,7 @@ from collections.abc import Callable, Coroutine, Generator
 import contextlib
 import logging
 import math
+import random
 import signal
 import sys
 import threading
@@ -29,7 +30,7 @@ everybody has got already.
 """
 
 _BEAT: Final = 0.05
-"""The seconds between two looks at what still runs."""
+"""The seconds between two looks at what still runs, on average."""
 
 _BLOCKED: Final = 0.5
 """The seconds without a look after which something blocks the loop."""
@@ -45,7 +46,8 @@ class Stopper:
     """Ends a task after a signal, and everything after a second Ctrl+C.
 
     It uses `signal.signal`, because the loop of Windows has nothing
-    else. But nobody has tried this on Windows yet.
+    else. The tests pass there with Ctrl+Break. No test presses Ctrl+C
+    there, because Windows sends it to every program of the console.
     """
 
     def __init__(
@@ -55,6 +57,7 @@ class Stopper:
         self._loop = loop
         self._task = task
         self._asked = loop.create_future()
+        self._is_cancelled = False
         self._must_hurry = False
         self._deadline = math.inf
         self._pressed_at: float | None = None
@@ -94,9 +97,8 @@ class Stopper:
             await asyncio.wait(
                 {self._task, self._asked}, return_when=asyncio.FIRST_COMPLETED
             )
-        if not (self._task.done() or self._task.cancelling()):
+        if self._asked.done() and not self._task.done():
             _log.info("The bot ends. Press Ctrl+C again to stop it at once")
-            self._task.cancel()
         await self._outlast({self._task})
         self._deadline = min(self._deadline, time.monotonic() + _PATIENCE)
         return await self._outlast(_cancel_others())
@@ -107,13 +109,26 @@ class Stopper:
         """Waits for some tasks, and returns those that still run."""
         while tasks and time.monotonic() < self._deadline:
             self._looked_at = time.monotonic()
+            self._cancel_once()
             if self._must_hurry:
                 # Each step of a goodbye can use up one cancel.
                 _cancel_others()
+            # The task may have a rhythm too. This must not share it.
+            beat = _BEAT * random.uniform(0, 2)
             with contextlib.suppress(asyncio.CancelledError):
-                await asyncio.wait(tasks, timeout=_BEAT)
+                await asyncio.wait(tasks, timeout=beat)
             tasks = {task for task in tasks if not task.done()}
         return tasks
+
+    def _cancel_once(self) -> None:
+        """Cancels the task. A second cancel would cut off its goodbye.
+
+        A timeout that ends in the task looks like a cancel, but the
+        task goes on after it. So this has to be called again and again.
+        """
+        if not (self._is_cancelled or self._task.cancelling()):
+            self._is_cancelled = True
+            self._task.cancel()
 
     def _receive(self, number: int, _: object) -> None:
         """Python calls this in the middle of any other code."""

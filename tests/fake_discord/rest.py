@@ -152,6 +152,12 @@ class FakeREST:
         self.pings: list[str] = []
         self.reactions: list[tuple[int, str]] = []
         self.commands: list[Any] = []
+        """The commands that work everywhere.
+
+        A test can put one of type 4 there, as Discord does for an app
+        with an activity. An upload cannot leave it out.
+        """
+
         self.answers: dict[str, Json] = {}
         """The first answer to each interaction, by its token."""
 
@@ -166,6 +172,9 @@ class FakeREST:
 
         self.permissions: dict[tuple[int, int], int] = {}
         """What someone may do, by the channel and the person."""
+
+        self.places: dict[int, Json] = {}
+        """What the server knows about each channel. See `add_channel`."""
 
         self.direct: dict[int, int] = {}
         """The channel for direct messages with each person."""
@@ -293,6 +302,22 @@ class FakeREST:
                 message["id"] = str(ids[number - 1])
             self.channels[channel_id].append(message)
 
+    def add_channel(
+        self, channel_id: int, *, guild_id: int | None = 20, kind: int = 0
+    ) -> None:
+        """Makes a channel that a bot can ask about.
+
+        Args:
+            channel_id: The channel.
+            guild_id: Its server. None is a direct message.
+            kind: The number of its type, such as 12 for a private
+                thread.
+        """
+        place: Json = {"id": str(channel_id), "type": kind, "name": "a"}
+        if guild_id is not None:
+            place["guild_id"] = str(guild_id)
+        self.places[channel_id] = place
+
     def post(
         self, channel_id: int, author: Json, text: str, files: Sequence[str]
     ) -> Json:
@@ -385,6 +410,12 @@ class FakeREST:
             if method == call.method and match:
                 return handler(self, call, *match.groups())
         raise RefusedError(404, 0, "404: Not Found")
+
+    def _show_channel(self, call: Call, channel: str) -> web.Response:
+        place = self.places.get(int(channel))
+        if place is None:
+            raise RefusedError(404, 10003, "Unknown Channel")
+        return web.json_response(place)
 
     def _list_messages(self, call: Call, channel: str) -> web.Response:
         size = int(call.query.get("limit", "50"))
@@ -531,9 +562,32 @@ class FakeREST:
     def _set_commands(self, call: Call, application: str) -> web.Response:
         for problem in interactions_lib.find_problems(call.json):
             raise bad_form(*problem)
+        had_one, has_one = (
+            any(one.get("type") == 4 for one in commands)
+            for commands in (self.commands, call.json)
+        )
+        if had_one and not has_one:
+            raise RefusedError(
+                400,
+                50240,
+                "You cannot remove this app's Entry Point command in a bulk "
+                "update operation. Please include the Entry Point command in "
+                "your update request or delete it separately.",
+            )
         self.commands = call.json
         return web.json_response(
             [one | {"id": str(next(self._ids))} for one in call.json]
+        )
+
+    def _show_commands(self, call: Call, application: str) -> web.Response:
+        hidden = set()
+        if call.query.get("with_localizations") != "true":
+            hidden = {"name_localizations", "description_localizations"}
+        return web.json_response(
+            [
+                {key: one[key] for key in one.keys() - hidden}
+                for one in self.commands
+            ]
         )
 
     def _ban(self, call: Call) -> web.Response:
@@ -771,6 +825,7 @@ class FakeREST:
 
 
 ROUTES: list[tuple[str, str, Any]] = [
+    ("GET", r"/channels/(\d+)", FakeREST._show_channel),
     ("GET", r"/channels/(\d+)/messages", FakeREST._list_messages),
     ("POST", r"/channels/(\d+)/messages", FakeREST._create_message),
     ("PATCH", r"/channels/(\d+)/messages/(\d+)", FakeREST._edit_message),
@@ -794,6 +849,7 @@ ROUTES: list[tuple[str, str, Any]] = [
     ),
     ("POST", r"/users/@me/channels", FakeREST._open_direct),
     ("PUT", r"/applications/(\d+)/commands", FakeREST._set_commands),
+    ("GET", r"/applications/(\d+)/commands", FakeREST._show_commands),
     ("PUT", r"/guilds/\d+/bans/\d+", FakeREST._ban),
     ("POST", r"/guilds/\d+/stickers", FakeREST._ban),
     ("GET", r"/users/@me", FakeREST._me),

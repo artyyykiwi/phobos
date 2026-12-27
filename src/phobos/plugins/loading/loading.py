@@ -203,5 +203,8 @@ class LoadedPlugin:
             await self._uses.finish(self._patience)
         except asyncio.CancelledError:
             # Somebody is in a hurry. But what runs must still end
-            # before its database closes.
-            await self._uses.stop(self._patience)
+            # before its database closes. So each cancel ends one step.
+            try:
+                await self._uses.stop(self._patience)
+            except asyncio.CancelledError:
+                await self._uses.cut_off(self._patience)

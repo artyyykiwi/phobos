@@ -2,7 +2,9 @@
 
 import asyncio
 import contextlib
+import gc
 import logging
+import weakref
 
 import pytest
 
@@ -239,3 +241,101 @@ async def test_a_timer_starts_at_once_in_a_running_bot_and_can_go_again(
         await asyncio.sleep(0.05)
 
     assert ticks == []
+
+
+def write_slowly(app, notes: list[str]) -> tasks.Timer:
+    """Returns a timer that needs the REST client when it is stopped."""
+
+    async def write() -> None:
+        notes.append("writes")
+        try:
+            await asyncio.Event().wait()
+        finally:
+            notes.append("saves")
+            await asyncio.sleep(0.05)  # Slower than closing everything.
+            await app.rest.send_message(5, "saved")
+
+    return tasks.Timer(tasks.Every(bot_room.SOON), write)
+
+
+async def test_a_timer_that_takes_itself_away_does_not_hide_the_next_one(
+    room,
+) -> None:
+    app = room.make_bot()
+    notes: list[str] = []
+
+    async def leave() -> None:
+        notes.append("leaves")
+        try:
+            await asyncio.Event().wait()
+        finally:
+            remove()
+
+    remove = app.add_timer(tasks.Timer(tasks.Every(bot_room.SOON), leave))
+    app.add_timer(write_slowly(app, notes))
+    async with room.running(app):
+        await fake_discord.until(lambda: {"leaves", "writes"} <= {*notes})
+
+    assert room.said() == ["saved"]
+
+
+async def test_the_end_waits_for_a_timer_that_was_just_taken_away(
+    room, caplog
+) -> None:
+    app = room.make_bot()
+    notes: list[str] = []
+    remove = app.add_timer(write_slowly(app, notes))
+    async with room.running(app):
+        await fake_discord.until(lambda: "writes" in notes)
+        remove()
+        del remove  # Nobody else knows the timer now.
+        await fake_discord.until(lambda: "saves" in notes)
+        gc.collect()
+
+    assert room.said() == ["saved"]
+    assert "ERROR" not in caplog.text
+
+
+async def test_a_bot_forgets_the_timers_that_were_taken_away(room) -> None:
+    app = room.make_bot()
+    ticks = []
+
+    async def tick() -> None:
+        ticks.append(1)
+
+    async with room.running(app):
+        timer = tasks.Timer(tasks.Every(bot_room.SOON), tick)
+        gone = weakref.ref(timer)
+        remove = app.add_timer(timer)
+        await fake_discord.until(lambda: ticks)
+        remove()
+        del timer, remove
+
+        def is_gone() -> bool:
+            gc.collect()
+            return gone() is None
+
+        await fake_discord.until(is_gone)
+
+
+async def test_the_end_leaves_a_timer_alone_that_runs_somewhere_else(
+    room, caplog
+) -> None:
+    app = room.make_bot()
+    ticks = []
+
+    async def tick() -> None:
+        ticks.append(1)
+
+    timer = tasks.Timer(tasks.Every(bot_room.SOON), tick)
+    async with room.running(app):
+        remove = app.add_timer(timer)
+        await fake_discord.until(lambda: ticks)
+        remove()
+        timer.start()
+
+    assert "ERROR" not in caplog.text  # Nobody has waited for it.
+    ticks.clear()
+    await fake_discord.until(lambda: ticks)
+    timer.stop()
+    await timer.wait()

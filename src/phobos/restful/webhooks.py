@@ -60,6 +60,8 @@ class WebhookClient:
         """
         found = _URL.fullmatch(url)
         if found is None:
+            # Some tools print the variables of a function that failed.
+            del url
             raise ValueError(
                 "This is not a webhook URL. It looks like "
                 "https://discord.com/api/webhooks/<number>/<token>."
@@ -230,9 +232,9 @@ class WebhookClient:
         Its `channel_id` says where the messages go. Discord does not
         say here who made it.
         """
-        route = routes.Route("GET", self._route.path)
-        raw = await self._call(calls.Call(route=route))
-        return models.decode(raw, models.Webhook)
+        call = calls.Call(route=routes.Route("GET", self._route.path))
+        # The answer has the token, so no variable holds it.
+        return models.decode(await self._call(call), models.Webhook)
 
     async def modify_webhook(
         self,
@@ -254,13 +256,12 @@ class WebhookClient:
             ValueError: Discord cannot read this picture.
         """
         fields = values.given(name=name, avatar=values.picture(avatar))
-        raw = await self._call(
-            calls.Call(
-                route=routes.Route("PATCH", self._route.path),
-                body=uploads.Body(json=fields),
-            )
+        call = calls.Call(
+            route=routes.Route("PATCH", self._route.path),
+            body=uploads.Body(json=fields),
         )
-        return models.decode(raw, models.Webhook)
+        # The answer has the token, so no variable holds it.
+        return models.decode(await self._call(call), models.Webhook)
 
     async def delete_webhook(self) -> None:
         """Deletes the webhook for good, for everyone who has its URL.
