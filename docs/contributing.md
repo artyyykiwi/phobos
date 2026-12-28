@@ -255,7 +255,7 @@ GitHub checks every pull request:
 
 | Name | What it does |
 | --- | --- |
-| Tests | runs all tests on Linux, Windows and macOS, each with Python 3.12, 3.13 and 3.14. "The whole check" beside them runs everything else from [the full check](#the-full-check) |
+| Tests | runs all tests on Linux, with Python 3.12, 3.13 and 3.14. "The whole check" beside them runs everything else from [the full check](#the-full-check) |
 | Website | checks every page and builds the website. It is published only when the change is in `main` |
 
 A new push to the same branch starts the checks again.

@@ -22,7 +22,7 @@ Because the name `phobos` was taken on PyPI, the place where Python packages com
 
 ### Does it work on Windows?
 
-Yes, as far as the tests show. [They run](https://github.com/artyyykiwi/phobos/blob/main/.github/workflows/tests.yml) on Windows too, each time the code on GitHub changes. Where a command in the terminal is different, these pages also have the one for PowerShell.
+Yes. Version 0.0.2 passed all its tests on Windows. Since then, they run [only on Linux](https://github.com/artyyykiwi/phobos/blob/main/.github/workflows/tests.yml). So if something new does not work on Windows, please [tell us](#i-have-found-a-mistake-what-now). Where a command in the terminal is different, these pages also have the one for PowerShell.
 
 One thing is missing there: Windows has no list of time zones. A timer for nine o'clock in Berlin needs the package `tzdata`, and [Timers](guides/timers.md#every-day-at-nine) has more about such timers.
 

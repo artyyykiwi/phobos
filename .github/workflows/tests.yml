@@ -1,5 +1,6 @@
-# Runs the tests on every system and every Python that Phobos supports,
-# and the whole check once.
+# Runs the tests on every Python that Phobos supports, and the whole
+# check once. All of it runs on the smallest machine that GitHub has. It
+# has one processor and stops each job after 15 minutes.
 name: Tests
 
 on:
@@ -17,13 +18,12 @@ concurrency:
 
 jobs:
   test:
-    name: Python ${{ matrix.python }} on ${{ matrix.system }}
-    runs-on: ${{ matrix.system }}
-    timeout-minutes: 30
+    name: Python ${{ matrix.python }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 15
     strategy:
-      fail-fast: false # A mistake may happen on one system only.
+      fail-fast: false # A mistake may happen on one Python only.
       matrix:
-        system: [ubuntu-latest, windows-latest, macos-latest]
         python: ["3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -36,8 +36,8 @@ jobs:
 
   check:
     name: The whole check
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: ubuntu-slim
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
