@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator, Sequence
+from collections.abc import AsyncGenerator, Callable, Sequence
+import contextlib
 import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Unpack
 
 from phobos.models.basics import connected
 from phobos.models.basics import snowflakes
 from phobos.models.basics import unique
+from phobos.models.channels import cleaning
+from phobos.models.channels import typing_signs
 
 if TYPE_CHECKING:
     from phobos.models.expressions import stickers as stickers_lib
@@ -26,19 +29,23 @@ class MessagePlaceActions(connected.Connected):
 
     async def send(
         self,
-        message: str | drafts.Draft,
+        message: str | drafts.Draft = "",
         *,
         reply_to: messages_lib.Message | int | None = None,
         stickers: Sequence[stickers_lib.StickerItem | int] = (),
         tts: bool = False,
+        **parts: Unpack[drafts.MessageParts],
     ) -> messages_lib.Message:
         """Sends text, embeds, files, a poll, a layout or stickers.
 
         The bot needs the permission SEND_MESSAGES, or in a thread
         SEND_MESSAGES_IN_THREADS.
 
+        Example:
+            await channel.send("The map", files=[file], silent=True)
+
         Args:
-            message: Text or a `layouts.Message`.
+            message: Text, a `layouts.Embed` or a `layouts.Message`.
             reply_to: A message in this channel, or its ID. Then this is
                 a reply, but its author gets no ping. If that message is
                 gone, this one arrives without it. The bot needs the
@@ -48,6 +55,8 @@ class MessagePlaceActions(connected.Connected):
             tts: Whether Discord reads the text out loud to everyone who
                 has the channel open. The bot needs the permission
                 SEND_TTS_MESSAGES.
+            **parts: What else belongs to it, such as `embeds`, `files`
+                and `components`. See `models.MessageParts`.
 
         Raises:
             errors.InvalidMessageError: Discord would refuse it, so
@@ -60,11 +69,28 @@ class MessagePlaceActions(connected.Connected):
             reply_to=number,
             stickers=unique.find_ids(stickers),
             tts=tts,
+            **parts,
         )
 
     async def show_typing(self) -> None:
-        """Shows for ten seconds that the bot is typing."""
+        """Shows for ten seconds that the bot is typing.
+
+        For work that takes longer, use `typing`.
+        """
         await self._client.show_typing(self.id)
+
+    def typing(self) -> contextlib.AbstractAsyncContextManager[None]:
+        """Shows that the bot is typing, as long as the work takes.
+
+            async with channel.typing():
+                answer = await think(question)
+            await channel.send(answer)
+
+        Send the answer after the block. Discord ends the sign when a
+        message comes, and inside the block it would start again. If the
+        sign cannot be shown, the log says so and the work goes on.
+        """
+        return typing_signs.show(self._client, self.id)
 
     def history(
         self,
@@ -152,20 +178,80 @@ class MessagePlaceActions(connected.Connected):
         *,
         reason: str | None = None,
     ) -> None:
-        """Deletes many messages of this channel at once, for good.
+        """Deletes messages of this channel for good, however many.
 
-        They must be younger than two weeks. If one is older or comes
-        twice, Discord deletes nothing.
+        Two or more must be younger than two weeks. If one is older,
+        Discord deletes none of them. `message.delete()` works for old
+        ones too, one by one. What is gone already does no harm.
 
         The bot needs the permission MANAGE_MESSAGES.
 
         Args:
-            messages: The messages, or their IDs. From 2 to 100.
-            reason: The text for the server's audit log.
+            messages: The messages, or their IDs.
+            reason: The text for the server's audit log. If there is
+                only one message, Discord does not take it.
         """
-        await self._client.bulk_delete_messages(
-            self.id, messages=unique.find_ids(messages), reason=reason
+        ids = [unique.find_id(message) for message in messages]
+        await cleaning.delete(self._client, self.id, ids, reason=reason)
+
+    async def purge(
+        self,
+        most: int,
+        *,
+        check: Callable[[messages_lib.Message], bool] | None = None,
+        before: messages_lib.Message | int | datetime.datetime | None = None,
+        after: messages_lib.Message | int | datetime.datetime | None = None,
+        reason: str | None = None,
+    ) -> list[messages_lib.Message]:
+        """Cleans up this channel, and returns what it has deleted.
+
+            gone = await channel.purge(
+                100, check=lambda message: message.author == spammer
+            )
+
+        It reads everything first and then deletes, so an error in
+        `check` deletes nothing. Nobody can bring the messages back.
+
+        These stay, whatever `check` says: pinned messages, those that
+        are older than two weeks, and those that nobody can delete, such
+        as the first one in a thread. To delete a pinned message, use
+        `message.delete()`.
+
+        Without the Message Content intent, `check` sees no text of
+        other people. The bot needs the permissions VIEW_CHANNEL,
+        READ_MESSAGE_HISTORY and MANAGE_MESSAGES.
+
+        Args:
+            most: How many messages to look at, the newest first. Of
+                these, it deletes those that `check` wants.
+            check: Whether to delete a message. Without it, all of them.
+            before: Only messages that are older than this one, its ID
+                or a time.
+            after: Only messages that are newer than this one, its ID or
+                a time. Then it begins with the oldest.
+            reason: The text for the server's audit log. If there is
+                only one message, Discord does not take it.
+
+        Raises:
+            ValueError: `most` is no number of messages, `check` is an
+                `async` function, or a time has no time zone.
+        """
+        cleaning.check_number(most)
+        border = cleaning.find_border()
+        messages = self._client.history(
+            self.id,
+            before=_find_end(before),
+            after=None if after is None else cleaning.later(after, border),
+            most=most,
         )
+        found = await cleaning.collect(messages, check, border)
+        await cleaning.delete(
+            self._client,
+            self.id,
+            [message.id for message in found],
+            reason=reason,
+        )
+        return found
 
 
 def _find_end(

@@ -7,6 +7,7 @@ from collections.abc import AsyncGenerator
 from typing import Any, Protocol
 
 from phobos import permissions as permissions_lib
+from phobos.models.channels import voice
 from phobos.models.guilds import members as members_lib
 from phobos.models.guilds import roles as roles_lib
 from phobos.models.moderation import bans
@@ -56,6 +57,12 @@ class PeopleCalls(Protocol):
         self, guild_id: int, /, *_: Any, **options: Any
     ) -> members_lib.Member:
         """Changes how the bot looks in one server."""
+        ...
+
+    async def get_user_voice_state(
+        self, guild_id: int, user_id: int, /, *_: Any, **options: Any
+    ) -> voice.VoiceState:
+        """Returns in which call someone is."""
         ...
 
     async def add_guild_member_role(

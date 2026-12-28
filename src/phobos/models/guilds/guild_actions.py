@@ -12,6 +12,7 @@ from phobos.models.basics import unique
 from phobos.models.guilds import guild_expressions
 from phobos.models.guilds import guild_people
 from phobos.models.guilds import guild_places
+from phobos.models.guilds import guild_ranks
 
 if TYPE_CHECKING:
     from phobos.models.basics import locales
@@ -32,6 +33,7 @@ class GuildActions(
     guild_people.GuildPeopleActions,
     guild_places.GuildPlaceActions,
     guild_expressions.GuildExpressionActions,
+    guild_ranks.GuildRankActions,
 ):
     """The methods of a server."""
 

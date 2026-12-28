@@ -491,11 +491,6 @@ PICTURE = layouts.picture("https://x.y/z.png")
             "layouts.section",
         ),
         (
-            layouts.Message(content="x", components=[button()]),
-            "a button cannot stand in components, only in layouts.row or "
-            "layouts.section(beside=...)",
-        ),
-        (
             layouts.layout(button()),
             "a button cannot stand in layouts.layout, only in layouts.row or "
             "layouts.section(beside=...)",
@@ -574,22 +569,38 @@ def test_two_buttons_cannot_have_the_same_data() -> None:
         layouts.section("x", beside=button("a")),
     )
 
-    for message in (classic, layout):
+    for message, last in ((classic, 3), (layout, 2)):
         assert problems(message) == (
-            "custom_id: button 'Read' and button 'Read' have the same, but "
-            "each needs its own",
+            f"custom_id: button 1 and button {last} have the same, but each "
+            "needs its own",
         )
 
 
 def test_the_problem_with_twins_does_not_show_their_data() -> None:
+    # Nor what people read there, because somebody may have entered it.
     menu = models.UserSelect(custom_id="private", placeholder="Who?")
     twins = layouts.layout(
         layouts.row(menu), layouts.row(button("private", "Ada"))
     )
 
     assert problems(twins) == (
-        "custom_id: menu 'Who?' and button 'Ada' have the same, but each "
-        "needs its own",
+        "custom_id: menu 1 and button 1 have the same, but each needs its own",
+    )
+
+
+def test_twins_are_counted_as_people_see_them() -> None:
+    # The link has no data, but it stands there too.
+    link = models.Button(
+        style=models.ButtonStyle.LINK, label="Site", url="https://x.y"
+    )
+    twins = layouts.Message(
+        content="x",
+        components=[layouts.row(link, button("a")), layouts.row(button("a"))],
+    )
+
+    assert problems(twins) == (
+        "custom_id: button 2 and button 3 have the same, but each needs its "
+        "own",
     )
 
 
@@ -622,7 +633,6 @@ def test_a_menu_stands_alone_in_a_row(part) -> None:
         layouts.layout(part),
         layouts.layout(layouts.box(part)),
         layouts.layout(layouts.section("x", beside=part)),
-        layouts.Message(content="x", components=[part]),
     ):
         (problem,) = problems(wrong)
         assert problem.startswith("a menu cannot stand in ")

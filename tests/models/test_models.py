@@ -203,6 +203,27 @@ def test_a_refused_token_is_not_kept_either() -> None:
     assert "real-token" not in shown
 
 
+@pytest.mark.parametrize(
+    ("token", "text"),
+    [
+        (
+            b"real-token",
+            "The token must be a text, but this is bytes. Write "
+            "token.decode().",
+        ),
+        (["real-token"], "The token must be a text, but this is list."),
+    ],
+    ids=["bytes", "list"],
+)
+def test_a_token_must_be_a_text(token, text) -> None:
+    for form in (token, models.Secret(token)):
+        with pytest.raises(ValueError) as caught:
+            models.Secret.from_token(form)
+
+        assert str(caught.value) == text
+        assert "real-token" not in variables.show(caught.value)
+
+
 def test_an_error_names_a_type_that_is_no_class() -> None:
     kind: Any = models.User | None
     with pytest.raises(errors.DecodeError, match="User"):

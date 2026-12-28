@@ -25,16 +25,11 @@ You have to do it in two places. First, Discord has to allow it:
 Then your bot has to ask for it. Write a `|` between the intents, which means "and also":
 
 ```python title="bot.py"
-import os
-
 from phobos import bot
 from phobos import events
 from phobos import intents
 
-app = bot.Bot(
-    os.environ["DISCORD_TOKEN"],
-    intents=intents.UNPRIVILEGED | intents.Intents.GUILD_MEMBERS,
-)
+app = bot.Bot(intents=intents.UNPRIVILEGED | intents.Intents.GUILD_MEMBERS)
 
 
 @app.listen()
@@ -69,13 +64,15 @@ Without `GUILD_MEMBERS`, your bot hears nothing when people join or leave. It al
 
 ```python
 @app.command()
-async def about(context: interactions.Context, who: models.Member) -> None:
+async def about(context: bot.Context, who: models.Member) -> None:
     """Show since when somebody is here."""
-    await context.respond(f"{who.display_name} joined on {who.joined_at}.")
+    joined = who.joined_at
+    when = markdown.time(joined, "relative") if joined else "as a guest"
+    await context.respond(f"{who.display_name} came {when}.")
 
 
 @app.command()
-async def find(context: interactions.Context, name: str) -> None:
+async def find(context: bot.Context, name: str) -> None:
     """Look for a member."""
     guild = await context.fetch_guild()
     found = await guild.search_members(name)
@@ -91,10 +88,9 @@ Commands and buttons always bring the member who used them, with all roles. `gui
 
 ```python
 @app.command()
-async def online(context: interactions.Context) -> None:
+async def online(context: bot.Context) -> None:
     """Count who is online."""
-    guild = await context.fetch_guild()
-    guild = await guild.fetch(with_counts=True)
+    guild = await context.fetch_guild(with_counts=True)
     count = guild.approximate_presence_count
     await context.respond(f"About {count} people are online.")
 ```
@@ -106,7 +102,7 @@ Your bot can set its own status without this intent. See [The bot](bot.md#show-w
 Each event costs your computer a little work. A bot with only slash commands can turn off everything except the servers:
 
 ```python
-app = bot.Bot(token, intents=intents.Intents.GUILDS)
+app = bot.Bot(intents=intents.Intents.GUILDS)
 ```
 
 If you turn off too much, Phobos notices it. It compares the intents with your functions, and if one of them would never be called, the bot does not start.
@@ -179,7 +175,7 @@ This is a warning in the log, and the bot starts anyway. If you want to hear abo
 
 ### The text of every message is empty
 
-The bot has no `MESSAGE_CONTENT`. The event comes anyway, so there is no error. The same is true for `embeds` and `attachments`.
+The bot has no `MESSAGE_CONTENT`. The event comes anyway, so there is no error, only one line in the log. The same is true for `embeds` and `attachments`.
 
 ### `Without the intent MESSAGE_CONTENT, a command with the prefix works only in direct messages.`
 

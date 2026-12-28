@@ -2,22 +2,16 @@
 
 import abc
 from collections.abc import Sequence
-from typing import Any, Final, override
+from typing import Any, override
 
 from phobos import errors
 from phobos import events
 from phobos.listeners import handlers
 from phobos.listeners import marks
+from phobos.listeners import names
 
 type Subscription = tuple[type[events.Event], handlers.HandlerFunction[Any]]
 """An event class, and the function that hears it."""
-
-_PREFIX = "on_"
-_METHODS: Final = {
-    _PREFIX + name.lower(): kind
-    for name, kind in (*events.KINDS.items(), *events.WEBHOOK_KINDS.items())
-}
-"""The event for each method name, such as `on_message_create`."""
 
 
 class Listener:
@@ -58,7 +52,7 @@ class NamedListener(Listener):
         named = [
             (_find_event(owner, name), getattr(self, name))
             for name in dir(owner)
-            if name.startswith(_PREFIX)
+            if name.startswith(names.PREFIX)
             and name not in marked
             and callable(getattr(owner, name))
         ]
@@ -92,11 +86,14 @@ class EventHandler[E: events.Event](Listener, abc.ABC):
 
 def _find_event(owner: type, name: str) -> type[events.Event]:
     """Returns the event that a method is named after."""
-    if name in _METHODS:
-        return _METHODS[name]
-    advice = errors.did_you_mean(name, _METHODS) or (
-        " Rename it, or mark it with @listeners.listen."
+    if name in names.METHODS:
+        return names.METHODS[name]
+    meant = names.guess_method(name)
+    advice = (
+        f"Did you mean {meant}?"
+        if meant
+        else "Rename it, or mark it with @listeners.listen."
     )
     raise errors.ListenerError(
-        f"{owner.__name__}.{name} fits no event.{advice}"
+        f"{owner.__name__}.{name} fits no event. {advice}"
     )

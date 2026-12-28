@@ -835,7 +835,7 @@ async def test_a_menu_can_be_left_empty(
     message = await post(discord, rest, Maybe.build(components.Empty()))
     await registry.handle(read(ada.pick(message)))
 
-    assert got == [()]
+    assert got == [[]]
 
 
 async def test_nobody_goes_missing_from_what_was_picked(
@@ -1035,6 +1035,19 @@ async def test_a_page_keeps_its_own_buttons_and_can_be_private(
         for row in message["components"]
     ]
     assert labels == [["Explain"], ["Back", "Next"]]
+
+
+@pytest.mark.usefixtures("help_command")
+async def test_a_page_can_be_only_an_embed(rest, ada) -> None:
+    class Cards(Book):
+        @override
+        async def show(self, number: int) -> layouts.Embed:
+            return layouts.Embed(f"Page {number}")
+
+    message = await open_book(rest, ada, Cards())
+
+    assert message["embeds"] == [{"title": "Page 0"}]
+    assert len(message["components"]) == 1
 
 
 async def answer_help(discord, rest, ada, book, **settings) -> None:

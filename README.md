@@ -12,7 +12,7 @@
 
 Phobos is an async Discord framework for Python. Build a whole bot with it, or take only the part you need: the gateway, REST, voice, or a single webhook.
 
-> **Phobos is still being written, so names can change.** Its tests use a fake Discord server. With the real Discord, only the start has been tried: it logs in, reads, stays connected and comes back after a lost connection. Commands, messages, voice and the login for websites have not been tried there yet.
+> **Phobos is still young.** No name goes away without a warning one version earlier. Its tests use a fake Discord server. With the real Discord, only the start has been tried: it logs in, reads, stays connected and comes back after a lost connection. Commands, messages, voice and the login for websites have not been tried there yet.
 
 ## Install
 
@@ -26,20 +26,17 @@ With pip, use `pip install phobos-discord`. In your code, the name is only `phob
 
 ## Documentation
 
-The [documentation](https://phobos.artykiwi.dev/) starts with [your first bot](https://phobos.artykiwi.dev/tutorial/first-bot/), and it explains [how Discord works](https://phobos.artykiwi.dev/how-it-works/), also [how sound gets into a call](https://phobos.artykiwi.dev/how-it-works/voice/start/). If you know another library, read [Coming from discord.py](https://phobos.artykiwi.dev/coming-from-discordpy/) or [Coming from hikari](https://phobos.artykiwi.dev/coming-from-hikari/). The [reference](https://phobos.artykiwi.dev/reference/) has every class and function, and [this page](https://phobos.artykiwi.dev/troubleshooting/) helps when something does not work.
+The [documentation](https://phobos.artykiwi.dev/) starts with [your first bot](https://phobos.artykiwi.dev/tutorial/first-bot/), and it explains [how Discord works](https://phobos.artykiwi.dev/how-it-works/), also [how sound gets into a call](https://phobos.artykiwi.dev/how-it-works/voice/start/). If you know another library, there is a page for [discord.py](https://phobos.artykiwi.dev/coming-from-discordpy/), [hikari](https://phobos.artykiwi.dev/coming-from-hikari/), [discord.js](https://phobos.artykiwi.dev/coming-from-discordjs/) and [JDA](https://phobos.artykiwi.dev/coming-from-jda/). The [reference](https://phobos.artykiwi.dev/reference/) has every class and function, and [this page](https://phobos.artykiwi.dev/troubleshooting/) helps when something does not work.
 
 ## A whole bot
 
 You need a bot that is in one of your servers. [Discord's guide](https://docs.discord.com/developers/quick-start/getting-started) shows how to create one, copy its token and add it to a server. Put the token into the environment variable `DISCORD_TOKEN`, save this as `bot.py`, and start it with `uv run bot.py`. Then write `/ping` in that server, or mention the bot.
 
 ```python
-import os
-
 from phobos import bot
 from phobos import events
-from phobos import interactions
 
-app = bot.Bot(os.environ["DISCORD_TOKEN"])
+app = bot.Bot()
 
 
 @app.listen()
@@ -50,7 +47,7 @@ async def greet(event: events.MessageCreate) -> None:
 
 
 @app.command()
-async def ping(context: interactions.Context) -> None:
+async def ping(context: bot.Context) -> None:
     """Check that the bot is awake."""
     await context.respond("Pong!")
 
@@ -58,14 +55,14 @@ async def ping(context: interactions.Context) -> None:
 app.run()
 ```
 
-That is all. `app.run()` is the last line, because it runs until you press Ctrl+C. It uploads your commands, answers everybody at the same time, and says goodbye properly at the end.
+That is all. `bot.Bot()` takes the token from `DISCORD_TOKEN`, so it is never in your file. `app.run()` is the last line, because it runs until you press Ctrl+C. It uploads your commands, answers everybody at the same time, and says goodbye properly at the end.
 
 The terminal shows a small moon, and below it a log of what the bot does:
 
 ```text
          :-=++**#
       ..:==+*##%%%%%@
-    ...:::-=###%%@@@@@@     phobos 0.0.3
+    ...:::-=###%%@@@@@@     phobos 0.0.4
   ...-**=:...=@%%@@@@@@     an async discord framework for python
   ...@@%#=:...#%%%@@@@@
   ...-#%#+-:.-####%@@@%     python   3.12.3
@@ -78,7 +75,7 @@ The terminal shows a small moon, and below it a log of what the bot does:
 2026-12-27 12:31:06 INFO    phobos.bot       Online as kiwi in 3 servers
 ```
 
-To see more, write `bot.Bot(token, logs="DEBUG")`. To see neither, write `logs=None, banner=False`. If your program sets up `logging` itself, Phobos leaves it as it is.
+To see more, write `bot.Bot(logs="DEBUG")`. To see neither, write `logs=None, banner=False`. If your program sets up `logging` itself, Phobos leaves it as it is.
 
 Discord sends such a bot every event that needs no permission. For the others, turn them on in Discord's developer portal and add them with `intents=`. If you listen to an event that could never arrive, the bot does not start, and the error says what to change.
 
@@ -98,26 +95,26 @@ async def promote(
 ) -> None:
     role = await guild.create_role(name="Mods", hoist=True, reason="More help")
     await member.add_role(role)
-    await message.reply(f"{member.mention} is a moderator now.")
+    await message.reply(f"{member} is a moderator now.")
 ```
 
 Events, commands, the cache and `app.rest` all give you such objects. In a command, `await context.fetch_guild()` returns the server, and a parameter `member: models.Member` asks people for a member. Your editor lists what each object can do. `app.rest` itself has every call that a bot can make.
 
 ## Write it your way
 
-A command can be a function or a class. Discord gets the same command from both, so choose one. Add it with `app.add(roll)` or `app.add(Roll())`. With `@app.command()` above the function, you do not even need that.
+A command can be a function or a class. Discord gets the same command from both, so choose one. Add it with `app.add(roll)` or `app.add(Roll())`. With `@app.command()` above the function, you do not even need that. `Annotated[int, "How many sides"]` is enough for an option, and `commands.integer` can also set limits.
 
 ```python
 import random
 from typing import Annotated
 
+from phobos import bot
 from phobos import commands
-from phobos import interactions
 
 
 @commands.command()
 async def roll(
-    context: interactions.Context,
+    context: bot.Context,
     sides: Annotated[int, commands.integer("How many", min_value=1)] = 6,
 ) -> None:
     """Roll a die."""
@@ -129,13 +126,13 @@ class Roll(commands.Command):
     description = "Roll a die"
     sides = commands.integer("How many", min_value=1, default=6)
 
-    async def run(self, context: interactions.Context) -> None:
+    async def run(self, context: bot.Context) -> None:
         await context.respond(f"You rolled {random.randint(1, self.sides)}.")
 ```
 
 Events have even more styles, and [`every_style.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/every_style.py) shows all of them.
 
-With `bot.Bot(token, prefix="!")`, the same command also answers `!roll 20` in a message. In a server, that needs the Message Content Intent. A mention works without it, such as `@YourBot roll 20`.
+With `bot.Bot(prefix="!")`, the same command also answers `!roll 20` in a message. In a server, that needs the Message Content Intent. A mention works without it, such as `@YourBot roll 20`.
 
 You can test a command without Discord and without a token:
 
@@ -192,6 +189,7 @@ print(done.user.display_name, "is here")
 | `restful` | Sends messages, and has a typed method for every other call that a bot can make, within Discord's limits |
 | `models` | Every object that Discord sends, as a typed class with methods such as `guild.create_role` |
 | `layouts` | Builds embeds, polls and layouts, and checks them before they leave |
+| `markdown` | Shows text that people wrote as it is, writes times and links, and splits what is too long |
 | `listeners` | Sends events to your functions and classes, in any of six styles |
 | `commands` | Slash commands and right clicks, as classes or functions, with checks and cooldowns. A slow command shows "thinking" by itself |
 | `components` | Buttons, menus, forms and pages that still work after a restart |
@@ -200,7 +198,7 @@ print(done.user.display_name, "is here")
 | `endpoint` | Answers commands and clicks over HTTP, without a gateway connection, and takes webhook events. It checks that everything really comes from Discord |
 | `tasks` | Runs a function every few minutes, or each day at nine |
 | `plugins` | Loads a whole feature from a file, and unloads or reloads it while the bot runs |
-| `cache` | Remembers servers, channels, roles, threads, members or messages, as you choose |
+| `cache` | Remembers servers, channels, roles, threads, members, messages or voice states, as you choose, and says how it was before a change |
 | `sharding` | Splits a big bot between several connections, which look like one |
 | `voice` | Plays and hears sound in a voice channel |
 | `audio` | Turns a sound file into what `voice` plays |
@@ -229,6 +227,8 @@ These files show how the parts work together:
 | [`ping.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/ping.py) | The bot from above |
 | [`every_style.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/every_style.py) | Every way to hear an event and to write a command, in one bot |
 | [`my_bot`](https://github.com/artyyykiwi/phobos/blob/main/examples/my_bot/__main__.py) | A bot with settings and one file for each feature. Start it with `python -m my_bot` |
+| [`moderation.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/moderation.py) | Mutes people, and keeps a log of messages that somebody changed or deleted |
+| [`music.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/music.py) | Plays songs from a folder in a voice channel, with a queue and buttons |
 | [`buttons.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/buttons.py) | A button, a menu, a form and pages, without `Bot` |
 | [`chat_alone.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/chat_alone.py) | Chat commands, without `Bot` |
 | [`parts_alone.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/parts_alone.py) | Only the gateway and REST, without commands |
@@ -236,7 +236,7 @@ These files show how the parts work together:
 | [`webhook_events_alone.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/webhook_events_alone.py) | Hears over HTTP who adds an app and who buys something, without a bot |
 | [`website.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/website.py) | A website where people log in with Discord, without a bot |
 | [`plugins_alone.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/plugins_alone.py) | Two plugins, one with functions and one as a class, without `Bot` |
-| [`voice_alone.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/voice_alone.py) | A sound file in a voice channel |
+| [`voice_alone.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/voice_alone.py) | A sound file in a voice channel, without `Bot` |
 
 ## Get help
 

@@ -1,6 +1,6 @@
 """What survives a lost connection. No network and no clock."""
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 import logging
 from typing import Final
 
@@ -9,6 +9,7 @@ import msgspec
 from phobos import errors
 from phobos import events
 from phobos import intents as intents_lib
+from phobos import models
 from phobos.gateway import frames
 
 # Connecting again gives the same answer, so a person has to help.
@@ -36,6 +37,8 @@ class Session:
         self._ready: events.Ready | None = None
         self._sequence: int | None = None
         self._try_first_url = False
+        self._guild_ids = set[int]()
+        self._goodbyes = dict[int, frames.UpdateVoiceState]()
         self.is_accepted = False
         """Whether Discord accepted the newest connection."""
 
@@ -98,6 +101,27 @@ class Session:
             self._identify, presence=presence
         )
 
+    @property
+    def goodbyes(self) -> tuple[frames.UpdateVoiceState, ...]:
+        """How the bot left its calls, until Discord surely knows it."""
+        return tuple(self._goodbyes.values())
+
+    def move(self, voice_state: frames.UpdateVoiceState) -> None:
+        """Remembers that the bot leaves a call, or joins a new one.
+
+        A goodbye can go into a line that is dead already. Then the bot
+        would stay in the channel, so the next connection repeats it.
+        """
+        self._goodbyes.pop(voice_state.guild_id, None)
+        if voice_state.channel_id is None:
+            self._goodbyes[voice_state.guild_id] = voice_state
+
+    def confirm(self, goodbyes: Iterable[frames.UpdateVoiceState]) -> None:
+        """Forgets the ones that Discord has got."""
+        for each in goodbyes:
+            if self._goodbyes.get(each.guild_id) is each:
+                del self._goodbyes[each.guild_id]
+
     def advance(self, sequence: int | None) -> None:
         """Remembers the number of an event, if it has one."""
         if sequence is not None:
@@ -108,6 +132,30 @@ class Session:
         self.is_accepted = self.was_accepted = True
         if isinstance(event, events.Ready):
             self._ready = event
+            # All calls ended together with the old session.
+            self._goodbyes.clear()
+
+    def note(self, event: events.Event) -> events.Event:
+        """Remembers in which servers the bot is.
+
+        Returns:
+            The same event. Only for a server in which the bot was not
+            before, it is a copy that says so.
+        """
+        if isinstance(event, events.Ready):
+            self._guild_ids = {guild.id for guild in event.guilds}
+        elif isinstance(event, events.GuildDelete):
+            if not event.is_outage:
+                self._guild_ids.discard(event.id)
+        elif (
+            isinstance(event, events.GuildCreate)
+            # Discord tells nothing about it now, and comes back later.
+            and not event.unavailable
+            and event.id not in self._guild_ids
+        ):
+            self._guild_ids.add(event.id)
+            return models.replace(event, is_new=True)
+        return event
 
     def forget(self) -> None:
         """Makes the next greeting start a new session."""

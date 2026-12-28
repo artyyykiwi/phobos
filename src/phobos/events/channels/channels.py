@@ -21,11 +21,15 @@ class ChannelCreate(models.Channel, ChannelEvent, frozen=True, kw_only=True):
     """A channel is new."""
 
 
-class ChannelUpdate(models.Channel, ChannelEvent, frozen=True, kw_only=True):
+class ChannelUpdate(
+    models.Channel, ChannelEvent, frozen=True, kw_only=True, weakref=True
+):
     """A channel changed."""
 
 
-class ChannelDelete(models.Channel, ChannelEvent, frozen=True, kw_only=True):
+class ChannelDelete(
+    models.Channel, ChannelEvent, frozen=True, kw_only=True, weakref=True
+):
     """A channel is gone. This is how it looked."""
 
 
@@ -60,11 +64,15 @@ class ThreadCreate(models.Channel, ThreadEvent, frozen=True, kw_only=True):
     newly_created: bool = False
 
 
-class ThreadUpdate(models.Channel, ThreadEvent, frozen=True, kw_only=True):
+class ThreadUpdate(
+    models.Channel, ThreadEvent, frozen=True, kw_only=True, weakref=True
+):
     """A thread changed. Being archived is such a change."""
 
 
-class ThreadDelete(models.Model, ThreadEvent, frozen=True, kw_only=True):
+class ThreadDelete(
+    models.Model, ThreadEvent, frozen=True, kw_only=True, weakref=True
+):
     """A thread is gone. Discord does not say how it looked."""
 
     id: models.Snowflake

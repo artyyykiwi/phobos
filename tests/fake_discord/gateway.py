@@ -12,12 +12,14 @@ import aiohttp
 from aiohttp import web
 import msgspec
 
+from fake_discord import channels
 from fake_discord import requests
 from fake_discord import waiting
 
 _MOST_BYTES: Final = 4096
 _MOST_FRAMES: Final = 120
 _SECONDS: Final = 60.0
+_MOST_PEOPLE: Final = 1000
 
 
 class Opcode(enum.IntEnum):
@@ -50,10 +52,21 @@ class _DeadEnd(asyncio.Protocol):
 
     def __init__(self, before: asyncio.Protocol) -> None:
         self._before = before
-        self.has_data = False
+        self._data = bytearray()
 
     def data_received(self, data: bytes) -> None:
-        self.has_data = True
+        self._data += data
+
+    def count(self) -> int:
+        """Returns how many whole frames came. Phobos sends short ones."""
+        count = start = 0
+        while len(self._data) >= start + 4:
+            size = self._data[start + 1] & 0x7F
+            if size == 126:
+                size = 2 + int.from_bytes(self._data[start + 2 : start + 4])
+            start += 6 + size  # Two bytes, and four that hide the text.
+            count += start <= len(self._data)
+        return count
 
     def connection_lost(self, error: Exception | None) -> None:
         self._before.connection_lost(error)
@@ -149,9 +162,9 @@ class FakeConnection:
         )
 
     @property
-    def has_unread(self) -> bool:
-        """Whether something came after `stop_reading`."""
-        return self._dead_end is not None and self._dead_end.has_data
+    def unread(self) -> int:
+        """How many frames came after `stop_reading`."""
+        return 0 if self._dead_end is None else self._dead_end.count()
 
     def stop_reading(self) -> None:
         """Makes the line dead, and the client does not know it yet."""
@@ -298,6 +311,16 @@ class FakeGateway:
         self.ready: dict[str, object] = {}
         """Fields of READY that replace the usual ones."""
 
+        self.people: dict[int, list[dict[str, Any]]] = {}
+        """The members of each server that answers a question for all of
+        them. The others stay silent."""
+
+        self.people_pause = 30.0
+        """The seconds between two such questions about one server."""
+        self.voice: channels.FakeChannels | None = None
+        """Answers a bot that wants into a voice channel. Without it,
+        Discord says nothing, as for a channel that is full."""
+
         self.connections: list[FakeConnection] = []
         """Every connection, also the closed ones. The newest is last."""
 
@@ -307,6 +330,7 @@ class FakeGateway:
         self.refused_starts = 0
         """How many greetings came too early."""
 
+        self._asked_at: dict[int, float] = {}
         self._runner: web.AppRunner | None = None
 
     @property
@@ -410,14 +434,8 @@ class FakeGateway:
         elif frame.opcode in (Opcode.IDENTIFY, Opcode.RESUME):
             if session is not None:
                 await connection.close(4005, "Already authenticated")
-            elif self.refusal is not None:
-                await connection.close(self.refusal)
-            elif frame.payload["token"] != self.token:
-                await connection.close(4004, "Authentication failed")
-            elif frame.opcode == Opcode.IDENTIFY:
-                await self._start(connection, frame.payload)
             else:
-                await self._resume(connection, frame.payload)
+                await self._greet(connection, frame)
         elif frame.opcode not in Opcode:
             await connection.close(4001, "Unknown opcode")
         elif session is None:
@@ -426,20 +444,65 @@ class FakeGateway:
             frame.opcode, frame.payload, session.identify.get("intents", 0)
         ):
             await connection.close(4002, mistake)
-        # A good one stays in `received`, where tests find it.
+        else:
+            await self._answer_request(session, frame)
+
+    async def _greet(self, connection: FakeConnection, frame: Frame) -> None:
+        """Starts a session, goes on with one, or refuses to."""
+        if self.refusal is not None:
+            await connection.close(self.refusal)
+        elif frame.payload["token"] != self.token:
+            await connection.close(4004, "Authentication failed")
+        elif mistake := requests.find_mistake(frame.opcode, frame.payload, 0):
+            await connection.close(4002, mistake)
+        elif frame.opcode == Opcode.IDENTIFY:
+            await self._start(connection, frame.payload)
+        else:
+            await self._resume(connection, frame.payload)
+
+    async def _answer_request(
+        self, session: FakeSession, frame: Frame
+    ) -> None:
+        """Answers a good frame. It stays in `received` for the tests."""
+        if frame.opcode == Opcode.REQUEST_GUILD_MEMBERS:
+            await self._send_people(session, frame.payload)
+        elif frame.opcode == Opcode.UPDATE_VOICE_STATE and self.voice:
+            await self.voice.answer(session, frame.payload)
+
+    async def _send_people(
+        self, session: FakeSession, request: dict[str, Any]
+    ) -> None:
+        """Answers a question for everybody in a server."""
+        guild_id = int(request["guild_id"])
+        if request.get("query") != "" or guild_id not in self.people:
+            return
+        about = {
+            key: request[key]
+            for key in ("guild_id", "nonce")
+            if key in request
+        }
+        now = asyncio.get_running_loop().time()
+        wait = self._asked_at.get(guild_id, -1e9) + self.people_pause - now
+        if wait > 0:
+            await session.send(
+                "RATE_LIMITED",
+                {"opcode": 8, "retry_after": wait, "meta": about},
+            )
+            return
+        self._asked_at[guild_id] = now
+        everybody = self.people[guild_id]
+        count = max(1, -(-len(everybody) // _MOST_PEOPLE))
+        for index in range(count):
+            some = everybody[index * _MOST_PEOPLE :][:_MOST_PEOPLE]
+            place = {"chunk_index": index, "chunk_count": count}
+            await session.send(
+                "GUILD_MEMBERS_CHUNK", about | place | {"members": some}
+            )
 
     async def _start(
         self, connection: FakeConnection, identify: dict[str, Any]
     ) -> None:
         """Starts a session, or refuses it."""
-        presence = identify.get("presence")
-        if presence is not None and (
-            mistake := requests.find_mistake(
-                Opcode.UPDATE_PRESENCE, presence, 0
-            )
-        ):
-            await connection.close(4002, mistake)
-            return
         session = FakeSession(f"session-{len(self.sessions)}", identify)
         if session.shard[0] in self.refusals:
             await connection.close(self.refusals[session.shard[0]])

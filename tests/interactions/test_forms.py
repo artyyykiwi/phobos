@@ -592,7 +592,7 @@ async def test_a_function_can_be_a_form(discord, rest, ada) -> None:
     await registry.handle(read(ada.fill(why="So", sure=True)))
 
     assert first(ada) == ("Thanks", True)
-    assert got == [(TARGET, "So", 5, True, ())]
+    assert got == [(TARGET, "So", 5, True, [])]
 
 
 async def test_two_people_can_send_one_form_at_the_same_time(
@@ -636,3 +636,30 @@ def test_a_form_that_extends_another_one_has_its_fields_too() -> None:
     assert list(More.fields) == ["reason", "proof"]
     assert list(Less.fields) == ["proof"]
     assert list(Reason.fields) == ["reason"]
+
+
+@pytest.mark.parametrize(
+    "kind", [list[models.Attachment], Sequence[models.Attachment]]
+)
+def test_files_can_have_both_types_for_a_list(kind) -> None:
+    fields = {"files": components.FileField("Files")}
+
+    @components.form("x", "X", fields=fields)
+    async def ask(context: interactions.Context, files: kind) -> None: ...
+
+    async def wrong(
+        context: interactions.Context, files: list[models.User]
+    ) -> None: ...
+
+    async def wrong_too(
+        context: interactions.Context, files: Sequence[models.User]
+    ) -> None: ...
+
+    async def one(
+        context: interactions.Context, files: models.Attachment
+    ) -> None: ...
+
+    assert ask.name == "x"
+    for function in (wrong, wrong_too, one):
+        with pytest.raises(errors.SignatureError, match="'files' gets list"):
+            components.form("x", "X", fields=fields)(function)

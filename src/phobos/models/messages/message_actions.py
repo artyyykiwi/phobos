@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator, Sequence
-from typing import TYPE_CHECKING
+import contextlib
+from typing import TYPE_CHECKING, Unpack
 
 import msgspec
 
 from phobos.models.basics import servers
 from phobos.models.basics import snowflakes
 from phobos.models.basics import unique
+from phobos.models.channels import typing_signs
 from phobos.models.guilds import member_actions
 
 if TYPE_CHECKING:
@@ -36,10 +38,11 @@ class MessageActions(servers.GuildPartActions):
 
     async def respond(
         self,
-        message: str | drafts.Draft,
+        message: str | drafts.Draft = "",
         *,
         stickers: Sequence[stickers_lib.StickerItem | int] = (),
         tts: bool = False,
+        **parts: Unpack[drafts.MessageParts],
     ) -> messages_lib.Message:
         """Sends a new message into the same channel.
 
@@ -48,12 +51,14 @@ class MessageActions(servers.GuildPartActions):
         SEND_MESSAGES_IN_THREADS.
 
         Args:
-            message: Text or a `layouts.Message`.
+            message: Text, a `layouts.Embed` or a `layouts.Message`.
             stickers: Up to three stickers of the server, or their IDs.
                 The text may be empty then. A layout cannot have any.
             tts: Whether Discord reads the text out loud to everyone who
                 has the channel open. The bot needs the permission
                 SEND_TTS_MESSAGES.
+            **parts: What else belongs to it, such as `embeds`, `files`
+                and `components`. See `models.MessageParts`.
 
         Raises:
             errors.InvalidMessageError: Discord would refuse it, so
@@ -64,14 +69,16 @@ class MessageActions(servers.GuildPartActions):
             message,
             stickers=unique.find_ids(stickers),
             tts=tts,
+            **parts,
         )
 
     async def reply(
         self,
-        message: str | drafts.Draft,
+        message: str | drafts.Draft = "",
         *,
         stickers: Sequence[stickers_lib.StickerItem | int] = (),
         tts: bool = False,
+        **parts: Unpack[drafts.MessageParts],
     ) -> messages_lib.Message:
         """Replies to this message, without a ping for its author.
 
@@ -79,9 +86,10 @@ class MessageActions(servers.GuildPartActions):
         needs what `respond` needs, and READ_MESSAGE_HISTORY too.
 
         Args:
-            message: Text or a `layouts.Message`.
+            message: Text, a `layouts.Embed` or a `layouts.Message`.
             stickers: See `respond`.
             tts: See `respond`.
+            **parts: See `respond`.
 
         Raises:
             errors.InvalidMessageError: Discord would refuse it, so
@@ -93,9 +101,25 @@ class MessageActions(servers.GuildPartActions):
             reply_to=self.id,
             stickers=unique.find_ids(stickers),
             tts=tts,
+            **parts,
         )
 
-    async def edit(self, message: str | drafts.Draft) -> messages_lib.Message:
+    def typing(self) -> contextlib.AbstractAsyncContextManager[None]:
+        """Shows that the bot is typing in the channel of this message.
+
+        `Channel.typing` says more.
+
+            async with event.typing():
+                answer = await think(event.content)
+            await event.reply(answer)
+        """
+        return typing_signs.show(self._client, self.channel_id)
+
+    async def edit(
+        self,
+        message: str | drafts.Draft,
+        **parts: Unpack[drafts.MessageParts],
+    ) -> messages_lib.Message:
         """Changes this message, so that it looks like the new one.
 
         A bot can only do this with its own messages. Old embeds,
@@ -104,10 +128,16 @@ class MessageActions(servers.GuildPartActions):
         layout back into a classic one.
 
         Args:
-            message: Text or a `layouts.Message`.
+            message: Text, a `layouts.Embed` or a `layouts.Message`.
+            **parts: See `respond`. An edit cannot be `silent`, and it
+                cannot bring a `poll`.
+
+        Raises:
+            errors.InvalidMessageError: Discord would refuse it, so
+                nothing was changed.
         """
         return await self._client.edit_message(
-            self.channel_id, self.id, message
+            self.channel_id, self.id, message, **parts
         )
 
     async def delete(self) -> None:
@@ -126,7 +156,7 @@ class MessageActions(servers.GuildPartActions):
 
         Args:
             emoji: The emoji itself, such as one from `reactions`, or
-                `name:id` for one that a server made.
+                `<:name:id>` for one that a server made.
         """
         await self._client.react(self.channel_id, self.id, _write_emoji(emoji))
 
@@ -141,7 +171,7 @@ class MessageActions(servers.GuildPartActions):
 
         Args:
             emoji: The emoji itself, such as one from `reactions`, or
-                `name:id` for one that a server made.
+                `<:name:id>` for one that a server made.
             user: The person, or their ID. Without it, the bot itself.
         """
         place = (self.channel_id, self.id, _write_emoji(emoji))
@@ -161,7 +191,7 @@ class MessageActions(servers.GuildPartActions):
 
         Args:
             emoji: The emoji itself, such as one from `reactions`, or
-                `name:id` for one that a server made. Without it, all
+                `<:name:id>` for one that a server made. Without it, all
                 emojis go.
         """
         place = (self.channel_id, self.id)
@@ -183,7 +213,7 @@ class MessageActions(servers.GuildPartActions):
 
         Args:
             emoji: The emoji itself, such as one from `reactions`, or
-                `name:id` for one that a server made.
+                `<:name:id>` for one that a server made.
             type: Whether to list normal reactions or the paid ones.
             most: How many to read. Without it, all of them.
         """

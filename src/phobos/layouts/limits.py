@@ -44,6 +44,14 @@ OPTION_LABEL: Final = 100
 OPTION_VALUE: Final = 100
 OPTION_DESCRIPTION: Final = 100
 
+OVERFLOW_GROUPS: Final = 8
+OVERFLOW_LINES: Final = 8
+"""In all groups of the menu together."""
+
+GROUP_LABEL: Final = 80
+LINE_LABEL: Final = 80
+LINE_DESCRIPTION: Final = 100
+
 POLL_QUESTION: Final = 300
 POLL_ANSWERS: Final = 10
 POLL_ANSWER: Final = 55

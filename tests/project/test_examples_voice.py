@@ -17,7 +17,7 @@ from phobos import voice
 from voice import tones
 
 EXAMPLE = pathlib.Path(__file__).parents[2] / "examples/voice_alone.py"
-GUILD, CHANNEL, BOT, FRIEND = 1, 2, 9, 11
+GUILD, CHANNEL, FRIEND = 1, 2, 11
 
 
 @pytest.fixture
@@ -28,60 +28,29 @@ def song(tmp_path) -> str:
 async def test_a_song_plays_without_a_bot(monkeypatch, song):
     async with (
         fake_discord.FakeGateway() as discord,
-        fake_discord.FakeVoice(CHANNEL) as server,
+        fake_discord.FakeChannels(GUILD, CHANNEL) as there,
     ):
+        discord.voice = there
         monkeypatch.setenv("DISCORD_TOKEN", discord.token)
         monkeypatch.setattr(
             gateway,
             "GatewayClient",
             functools.partial(gateway.GatewayClient, url=discord.url),
         )
-        discord.ready = {"user": {"id": str(BOT), "username": "bot"}}
         program = asyncio.create_task(voice_alone.main(GUILD, CHANNEL, song))
-        await fake_discord.until(lambda: wishes(discord) == [str(CHANNEL)])
-        await let_in(discord, server)
+        await fake_discord.until(lambda: there.place == CHANNEL)
 
-        async with voice.VoiceClient(friend(server)) as listener:
+        async with voice.VoiceClient(friend(there.rooms[CHANNEL])) as listener:
             sounds = aiter(listener)
             heard = [(await anext(sounds)).opus for _ in range(25)]
-            await fake_discord.until(
-                lambda: wishes(discord) == [str(CHANNEL), None]
-            )
+            await fake_discord.until(lambda: there.wishes[-1] is None)
         program.cancel()
         await asyncio.wait([program], timeout=5)
 
     assert program.cancelled()
+    assert there.wishes == [None, CHANNEL, None]
     # It is still a tone, and not only something that arrived.
     assert all(abs(sound).max() > 5_000 for sound in tones.hear(heard)[2:])
-
-
-def wishes(discord) -> list[str | None]:
-    """Returns every channel that the program wanted to be in."""
-    if not discord.connections:
-        return []
-    asked = discord.connection.payloads(fake_discord.Opcode.UPDATE_VOICE_STATE)
-    return [state["channel_id"] for state in asked]
-
-
-async def let_in(discord, server) -> None:
-    """Sends what Discord sends to a bot that may join."""
-    await discord.send(
-        "VOICE_STATE_UPDATE",
-        {
-            "guild_id": str(GUILD),
-            "channel_id": str(CHANNEL),
-            "user_id": str(BOT),
-            "session_id": "abc",
-        },
-    )
-    await discord.send(
-        "VOICE_SERVER_UPDATE",
-        {
-            "guild_id": str(GUILD),
-            "token": server.token,
-            "endpoint": server.url,
-        },
-    )
 
 
 def friend(server) -> voice.VoiceSession:

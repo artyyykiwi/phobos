@@ -8,6 +8,12 @@ Code that runs before and around commands, buttons and forms. The guide is [Perm
 
 ### ::: phobos.hooks.Needs
 
+### ::: phobos.hooks.BotNeeds
+
+### ::: phobos.hooks.HasRole
+
+### ::: phobos.hooks.OnlyFor
+
 ## Limits
 
 ### ::: phobos.hooks.Limit
@@ -37,6 +43,8 @@ Code that runs before and around commands, buttons and forms. The guide is [Perm
 ### ::: phobos.hooks.check_spelling
 
 ### ::: phobos.hooks.check_methods
+
+### ::: phobos.hooks.check_needs
 
 ### ::: phobos.hooks.check_list
 

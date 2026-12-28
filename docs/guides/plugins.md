@@ -13,7 +13,6 @@ import random
 from typing import Annotated
 
 from phobos import commands
-from phobos import interactions
 from phobos import plugins
 
 plugin = plugins.Plugin("dice")
@@ -21,7 +20,7 @@ plugin = plugins.Plugin("dice")
 
 @plugin.command()
 async def roll(
-    context: interactions.Context,
+    context: plugins.Context,
     sides: Annotated[int, commands.integer("How many", min_value=1)] = 6,
 ) -> None:
     """Roll a die."""
@@ -31,11 +30,9 @@ async def roll(
 It looks like a normal bot, with `plugin` in the place of `app`. The word `"dice"` is the name of the plugin. Now the bot itself:
 
 ```python title="bot.py"
-import os
-
 from phobos import bot
 
-app = bot.Bot(os.environ["DISCORD_TOKEN"])
+app = bot.Bot()
 
 app.run(lambda: app.plugins.load_folder("features"))
 ```
@@ -43,7 +40,7 @@ app.run(lambda: app.plugins.load_folder("features"))
 `load_folder` loads every file in the folder. `app.run` calls it before the bot connects, so a mistake in a plugin shows up at once. The `lambda:` in front of it makes a small function out of the line, because `app.run` has to choose the moment. The log says what was loaded:
 
 ```text
-2026-12-27 12:31:05 INFO    phobos.bot       Phobos 0.0.3 on Python 3.14.6
+2026-12-27 12:31:05 INFO    phobos.bot       Phobos 0.0.4 on Python 3.14.6
 2026-12-27 12:31:05 INFO    phobos.plugins   Loaded the plugin dice
 2026-12-27 12:31:05 INFO    phobos.gateway   Connecting to Discord
 2026-12-27 12:31:06 INFO    phobos.gateway   Connected to Discord
@@ -61,10 +58,8 @@ A plugin can be an object with decorators, as above, or a class. Both can do the
 
     ```python title="features/activity.py"
     import collections
-    import datetime
 
     from phobos import events
-    from phobos import interactions
     from phobos import plugins
 
     plugin = plugins.Plugin("activity")
@@ -78,12 +73,12 @@ A plugin can be an object with decorators, as above, or a class. Both can do the
 
 
     @plugin.command()
-    async def activity(context: interactions.Context) -> None:
+    async def activity(context: plugins.Context) -> None:
         """See how much you have written."""
         await context.respond(f"{counts[context.user.id]} messages.")
 
 
-    @plugin.every(datetime.timedelta(hours=1))
+    @plugin.every(hours=1)
     async def report() -> None:
         print(counts.total(), "messages since the start")
     ```
@@ -93,12 +88,10 @@ A plugin can be an object with decorators, as above, or a class. Both can do the
     ```python title="features/activity.py"
     import collections
     from collections.abc import Sequence
-    import datetime
     from typing import override
 
     from phobos import commands
     from phobos import events
-    from phobos import interactions
     from phobos import listeners
     from phobos import plugins
     from phobos import tasks
@@ -120,12 +113,12 @@ A plugin can be an object with decorators, as above, or a class. Both can do the
             if not event.author.bot:
                 self.counts[event.author.id] += 1
 
-        async def activity(self, context: interactions.Context) -> None:
+        async def activity(self, context: plugins.Context) -> None:
             """See how much you have written."""
             number = self.counts[context.user.id]
             await context.respond(f"{number} messages.")
 
-        @tasks.every(datetime.timedelta(hours=1))
+        @tasks.every(hours=1)
         async def report(self) -> None:
             print(self.counts.total(), "messages since the start")
 
@@ -143,7 +136,7 @@ This is everything that a plugin can hold, and how you add it:
 | Commands in a group | `plugin.add(commands.Group(...))` | `provide_commands` |
 | Command after a right click | `@plugin.user_command(...)`, `@plugin.message_command(...)` | `provide_commands` |
 | [Event](events.md) | `@plugin.listen()` | `@listeners.listen()` |
-| [Button, form](components.md) | `@plugin.button(...)`, `@plugin.form(...)` | `provide_components` |
+| [Button, menu, form](components.md) | `@plugin.button(...)`, `@plugin.menu(...)`, `@plugin.form(...)` | `provide_components` |
 | Any other component | `plugin.add_component(Pages())` | `provide_components` |
 | [Timer](timers.md) | `@plugin.every(...)`, `@plugin.daily(...)` | `@tasks.every(...)`, `@tasks.daily(...)` |
 | A whole listener | `plugin.add_listener(...)` | `self.add_listener(...)` in `__init__` |
@@ -157,7 +150,7 @@ Phobos looks for one of two things in the file:
 - a variable with the name `plugin`, as above
 - a function with the name `create`. It gets your `app` and returns the plugin.
 
-Take `create` when the plugin needs something from the bot, for example to send a message by itself:
+A command, a button, a timer or a function for an event can [ask for what it needs](shared-values.md#what-is-shared-already), such as `rest: shared.Shared[restful.RESTClient]`. If your plugin wants the whole `app`, take `create`:
 
 ```python title="features/morning.py"
 import datetime
@@ -257,7 +250,7 @@ A database, a file or a job in the background has to end together with the plugi
 
 | Call | What it does | At the end |
 | --- | --- | --- |
-| `scope.spawn(job())` | runs a job in the background | cancels it |
+| `scope.spawn(job())` | runs a job in the background. With `after=60`, it starts a minute later | cancels it |
 | `await scope.enter(thing)` | opens what you would write after `with` or `async with`, and returns it | closes it |
 | `scope.subscribe(...)`, `scope.add(...)`, `scope.add_component(...)`, `scope.add_timer(...)` | adds a handler, a command, a component or a timer | takes it away |
 
@@ -272,7 +265,6 @@ import sqlite3
 from typing import Annotated, override
 
 from phobos import commands
-from phobos import interactions
 from phobos import plugins
 
 
@@ -294,7 +286,7 @@ class Notes(plugins.Plugin):
 
     async def note(
         self,
-        context: interactions.Context,
+        context: plugins.Context,
         text: Annotated[str, commands.string("Which", max_length=300)],
     ) -> None:
         """Write a note that only you can read."""
@@ -303,7 +295,7 @@ class Notes(plugins.Plugin):
         )
         await context.respond("I will remember it.")
 
-    async def notes(self, context: interactions.Context) -> None:
+    async def notes(self, context: plugins.Context) -> None:
         """Read your last notes."""
         found = self.database.execute(
             "SELECT text FROM notes WHERE person = ? "
@@ -336,7 +328,7 @@ class Polite(plugins.Plugin):
         await scope.enter(goodbye())
 ```
 
-`Iterator` comes from `collections.abc`.
+`Iterator` comes from `collections.abc`. A voice call can belong to the scope too: [Voice](voice.md#a-call-that-belongs-to-a-plugin) has an example.
 
 !!! warning "Do not use `asyncio.create_task` in a plugin"
 
@@ -365,7 +357,6 @@ plugin = Coins()
 
 ```python title="features/shop.py"
 from phobos import errors
-from phobos import interactions
 from phobos import plugins
 
 from features import coins
@@ -374,7 +365,7 @@ plugin = plugins.Plugin("shop", needs=("coins",))
 
 
 @plugin.command()
-async def hat(context: interactions.Context) -> None:
+async def hat(context: plugins.Context) -> None:
     """Buy a hat for 10 coins."""
     balances = coins.plugin.balances
     if balances[context.user.id] < 10:
@@ -408,7 +399,9 @@ If many plugins use the same thing, such as one database, it often does not have
         checks = (hooks.Needs(permissions.Permissions.KICK_MEMBERS),)
     ```
 
-[Permissions and checks](permissions-and-checks.md) shows which checks there are, and how to write a hook, which is code around a command. They do not touch events and timers, because nobody has asked for those.
+The rules do not touch events and timers, because nobody has asked for those. People who may not use the commands still see them in the list. To hide a command too, write `needs=` at the command itself: `@plugin.command(needs=permissions.Permissions.KICK_MEMBERS)`. The `needs` of a plugin is something else: [the other plugins](#plugins-that-need-each-other) that it wants.
+
+[Permissions and checks](permissions-and-checks.md) shows which checks there are, and how to write a hook, which is code around a command.
 
 ### Off in some servers
 
@@ -448,31 +441,25 @@ Maybe one server does not want your games. `is_enabled` gets the ID of a server,
     plugin = Games()
     ```
 
-`guild` is Discord's word for a server. In a server that is switched off, the plugin hears no events, and its commands answer `This is turned off in this server.` People still see the commands in the list. Direct messages always work, and timers go on.
+In a server that is switched off, the plugin hears no events, and its commands answer `This is turned off in this server.` People still see the commands in the list. Direct messages always work, and timers go on.
 
 Phobos asks for every single event, so the answer has to be quick. Look into a `set`, not into a database.
 
 The command that fills the set belongs into another plugin. Otherwise nobody can use it to turn the games on again. This one imports the games, as `shop` does with `coins`:
 
 ```python title="features/switch.py"
-from phobos import hooks
-from phobos import interactions
 from phobos import permissions
 from phobos import plugins
 
 from features import games
 
-plugin = plugins.Plugin(
-    "switch",
-    needs=("games",),
-    checks=(hooks.Needs(permissions.Permissions.MANAGE_GUILD),),
-)
+plugin = plugins.Plugin("switch", needs=("games",))
 
 
-@plugin.command()
-async def toggle(context: interactions.Context) -> None:
+@plugin.command(needs=permissions.Permissions.MANAGE_GUILD)
+async def toggle(context: plugins.Context) -> None:
     """Turn the games off, or on again."""
-    guild_id = context.guild_id or 0  # The check needs a server.
+    guild_id = context.guild_id or 0  # `needs` wants a server.
     if guild_id in games.switched_off:
         games.switched_off.remove(guild_id)
         await context.respond("The games are on.")
@@ -491,34 +478,28 @@ After a restart, the set is empty again. If it has to last, write it into a data
 from typing import Annotated
 
 from phobos import bot
-from phobos import commands
 from phobos import errors
-from phobos import interactions
+from phobos import hooks
 from phobos import plugins
+from phobos import shared
+
+OWNER_ID = 1100000000000000000  # Your own user ID.
+plugin = plugins.Plugin("admin", checks=[hooks.OnlyFor(OWNER_ID)])
 
 
-def create(app: bot.Bot) -> plugins.Plugin:
-    plugin = plugins.Plugin("admin")
-
-    async def owner_only(context: interactions.Context) -> None:
-        application = await app.rest.get_current_application()
-        if context.user.id != application.owner_id:
-            raise errors.CheckFailedError("This is only for the owner.")
-
-    @plugin.command(checks=(owner_only,), ephemeral=True)
-    async def reload(
-        context: interactions.Context,
-        name: Annotated[str, commands.string("Which plugin")],
-    ) -> None:
-        """Read the code of a plugin again."""
-        try:
-            await app.plugins.reload(name)
-        except errors.PluginError as error:
-            await context.respond(str(error))
-        else:
-            await context.respond(f"The new code of {name} runs.")
-
-    return plugin
+@plugin.command(ephemeral=True)
+async def reload(
+    context: plugins.Context,
+    name: Annotated[str, "Which plugin"],
+    app: shared.Shared[bot.Bot],
+) -> None:
+    """Read the code of a plugin again."""
+    try:
+        await app.plugins.reload(name)
+    except errors.PluginError as error:
+        await context.respond(str(error))
+    else:
+        await context.respond(f"The new code of {name} runs.")
 ```
 
 Change something in `features/dice.py`, save it, and use `/reload` with the name `dice`. If the new code has a mistake, the old version goes on, and the answer says why:
@@ -627,7 +608,7 @@ There is a `@commands.command()` above a method. Take it away, and return `comma
 
 ### `Activity.on_message_create: nobody calls it.`
 
-A method of a plugin needs the mark `@listeners.listen()`. Its name alone does nothing.
+A method of a plugin needs the mark `@listeners.listen()`. Its name alone does nothing. That is so for every name of an event, also for names from other libraries, such as `on_message`. Only `on_load` works without a mark. If your own code calls the method, give it another name, or call it with `self.` in the same class. With a name that is no event, such as `on_paid`, the plugin loads, and the log warns if nothing in the class calls the method.
 
 ### `A loaded plugin takes nothing new.`
 

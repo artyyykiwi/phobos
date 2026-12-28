@@ -184,6 +184,10 @@ class MessageCalls(Protocol):
         """Reads old messages, from the newest to the oldest."""
         ...
 
+    async def download(self, url: str, /, *_: Any, **options: Any) -> bytes:
+        """Loads a file from Discord."""
+        ...
+
     async def messages_around(
         self, channel_id: int, message_id: int, /, *_: Any, **options: Any
     ) -> list[messages_lib.Message]:

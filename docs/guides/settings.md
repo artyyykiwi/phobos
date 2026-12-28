@@ -1,13 +1,12 @@
 # Settings
 
-A bot needs values that change: the token, the ID of a channel, a text. Put them into a file instead of writing them into the code. Then you can change them without searching for them, and the token is not in a place where others can see it. Phobos reads such a file and checks it before the bot connects.
+A bot needs values that change: the ID of a channel, a text, a price. Put them into a file instead of writing them into the code. Then you can change them without searching for them. Phobos reads such a file and checks it before the bot connects.
 
 ## The smallest settings
 
 Make two files next to each other. The first one is `bot.toml`:
 
 ```toml title="bot.toml"
-token = "${DISCORD_TOKEN}"
 news_channel_id = 1100000000000000000
 greeting = "Welcome!"
 ```
@@ -18,23 +17,21 @@ The second one is the bot:
 import pathlib
 
 from phobos import bot
-from phobos import interactions
 from phobos import models
 from phobos import settings
 
 
 class Config(models.Model, frozen=True, kw_only=True):
-    token: models.Secret
     news_channel_id: int
     greeting: str = "Hello!"
 
 
 config = settings.load(pathlib.Path(__file__).with_name("bot.toml"), Config)
-app = bot.Bot(config.token)
+app = bot.Bot()
 
 
 @app.command()
-async def hello(context: interactions.Context) -> None:
+async def hello(context: bot.Context) -> None:
     """Say hello."""
     await context.respond(config.greeting)
 
@@ -50,16 +47,15 @@ app.run()
 
 ## The token stays out of the file
 
-`${DISCORD_TOKEN}` is no token. It is a place where Phobos puts the environment variable with this name. So you can show `bot.toml` to others, or put it on GitHub, and nobody finds the token there.
+The file above has no token in it, because `bot.Bot()` reads it from the environment variable `DISCORD_TOKEN`. So you can show `bot.toml` to others, or put it on GitHub. [Your first bot](../tutorial/first-bot.md#7-start-it) shows how to set the variable.
 
-You set the variable as in [Your first bot](../tutorial/first-bot.md#7-start-it). If you have the token in a file `.env`, Phobos does not read this file, but uv does: `uv run --env-file .env bot.py`. [Settings and storage](../tutorial/settings-and-storage.md#the-token-stays-secret) shows how to make one.
-
-Variables work in every text of the file, also with something around them, and as often as you like:
+Do you have another secret, such as the password of a database? Then write the name of a variable into the file: `${...}`. Phobos puts its value there. It works in every text of the file, also with something around it:
 
 ```toml
-token = "${DISCORD_TOKEN}"
 database = "postgresql://bot:${DATABASE_PASSWORD}@localhost/bot"
 ```
+
+If you keep your secrets in a file `.env`, Phobos does not read this file, but uv does: `uv run --env-file .env bot.py`. [Settings and storage](../tutorial/settings-and-storage.md#the-token-stays-secret) shows how to make one.
 
 Give everything secret the type [`models.Secret`][phobos.models.Secret] and not `str`. A normal text appears when you print the settings, or in an error. A secret does not:
 
@@ -69,7 +65,7 @@ print(secret)  # Secret('***')
 print(secret.reveal())  # do-not-show-me
 ```
 
-Everything in Phobos that needs a secret takes a `Secret` as it is, such as `bot.Bot`, `restful.WebhookClient` and `oauth.OAuthClient`. For other libraries, such as a database, call `.reveal()` right where you need it.
+Everything in Phobos that needs a secret takes a `Secret` as it is, such as `bot.Bot` and `restful.WebhookClient`. For other libraries, such as a database, call `.reveal()` right where you need it.
 
 ## Settings in plugins
 
@@ -89,7 +85,7 @@ Then each command can ask for them by their type:
 
     @plugin.command()
     async def hello(
-        context: interactions.Context, config: shared.Shared[Config]
+        context: plugins.Context, config: shared.Shared[Config]
     ) -> None:
         """Say hello."""
         await context.respond(config.greeting)
@@ -106,7 +102,7 @@ Then each command can ask for them by their type:
             return [commands.command()(self.hello)]
 
         async def hello(
-            self, context: interactions.Context, config: shared.Shared[Config]
+            self, context: plugins.Context, config: shared.Shared[Config]
         ) -> None:
             """Say hello."""
             await context.respond(config.greeting)
@@ -122,7 +118,7 @@ For this, the class `Config` has to be in a file of its own, such as `config.py`
 The types in your class say what may stand in the file. Here is a bigger `bot.toml`:
 
 ```toml
-token = "${DISCORD_TOKEN}"
+database = "postgresql://bot:${DATABASE_PASSWORD}@localhost/bot"
 owners = [1100000000000000000, 1100000000000000001]
 cooldown = 5
 morning = 09:00:00
@@ -153,7 +149,7 @@ class Welcome(models.Model, frozen=True, kw_only=True):
 
 
 class Config(models.Model, frozen=True, kw_only=True):
-    token: models.Secret
+    database: models.Secret
     owners: tuple[int, ...] = ()
     cooldown: Annotated[int, msgspec.Meta(ge=1, le=60)] = 5
     morning: datetime.time | None = None
@@ -180,7 +176,7 @@ A value from the environment is always a text. If the class asks for a number, P
 `settings.load` does not ignore a line that it does not know, because this is nearly always a typing mistake. Look at this file:
 
 ```toml
-token = "${TOKEN}"
+database = "postgresql://bot:${PASSWORD}@localhost/bot"
 coldown = 10
 
 [welcome]
@@ -190,7 +186,7 @@ chanel_id = 1100000000000000002
 It has three mistakes, and one `SettingsError` tells you all of them. This is its text, with a line for each mistake:
 
 ```text
-bot.toml: `token` needs the environment variable TOKEN, but it is not set.
+bot.toml: `database` needs the environment variable PASSWORD, but it is not set.
 `coldown` is unknown. Did you mean cooldown?
 `welcome.chanel_id` is unknown. Did you mean channel_id?
 ```
@@ -210,7 +206,7 @@ check((1100000000000000000,))
 
 ## One file for testing, one for real
 
-Many people have two bots: one to try things, and one that others use. Give each one its own file, and choose it with an environment variable:
+Many people have two bots: one to try things, and one that others use. Give each one its own token and its own file, and choose the file with an environment variable:
 
 ```python
 def load_config() -> Config:
@@ -235,11 +231,11 @@ To use new settings, restart the bot. The file is read only once.
 
 You have written only a name, and the bot was started in another folder. Use `pathlib.Path(__file__).with_name("bot.toml")`.
 
-### `` `token` needs the environment variable DISCORD_TOKEN, but it is not set.``
+### `` `database` needs the environment variable DATABASE_PASSWORD, but it is not set.``
 
 The terminal in which you start the bot does not know the variable. Set it in the same window, and start the bot there again.
 
-### `` `token` is missing.``
+### `` `news_channel_id` is missing.``
 
 The class wants a setting that is not in the file. Add it, or give it a value in the class, such as `prefix: str = "!"`. If the line is there, look at what is above it. Maybe it belongs to a table such as `[welcome]`.
 
@@ -257,7 +253,7 @@ The number is outside of what `msgspec.Meta` allows in your class.
 
 ### `` `prefix` has a `${` that names no variable.``
 
-After `${` comes a name and then a `}`, such as `${DISCORD_TOKEN}`. A `$` alone is allowed, as in `"5$"`.
+After `${` comes a name and then a `}`, such as `${DATABASE_PASSWORD}`. A `$` alone is allowed, as in `"5$"`.
 
 --8<-- "help.md"
 

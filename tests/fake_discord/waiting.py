@@ -19,6 +19,12 @@ def read_exact_time() -> float:
     return _START + time.perf_counter()
 
 
+def make_id(*, days: float) -> int:
+    """Returns the ID that Discord gave to something so many days ago."""
+    since_2015 = read_exact_time() - 1_420_070_400 - days * 86_400
+    return int(since_2015 * 1000) << 22
+
+
 async def until(
     condition: Callable[[], object], *, seconds: float = 5.0
 ) -> None:

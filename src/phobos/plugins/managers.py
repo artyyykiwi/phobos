@@ -10,7 +10,7 @@ from collections.abc import (
 )
 import contextlib
 import logging
-from typing import Self
+from typing import Any, Self
 
 from phobos import commands as commands_lib
 from phobos import components as components_lib
@@ -23,6 +23,7 @@ from phobos.plugins.loading import files
 from phobos.plugins.loading import loading
 from phobos.plugins.loading import mistakes
 from phobos.plugins.loading import needs
+from phobos.plugins.running import timing as timing_lib
 from phobos.plugins.running import turns as turns_lib
 
 _log = logging.getLogger(__name__)
@@ -58,6 +59,7 @@ class PluginManager:
         components: components_lib.ComponentRegistry | None = None,
         patience: float = 5,
         on_change: Callable[[], None] | None = None,
+        hold_timers: bool = False,
     ) -> None:
         """Starts without plugins.
 
@@ -76,11 +78,23 @@ class PluginManager:
             on_change: Runs each time that plugins were loaded, reloaded
                 or unloaded, also after a mistake. It must not wait or
                 raise.
+            hold_timers: Whether the timers of the plugins wait until
+                somebody calls `start_timers`. A `Bot` does that when it
+                has found no mistake. Without this, each timer starts
+                with its plugin.
         """
         self._patience = patience
         self._turns = turns_lib.Turns(on_end=on_change)
+        places = (dispatcher, commands, components)
+        values = [place.shared for place in places if place is not None]
+        self._timing = timing_lib.Timing(
+            values[0] if values else None, is_open=not hold_timers
+        )
         registries = scopes.Registries(
-            dispatcher=dispatcher, commands=commands, components=components
+            dispatcher=dispatcher,
+            commands=commands,
+            components=components,
+            timing=self._timing,
         )
         self._builder = building.Builder(
             app, registries, patience=patience, turns=self._turns
@@ -94,6 +108,18 @@ class PluginManager:
     def loaded(self) -> Mapping[str, base.Plugin]:
         """Every loaded plugin by its name, the oldest first."""
         return {name: each.plugin for name, each in self._loaded.items()}
+
+    def owns_task(self, task: asyncio.Task[Any]) -> bool:
+        """Whether a plugin lives in this task.
+
+        `on_load` runs in it, and it closes everything at the end. Never
+        cancel it from outside, because that looks like an error to the
+        plugin: a transaction undoes its work. Unload the plugin.
+        """
+        plugins = (*self._loaded.values(), self._moving)
+        return any(
+            each is not None and each.lives_in(task) for each in plugins
+        )
 
     async def __aenter__(self) -> Self:
         """Returns the manager itself.
@@ -279,6 +305,22 @@ class PluginManager:
         seconds = 0 if is_loading else self._patience
         async with self._turns.take_last(seconds=seconds):
             await self._unload_all([*self._loaded.values()][::-1])
+
+    def start_timers(self) -> None:
+        """Starts the timers that wait because of `hold_timers`.
+
+        What loads later starts its timers at once. A second call
+        changes nothing.
+        """
+        self._timing.open()
+
+    def list_missing(self) -> list[str]:
+        """Returns one sentence for each value that a timer lacks.
+
+        Commands, buttons and handlers are not in it, because each
+        registry knows its own.
+        """
+        return self._timing.list_missing()
 
     @contextlib.asynccontextmanager
     async def _turn(self) -> AsyncGenerator[None]:

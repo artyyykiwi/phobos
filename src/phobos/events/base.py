@@ -3,6 +3,10 @@
 An event is a frozen struct. A group, such as `MessageEvent`, is a plain
 class that names the fields its events share. msgspec refuses two bases
 that both hold fields, and a plain class holds none.
+
+An event that changes or deletes something has `weakref=True`. The cache
+keeps what was there before as long as somebody has the event, and only
+this lets it notice the end.
 """
 
 from typing import Any, override

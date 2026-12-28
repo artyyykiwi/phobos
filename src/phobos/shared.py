@@ -24,6 +24,7 @@ class Values:
     def __init__(self) -> None:
         """Starts empty."""
         self._openers: dict[type, Opener[Any]] = {}
+        self._advice: dict[type, str] = {}
 
     def put[T](self, kind: type[T], value: T) -> None:
         """Shares one value with everyone.
@@ -56,6 +57,18 @@ class Values:
             raise errors.SignatureError(f"{name}: {problem}")
         self._openers[kind] = opener
 
+    def explain(self, kind: type, text: str) -> None:
+        """Says what to do as long as nobody shares a type.
+
+        Without this, the errors say to call `share`.
+
+        Args:
+            kind: The type that functions ask for.
+            text: What is missing, and what to write. It goes on after a
+                comma, such as `the bot has no cache. Write ...`.
+        """
+        self._advice[kind] = text
+
     def list_missing(self, owner: str, needs: Mapping[str, type]) -> list[str]:
         """Returns one sentence for each value that nobody shared.
 
@@ -64,7 +77,7 @@ class Values:
             needs: The type for each parameter name.
         """
         return [
-            f"{owner} wants {name!r}, but {_advice(kind)}"
+            f"{owner} wants {name!r}, but {self._advise(kind)}"
             for name, kind in needs.items()
             if kind not in self._openers
         ]
@@ -105,12 +118,13 @@ class Values:
     def _opener(self, kind: type) -> Opener[Any]:
         """Returns what opens this type."""
         if kind not in self._openers:
-            text = _advice(kind)
+            text = self._advise(kind)
             raise errors.NotSharedError(text[0].upper() + text[1:])
         return self._openers[kind]
 
-
-def _advice(kind: type) -> str:
-    """Says what is missing and how to share it."""
-    name = kind.__name__
-    return f"no {name} was shared. Call share({name}, ...) first."
+    def _advise(self, kind: type) -> str:
+        """Says what is missing and how to share it."""
+        name = kind.__name__
+        return self._advice.get(
+            kind, f"no {name} was shared. Call share({name}, ...) first."
+        )

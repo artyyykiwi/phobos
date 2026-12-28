@@ -8,6 +8,8 @@ Discord's IDs.
 
 ### ::: phobos.models.Snowflake
 
+### ::: phobos.models.check_id
+
 ## Reading and writing
 
 How Discord's JSON becomes typed objects, and how it goes back.
@@ -21,6 +23,14 @@ How Discord's JSON becomes typed objects, and how it goes back.
 ### ::: phobos.models.encode
 
 ### ::: phobos.models.convert
+
+## Looking for one of many
+
+A list from Discord has no order that you can trust. This finds the one that you mean.
+
+### ::: phobos.models.find
+
+### ::: phobos.models.find_misfit
 
 ## Models that act
 
@@ -36,7 +46,15 @@ A server can create a role, and a message can get a reply, because each object r
 
 ### ::: phobos.models.ModelCalls
 
+### ::: phobos.models.MessageParts
+
 ### ::: phobos.models.Draft
+
+### ::: phobos.models.DraftEmbed
+
+### ::: phobos.models.DraftPoll
+
+### ::: phobos.models.DraftMentions
 
 ### ::: phobos.models.Upload
 

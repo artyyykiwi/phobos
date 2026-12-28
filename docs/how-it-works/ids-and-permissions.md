@@ -89,11 +89,10 @@ So you never have to ask Discord when somebody made an account or a server. The 
 
 ```python
 @app.command()
-async def age(context: interactions.Context) -> None:
+async def age(context: bot.Context) -> None:
     """See how old your account is."""
-    now = datetime.datetime.now(datetime.UTC)
-    days = (now - context.user.id.created_at).days
-    await context.respond(f"Your account is {days} days old.")
+    made = markdown.time(context.user.created_at, "relative")
+    await context.respond(f"You have made your account {made}.")
 ```
 
 ### Try it with your own ID
@@ -360,21 +359,21 @@ The sum is not the whole truth. Discord looks at these things too:
 
 ## What Phobos has for it
 
-The function above is good for understanding. Phobos has no such function of its own. It gets the finished sum from Discord, and Discord knows the exceptions of every channel.
+The function above is good for understanding. For the server without its channels, Phobos has the same: [`guild.find_permissions(member)`][phobos.models.Guild.find_permissions]. It does not ask Discord, and it thinks of the timeout. For a channel, Phobos gets the finished sum from Discord, because only Discord knows the exceptions of every channel.
 
 For a command with a slash, [the interaction](interactions.md#what-is-in-an-interaction) brings the sum with it. So these need no call:
 
 - What the person may do in this channel: `await context.fetch_permissions()`
 - The same, and refuse them if they may not: [`hooks.Needs`][phobos.hooks.Needs]
-- What your bot may do in this channel: `app_permissions` of the interaction
+- What your bot may do in this channel: `await context.fetch_own_permissions()`
+- The same, and refuse everybody while your bot may not: [`hooks.BotNeeds`][phobos.hooks.BotNeeds]
 
-The `context` of such a command keeps the interaction in its field `event`. A command that somebody writes in chat has no interaction, because it is only a message. That is why the code has to look first:
+A command that somebody writes in chat has no interaction, because it is only a message. The code stays the same, and Phobos asks Discord for the sum:
 
 ```python
-if isinstance(context, interactions.InteractionContext):
-    mine = context.event.app_permissions
-    if not mine.allows(P.MANAGE_MESSAGES):
-        await context.respond("I may not delete messages here.")
+mine = await context.fetch_own_permissions()
+if not mine.allows(P.MANAGE_MESSAGES):
+    await context.respond("I may not delete messages here.")
 ```
 
 These ask Discord each time:
@@ -404,17 +403,23 @@ if not allowed.allows(P.MANAGE_MESSAGES):
 To let only some people use a command, write what they need above it:
 
 ```python
-@app.command(checks=[hooks.Needs(P.MANAGE_MESSAGES)])
-async def clean(context: interactions.Context) -> None:
+@app.command(needs=P.MANAGE_MESSAGES)
+async def clean(context: bot.Context) -> None:
     """Delete the last messages."""
     await context.respond("Clean!")
 ```
 
-Everybody else gets the answer `You need these permissions: Manage Messages.` [The guide to permissions and checks](../guides/permissions-and-checks.md) has the rest.
+Nobody else sees the command in the list. If people get to it in another way, they read `You need these permissions: Manage Messages.` [The guide to permissions and checks](../guides/permissions-and-checks.md) has the rest.
 
 ### Change an exception
 
-[`rest.edit_channel_permissions`][phobos.restful.RESTClient.edit_channel_permissions] writes the exception of a role or a person in a channel. It does not add to the old one, it replaces it. So if you send only the new right, everything else that was allowed or denied for this role is gone. To let a role see a channel and keep the rest, read the old exception first:
+[`channel.change_permissions`][phobos.models.Channel.change_permissions] lets a role see a channel, and keeps the rest of its exception:
+
+```python
+await channel.change_permissions(role, allow=P.VIEW_CHANNEL)
+```
+
+Discord itself has no such call. [`rest.edit_channel_permissions`][phobos.restful.RESTClient.edit_channel_permissions] does not add to the old exception, it replaces it. If you send only the new right, everything else that was allowed or denied for this role is gone. So Phobos reads the old one first:
 
 ```python
 channel = await rest.get_channel(channel_id)
@@ -439,7 +444,7 @@ The bot needs `MANAGE_ROLES` for this, and it can only allow or deny what it may
 
 For adding up, the order of the roles means nothing. But it matters when somebody wants to change somebody else. Here the highest role of each one counts:
 
-- Your bot can kick, ban and rename only people whose highest role is below its own.
+- Your bot can kick, ban and rename only people whose highest role is below its own. The owner of the server stands above everybody.
 - It can give people only roles below its own highest one, and change only those.
 - It can put only those rights into a role that it has itself.
 
@@ -457,7 +462,7 @@ The bot lacks a right, or the other one stands above it. Look at both: the sum f
 
 Most of the time, the bot cannot see the channel at all. Give it `VIEW_CHANNEL` there.
 
-### `Unknown format code 'd' for object of type 'str'`
+### `ValueError: An ID must be a number, but this is a text. Write int(...).`
 
 You have given an ID as text, such as `"2"`. Phobos wants a number, so write `2` or `int(text)`. This is on purpose. A text such as `5/messages` could reach another call.
 

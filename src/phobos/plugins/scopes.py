@@ -3,9 +3,9 @@
 import asyncio
 from collections.abc import Callable, Coroutine, Sequence
 import contextlib
+import datetime
 import logging
-import random
-from typing import Any, Final, Protocol, TypeGuard, overload, override
+from typing import Any, Protocol, TypeGuard, overload, override
 
 import msgspec
 
@@ -20,13 +20,11 @@ from phobos import shared as shared_lib
 from phobos import tasks
 from phobos.plugins import holders
 from phobos.plugins.running import cleaning
+from phobos.plugins.running import timing as timing_lib
 from phobos.plugins.running import turns as turns_lib
 from phobos.plugins.running import uses as uses_lib
 
 _log = logging.getLogger(__name__)
-
-_BEAT: Final = 0.05
-"""The seconds between two looks at a job that must end, on average."""
 
 
 class Registries(msgspec.Struct, frozen=True, kw_only=True, eq=False):
@@ -35,6 +33,7 @@ class Registries(msgspec.Struct, frozen=True, kw_only=True, eq=False):
     dispatcher: listeners.Dispatcher | None = None
     commands: commands_lib.CommandRegistry | None = None
     components: components_lib.ComponentRegistry | None = None
+    timing: timing_lib.Timing
 
 
 class Owner(Protocol):
@@ -135,7 +134,11 @@ class Scope(holders.FeatureHolder):
         return value
 
     def spawn[T](
-        self, work: Coroutine[Any, Any, T], *, name: str | None = None
+        self,
+        work: Coroutine[Any, Any, T],
+        *,
+        name: str | None = None,
+        after: datetime.timedelta | float | None = None,
     ) -> asyncio.Task[T]:
         """Runs a job in the background, until the plugin unloads.
 
@@ -147,48 +150,28 @@ class Scope(holders.FeatureHolder):
             work: What an `async def` returns, such as `self._watch()`.
             name: What the log calls it. Without one, the function gives
                 its own name.
+            after: How long to wait before it starts, in seconds or as a
+                `datetime.timedelta`. If the plugin unloads before that,
+                it never starts.
 
         Returns:
             The task. You need it only to cancel the job early.
 
         Raises:
             errors.PluginError: The plugin is not loaded any more.
+            ValueError: This is no coroutine, or `after` is no time.
         """
-        try:
-            self._cleanup.check_open()
-        except errors.PluginError:
-            work.close()  # Or Python warns that nobody waited for it.
-            raise
-        if name is None:
-            name = getattr(work, "__qualname__", None)
-        task = turns_lib.start_task(work, name=name)
-
-        async def stop(_failure: BaseException | None) -> None:
-            # A second cancel cuts off how the job cleans up. So it
-            # comes late, but it comes also if nobody waits here then.
-            loop = asyncio.get_running_loop()
-            again = loop.call_later(self._patience, _cancel_again, task)
-            task.add_done_callback(lambda _: again.cancel())
-            end = loop.time() + 2 * self._patience
-            is_cancelled = False
-            while True:
-                # A timeout that ends in the job looks like a cancel,
-                # but the job goes on after it. So this looks again, and
-                # not in a rhythm that the job could have too.
-                if not (is_cancelled or task.cancelling()):
-                    is_cancelled = True
-                    task.cancel()
-                beat = min(_BEAT, self._patience) * random.uniform(0, 2)
-                _, running = await asyncio.wait([task], timeout=beat)
-                if not running:
-                    return
-                if loop.time() >= end:
-                    raise TimeoutError(
-                        "It was cancelled twice, but still runs."
-                    )
-
-        forget = self._cleanup.add_ending(task.get_name(), stop)
-        task.add_done_callback(_log_error)
+        task = tasks.start_job(
+            work,
+            name=name,
+            after=after,
+            check=self._cleanup.check_open,
+            context=turns_lib.make_job_context(),
+        )
+        forget = self._cleanup.add_ending(
+            task.get_name(),
+            lambda _: tasks.end_job(task, patience=self._patience),
+        )
         task.add_done_callback(lambda _: forget())
         return task
 
@@ -241,7 +224,11 @@ class Scope(holders.FeatureHolder):
 
     @override
     def add_timer(self, timer: tasks.Timer) -> Callable[[], None]:
-        job = self.spawn(_keep_running(timer), name=timer.name)
+        self._cleanup.check_open()
+        timing = self._registries.timing
+        forget = timing.connect(timer)
+        job = self.spawn(timing.run(timer), name=timer.name)
+        job.add_done_callback(lambda _: forget())
 
         def stop() -> None:
             if not job.cancelling():
@@ -311,33 +298,6 @@ def _find_name(opened: object) -> str:
     return name
 
 
-def _cancel_again(task: asyncio.Task[Any]) -> None:
-    """Ends a job that waits for ever while it cleans up."""
-    _log.warning(
-        "The job %s did not clean up in time. It was cancelled once more.",
-        task.get_name(),
-    )
-    task.cancel()
-
-
-async def _keep_running(timer: tasks.Timer) -> None:
-    """Starts a timer. A cancel stops it, and waits for its last run.
-
-    A second cancel ends that one too.
-    """
-    timer.start()
-    try:
-        await timer.wait()
-    finally:
-        timer.stop()
-        try:
-            await timer.wait()
-        except asyncio.CancelledError:
-            timer.abort()
-            await timer.wait()
-            raise
-
-
 def _find_server(event: events.Event) -> int | None:
     """Returns the ID of the server that an event is about."""
     if isinstance(event, models.Guild | events.GuildDelete):
@@ -353,16 +313,3 @@ def _missing(what: str, name: str) -> errors.PluginError:
         f"It {what}, but there is no place for that. Create the manager with "
         f"PluginManager(app, {name}=...)."
     )
-
-
-def _log_error(task: asyncio.Task[Any]) -> None:
-    """Writes to the log why a job failed."""
-    if task.cancelled():
-        if not task.cancelling():
-            _log.error(
-                "The job %s ended, because it waited for something that "
-                "somebody cancelled",
-                task.get_name(),
-            )
-    elif error := task.exception():
-        _log.error("The job %s failed", task.get_name(), exc_info=error)

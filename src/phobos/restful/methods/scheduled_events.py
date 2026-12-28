@@ -32,7 +32,7 @@ class ScheduledEventMethods(base.Caller):
         return await self._ask(
             list[models.GuildScheduledEvent],
             "GET",
-            f"/guilds/{guild_id:d}/scheduled-events",
+            f"/guilds/{values.number(guild_id)}/scheduled-events",
             query=values.given(with_user_count=with_user_count),
         )
 
@@ -54,7 +54,8 @@ class ScheduledEventMethods(base.Caller):
         return await self._ask(
             models.GuildScheduledEvent,
             "GET",
-            f"/guilds/{guild_id:d}/scheduled-events/{event_id:d}",
+            f"/guilds/{values.number(guild_id)}"
+            f"/scheduled-events/{values.number(event_id)}",
             query=values.given(with_user_count=with_user_count),
         )
 
@@ -102,7 +103,7 @@ class ScheduledEventMethods(base.Caller):
         return await self._ask(
             models.GuildScheduledEvent,
             "POST",
-            f"/guilds/{guild_id:d}/scheduled-events",
+            f"/guilds/{values.number(guild_id)}/scheduled-events",
             json=values.given(
                 name=name,
                 entity_type=entity_type,
@@ -173,7 +174,8 @@ class ScheduledEventMethods(base.Caller):
         return await self._ask(
             models.GuildScheduledEvent,
             "PATCH",
-            f"/guilds/{guild_id:d}/scheduled-events/{event_id:d}",
+            f"/guilds/{values.number(guild_id)}"
+            f"/scheduled-events/{values.number(event_id)}",
             json=values.given(
                 status=status,
                 name=name,
@@ -201,7 +203,9 @@ class ScheduledEventMethods(base.Caller):
         MANAGE_CHANNELS, MUTE_MEMBERS and MOVE_MEMBERS.
         """
         await self.request(
-            "DELETE", f"/guilds/{guild_id:d}/scheduled-events/{event_id:d}"
+            "DELETE",
+            f"/guilds/{values.number(guild_id)}"
+            f"/scheduled-events/{values.number(event_id)}",
         )
 
     async def get_guild_scheduled_event_users(
@@ -229,7 +233,8 @@ class ScheduledEventMethods(base.Caller):
         return await self._ask(
             list[models.GuildScheduledEventUser],
             "GET",
-            f"/guilds/{guild_id:d}/scheduled-events/{event_id:d}/users",
+            f"/guilds/{values.number(guild_id)}"
+            f"/scheduled-events/{values.number(event_id)}/users",
             query=values.given(
                 with_member=with_member,
                 before=before,
@@ -291,7 +296,8 @@ class ScheduledEventMethods(base.Caller):
         return await self._ask(
             models.GuildScheduledEventUserCount,
             "GET",
-            f"/guilds/{guild_id:d}/scheduled-events/{event_id:d}/users/counts",
+            f"/guilds/{values.number(guild_id)}"
+            f"/scheduled-events/{values.number(event_id)}/users/counts",
             query=values.given(
                 guild_scheduled_event_exception_ids=guild_scheduled_event_exception_ids
             ),
@@ -327,7 +333,8 @@ class ScheduledEventMethods(base.Caller):
         return await self._ask(
             models.GuildScheduledEventException,
             "POST",
-            f"/guilds/{guild_id:d}/scheduled-events/{event_id:d}/exceptions",
+            f"/guilds/{values.number(guild_id)}"
+            f"/scheduled-events/{values.number(event_id)}/exceptions",
             json=values.given(
                 original_scheduled_start_time=original_scheduled_start_time,
                 scheduled_start_time=scheduled_start_time,
@@ -365,8 +372,9 @@ class ScheduledEventMethods(base.Caller):
         return await self._ask(
             models.GuildScheduledEventException,
             "PATCH",
-            f"/guilds/{guild_id:d}/scheduled-events/{event_id:d}"
-            f"/exceptions/{exception_id:d}",
+            f"/guilds/{values.number(guild_id)}"
+            f"/scheduled-events/{values.number(event_id)}"
+            f"/exceptions/{values.number(exception_id)}",
             json=values.given(
                 scheduled_start_time=scheduled_start_time,
                 scheduled_end_time=scheduled_end_time,
@@ -383,8 +391,9 @@ class ScheduledEventMethods(base.Caller):
         """
         await self.request(
             "DELETE",
-            f"/guilds/{guild_id:d}/scheduled-events/{event_id:d}"
-            f"/exceptions/{exception_id:d}",
+            f"/guilds/{values.number(guild_id)}"
+            f"/scheduled-events/{values.number(event_id)}"
+            f"/exceptions/{values.number(exception_id)}",
         )
 
     async def list_guild_scheduled_event_exception_users(
@@ -414,8 +423,9 @@ class ScheduledEventMethods(base.Caller):
         return await self._ask(
             list[models.GuildScheduledEventUser],
             "GET",
-            f"/guilds/{guild_id:d}/scheduled-events/{event_id:d}"
-            f"/{exception_id:d}/users",
+            f"/guilds/{values.number(guild_id)}"
+            f"/scheduled-events/{values.number(event_id)}"
+            f"/{values.number(exception_id)}/users",
             query=values.given(
                 with_member=with_member,
                 before=before,

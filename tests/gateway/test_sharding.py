@@ -184,7 +184,8 @@ def test_a_bot_can_take_either_gateway():
     public |= {"__aenter__", "__aexit__", "__aiter__", "__anext__"}
 
     assert public <= vars(many).keys()
-    for name in public - {"dropped", "intents"}:
+    values = {"dropped", "intents", "is_connected", "latency"}
+    for name in public - values:
         assert inspect.signature(getattr(one, name)) == inspect.signature(
             getattr(many, name)
         )
@@ -421,6 +422,27 @@ async def test_a_server_of_another_process_raises(discord):
             await many.update_voice_state(guild_of(2, 4), 5)
 
     assert sorted(ready) == [1, 3]
+
+
+async def test_each_server_leads_to_its_own_connection(discord):
+    discord.max_concurrency = 2
+    async with (
+        asyncio.timeout(5),
+        connect(discord, 4, numbers=[1, 3], max_concurrency=2) as many,
+    ):
+        await take(many, 2)
+        first, third = (many.find_shard(guild_of(each, 4)) for each in (1, 3))
+        assert first is not third
+        assert first.is_connected
+        assert third.is_connected
+        discord.is_silent = True
+        discord.find_session(3).connection.drop()
+        await fake_discord.until(lambda: not many.is_connected)
+
+        assert first.is_connected
+        assert not third.is_connected
+        with pytest.raises(ValueError, match=r"shard 2.*numbers"):
+            many.find_shard(guild_of(2, 4))
 
 
 REQUESTS = {

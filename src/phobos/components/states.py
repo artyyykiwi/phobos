@@ -4,9 +4,14 @@ The text is `name~data`. The data is four bytes that stand for the names
 of the fields, and then the values as MessagePack. All of it is written
 in base64, as in URLs. A state without fields has no data.
 
-This form is a promise. Messages stay for years, and their buttons must
-still work after an update of Phobos. So do not change it. A better form
-needs another character in the place of `~`.
+If only one person may use it, the text is `name@` and their ID in 11
+characters, and then the same data. Phobos 0.0.3 and older do not know
+the `@`. So they call such a button unknown, and never run it for
+everybody.
+
+Both forms are a promise. Messages stay for years, and their buttons
+must still work after an update of Phobos. So do not change them. A
+better form needs another character in the place of `~` and `@`.
 """
 
 import base64
@@ -21,8 +26,13 @@ import msgspec.inspect
 
 from phobos import models
 
-SEPARATOR: Final = "~"
-"""Stands after the name. No name has it."""
+_FOR_ALL: Final = "~"
+_FOR_ONE: Final = "@"
+"""One of the two stands after the name. No name has them."""
+
+_WHOLE: Final = re.compile(r"([-\w]{1,32})([~@])(.*)", re.ASCII | re.DOTALL)
+_OWNER_SIZE: Final = 11
+"""How long an ID is in base64. It has 8 bytes."""
 
 _NAME: Final = re.compile(r"[-\w]{1,32}", re.ASCII)
 _MARK_SIZE: Final = 4
@@ -53,10 +63,61 @@ def is_name(value: object) -> bool:
     return isinstance(value, str) and _NAME.fullmatch(value) is not None
 
 
-def find_name(custom_id: str) -> str | None:
-    """Returns the name, or `None` if Phobos did not make this text."""
-    name, separator, _ = custom_id.partition(SEPARATOR)
-    return name if separator and is_name(name) else None
+class Whole(msgspec.Struct, frozen=True, kw_only=True):
+    """What stands in a `custom_id`."""
+
+    name: str
+    owner: str | None = None
+    """The only person who may use it, as `read_owner` wants it."""
+
+    data: str
+
+
+def split(custom_id: str) -> Whole | None:
+    """Takes a `custom_id` apart.
+
+    Returns:
+        The parts, or `None` if Phobos did not make this text. The owner
+        and the data can still be wrong.
+    """
+    found = _WHOLE.fullmatch(custom_id)
+    if found is None:
+        return None
+    name, separator, data = found.groups()
+    if separator == _FOR_ALL:
+        return Whole(name=name, data=data)
+    return Whole(name=name, owner=data[:_OWNER_SIZE], data=data[_OWNER_SIZE:])
+
+
+def join(name: str, data: bytes, owner_id: int | None = None) -> str:
+    """Puts a `custom_id` together.
+
+    Args:
+        name: The name of the button.
+        data: What `write` made of its state.
+        owner_id: The only person who may use it, if there is one.
+    """
+    if owner_id is None:
+        return f"{name}{_FOR_ALL}{_encode(data)}"
+    return f"{name}{_FOR_ONE}{_encode(owner_id.to_bytes(8))}{_encode(data)}"
+
+
+def read_owner(owner: str) -> int:
+    """Reads the ID of the only person who may use it.
+
+    Raises:
+        ValueError: Something is missing or changed.
+    """
+    raw = base64.b64decode(f"{owner}=", altchars=b"-_", validate=True)
+    owner_id = int.from_bytes(raw)
+    # Several texts mean the same bytes, but Phobos writes only one.
+    if len(owner) != _OWNER_SIZE or _encode(raw) != owner:
+        raise ValueError("This is no ID as Phobos writes it.")
+    return owner_id
+
+
+def _encode(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
 
 
 def check_kind(kind: type[models.Model]) -> None:
@@ -78,7 +139,7 @@ def check_kind(kind: type[models.Model]) -> None:
         raise ValueError(str(error)) from None
 
 
-def pack(state: models.Model, kind: type[models.Model]) -> str:
+def write(state: models.Model, kind: type[models.Model]) -> bytes:
     """Writes the data of a state.
 
     Args:
@@ -91,7 +152,7 @@ def pack(state: models.Model, kind: type[models.Model]) -> str:
     check_kind(kind)
     fields = _list_fields(kind)
     if not fields:
-        return ""
+        return b""
     try:
         values = msgspec.msgpack.encode(
             [getattr(state, field.name) for field in fields], enc_hook=_write
@@ -99,23 +160,25 @@ def pack(state: models.Model, kind: type[models.Model]) -> str:
     except (TypeError, OverflowError) as error:
         raise ValueError(str(error)) from None
     _check_types(values, fields)
-    raw = _mark(fields) + values
-    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+    return _mark(fields) + values
 
 
-def unpack[S: models.Model](data: str, kind: type[S]) -> S:
+def read[S: models.Model](data: str | bytes, kind: type[S]) -> S:
     """Reads the data of a state, also after some changes of its class.
 
     The class may have new fields with a default, and another order.
 
     Args:
-        data: What stands after the name.
+        data: What stands in the `custom_id`, or what `write` returned.
         kind: What to make of it.
 
     Raises:
         ValueError: The data does not fit. The text may show a value, so
             keep it out of the log.
     """
+    if isinstance(data, str):
+        padding = "=" * (-len(data) % 4)
+        data = base64.b64decode(data + padding, altchars=b"-_", validate=True)
     try:
         return kind(**_read_values(data, _list_fields(kind)))
     except TypeError as error:  # A required field is missing.
@@ -123,13 +186,11 @@ def unpack[S: models.Model](data: str, kind: type[S]) -> S:
 
 
 def _read_values(
-    data: str, fields: Sequence[msgspec.structs.FieldInfo]
+    raw: bytes, fields: Sequence[msgspec.structs.FieldInfo]
 ) -> dict[str, Any]:
     """Returns the values by the names of their fields."""
-    if not data:
+    if not raw:
         return {}
-    padding = "=" * (-len(data) % 4)
-    raw = base64.b64decode(data + padding, altchars=b"-_", validate=True)
     mark, values = raw[:_MARK_SIZE], raw[_MARK_SIZE:]
     written = msgspec.msgpack.decode(values, type=list[msgspec.Raw])
     # Some fields may be new. So look for those that it had back then.

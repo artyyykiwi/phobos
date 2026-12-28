@@ -16,11 +16,18 @@ class SendLimiter:
         self._seconds = seconds
         self._sent = collections.deque[float](maxlen=most)
 
-    def wait(self, now: float) -> float:
-        """Returns the seconds until the next message may go out."""
-        if len(self._sent) < self._most:
+    def wait(self, now: float, *, spare: int = 0) -> float:
+        """Returns the seconds until the next message may go out.
+
+        Args:
+            now: The time.
+            spare: How many places this message must leave for others
+                that are more urgent.
+        """
+        allowed = self._most - spare
+        if len(self._sent) < allowed:
             return 0.0
-        return max(0.0, self._sent[0] + self._seconds - now)
+        return max(0.0, self._sent[-allowed] + self._seconds - now)
 
     def count(self, now: float) -> None:
         """Notes that a message goes out now."""

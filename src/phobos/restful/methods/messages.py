@@ -29,7 +29,8 @@ class MessageMethods(base.Caller):
         return await self._ask(
             models.Message,
             "GET",
-            f"/channels/{channel_id:d}/messages/{message_id:d}",
+            f"/channels/{values.number(channel_id)}"
+            f"/messages/{values.number(message_id)}",
         )
 
     async def search_guild_messages(
@@ -112,7 +113,7 @@ class MessageMethods(base.Caller):
             offset: How many to skip, up to 9,975. For more, use
                 `max_id`.
         """
-        path = f"/guilds/{guild_id:d}/messages/search"
+        path = f"/guilds/{values.number(guild_id)}/messages/search"
         raw = await self.request(
             "GET",
             path,
@@ -157,7 +158,8 @@ class MessageMethods(base.Caller):
         return await self._ask(
             models.Message,
             "POST",
-            f"/channels/{channel_id:d}/messages/{message_id:d}/crosspost",
+            f"/channels/{values.number(channel_id)}"
+            f"/messages/{values.number(message_id)}/crosspost",
         )
 
     async def bulk_delete_messages(
@@ -181,7 +183,7 @@ class MessageMethods(base.Caller):
         """
         await self.request(
             "POST",
-            f"/channels/{channel_id:d}/messages/bulk-delete",
+            f"/channels/{values.number(channel_id)}/messages/bulk-delete",
             json=values.given(messages=values.snowflakes(messages)),
             reason=reason,
         )
@@ -208,7 +210,7 @@ class MessageMethods(base.Caller):
         return await self._ask(
             models.ChannelPins,
             "GET",
-            f"/channels/{channel_id:d}/messages/pins",
+            f"/channels/{values.number(channel_id)}/messages/pins",
             query=values.given(before=before, limit=limit),
         )
 
@@ -247,7 +249,8 @@ class MessageMethods(base.Caller):
         """
         await self.request(
             "PUT",
-            f"/channels/{channel_id:d}/messages/pins/{message_id:d}",
+            f"/channels/{values.number(channel_id)}"
+            f"/messages/pins/{values.number(message_id)}",
             reason=reason,
         )
 
@@ -262,7 +265,8 @@ class MessageMethods(base.Caller):
         """
         await self.request(
             "DELETE",
-            f"/channels/{channel_id:d}/messages/pins/{message_id:d}",
+            f"/channels/{values.number(channel_id)}"
+            f"/messages/pins/{values.number(message_id)}",
             reason=reason,
         )
 
@@ -281,8 +285,8 @@ class MessageMethods(base.Caller):
         Args:
             channel_id: The channel.
             message_id: The message.
-            emoji: The emoji itself, or `name:id` for one that a server
-                made.
+            emoji: The emoji itself, or `<:name:id>` for one that a
+                server made.
             type: Whether to list normal reactions or the paid ones.
             after: Only people with a larger ID than this one.
             limit: How many, up to 100. It is 25 without this.
@@ -290,8 +294,9 @@ class MessageMethods(base.Caller):
         return await self._ask(
             list[models.User],
             "GET",
-            f"/channels/{channel_id:d}/messages/{message_id:d}"
-            f"/reactions/{values.part(emoji)}",
+            f"/channels/{values.number(channel_id)}"
+            f"/messages/{values.number(message_id)}"
+            f"/reactions/{values.emoji(emoji)}",
             query=values.given(type=type, after=after, limit=limit),
         )
 
@@ -309,8 +314,8 @@ class MessageMethods(base.Caller):
         Args:
             channel_id: The channel.
             message_id: The message.
-            emoji: The emoji itself, or `name:id` for one that a server
-                made.
+            emoji: The emoji itself, or `<:name:id>` for one that a
+                server made.
             type: Whether to list normal reactions or the paid ones.
             most: How many to read. Without it, all of them.
         """
@@ -336,8 +341,9 @@ class MessageMethods(base.Caller):
         """Takes back a reaction of the bot."""
         await self.request(
             "DELETE",
-            f"/channels/{channel_id:d}/messages/{message_id:d}"
-            f"/reactions/{values.part(emoji)}/@me",
+            f"/channels/{values.number(channel_id)}"
+            f"/messages/{values.number(message_id)}"
+            f"/reactions/{values.emoji(emoji)}/@me",
         )
 
     async def delete_user_reaction(
@@ -349,8 +355,9 @@ class MessageMethods(base.Caller):
         """
         await self.request(
             "DELETE",
-            f"/channels/{channel_id:d}/messages/{message_id:d}"
-            f"/reactions/{values.part(emoji)}/{user_id:d}",
+            f"/channels/{values.number(channel_id)}"
+            f"/messages/{values.number(message_id)}"
+            f"/reactions/{values.emoji(emoji)}/{values.number(user_id)}",
         )
 
     async def delete_all_reactions_for_emoji(
@@ -362,8 +369,9 @@ class MessageMethods(base.Caller):
         """
         await self.request(
             "DELETE",
-            f"/channels/{channel_id:d}/messages/{message_id:d}"
-            f"/reactions/{values.part(emoji)}",
+            f"/channels/{values.number(channel_id)}"
+            f"/messages/{values.number(message_id)}"
+            f"/reactions/{values.emoji(emoji)}",
         )
 
     async def delete_all_reactions(
@@ -375,7 +383,8 @@ class MessageMethods(base.Caller):
         """
         await self.request(
             "DELETE",
-            f"/channels/{channel_id:d}/messages/{message_id:d}/reactions",
+            f"/channels/{values.number(channel_id)}"
+            f"/messages/{values.number(message_id)}/reactions",
         )
 
     async def get_answer_voters(
@@ -399,8 +408,9 @@ class MessageMethods(base.Caller):
         return await self._ask(
             models.PollAnswerVoters,
             "GET",
-            f"/channels/{channel_id:d}/polls/{message_id:d}"
-            f"/answers/{answer_id:d}",
+            f"/channels/{values.number(channel_id)}"
+            f"/polls/{values.number(message_id)}"
+            f"/answers/{values.number(answer_id)}",
             query=values.given(after=after, limit=limit),
         )
 
@@ -441,5 +451,6 @@ class MessageMethods(base.Caller):
         return await self._ask(
             models.Message,
             "POST",
-            f"/channels/{channel_id:d}/polls/{message_id:d}/expire",
+            f"/channels/{values.number(channel_id)}"
+            f"/polls/{values.number(message_id)}/expire",
         )

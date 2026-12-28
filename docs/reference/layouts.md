@@ -1,6 +1,6 @@
 # layouts
 
-What you build to send: messages, embeds, layouts and polls. The guide is [Messages and layouts](../guides/layouts.md). Every part needs its name, as in `layouts.Message(content="Hi")`.
+What you build to send: messages, embeds, layouts and polls. The guide is [Messages and layouts](../guides/layouts.md). Only the first values can stand without their name, as in `layouts.Embed("Title", "Text")`. The part [`markdown`](markdown.md) helps with the text itself.
 
 ## Messages
 
@@ -20,6 +20,10 @@ What you build to send: messages, embeds, layouts and polls. The guide is [Messa
 
 ### ::: phobos.layouts.Mentions
 
+### ::: phobos.layouts.Color
+
+### ::: phobos.layouts.link
+
 ## Layouts
 
 ### ::: phobos.layouts.layout
@@ -38,10 +42,14 @@ What you build to send: messages, embeds, layouts and polls. The guide is [Messa
 
 ## Checks
 
+### ::: phobos.layouts.join
+
 ### ::: phobos.layouts.check
 
 ## For type hints and tools
 
 ### ::: phobos.layouts.MessagePayload
+
+### ::: phobos.layouts.check_words
 
 ### ::: phobos.layouts.PRIVATE_FLAG

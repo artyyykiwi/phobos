@@ -2,6 +2,7 @@
 
 import datetime
 import enum
+from typing import override
 
 from phobos import permissions as permissions_lib
 from phobos.models.basics import base
@@ -152,6 +153,11 @@ class GuildPreview(unique.Unique, frozen=True, kw_only=True):
 
     approximate_presence_count: int | None = None
     """About how many of them are not offline."""
+
+    @override
+    def __str__(self) -> str:
+        """Returns the name. An `unavailable` server has only an ID."""
+        return self.name or f"{type(self).__name__} {int(self.id)}"
 
     @property
     def icon_url(self) -> str | None:

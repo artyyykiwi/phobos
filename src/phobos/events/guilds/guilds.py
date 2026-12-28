@@ -9,6 +9,13 @@ from phobos.events import base
 class GuildCreate(models.Guild, base.Event, frozen=True, kw_only=True):
     """A server is there: after connecting, joining or an outage."""
 
+    is_new: bool = False
+    """Whether somebody has just added the bot, so it can say hello.
+
+    A gateway of Phobos finds this out, because Discord does not say it.
+    A server that came while the bot was offline is not new.
+    """
+
     joined_at: datetime.datetime | None = None
     """When the bot joined."""
 
@@ -41,11 +48,15 @@ class GuildCreate(models.Guild, base.Event, frozen=True, kw_only=True):
     soundboard_sounds: tuple[models.SoundboardSound, ...] = ()
 
 
-class GuildUpdate(models.Guild, base.Event, frozen=True, kw_only=True):
+class GuildUpdate(
+    models.Guild, base.Event, frozen=True, kw_only=True, weakref=True
+):
     """A server changed."""
 
 
-class GuildDelete(models.Model, base.Event, frozen=True, kw_only=True):
+class GuildDelete(
+    models.Model, base.Event, frozen=True, kw_only=True, weakref=True
+):
     """A server is gone, or Discord lost it for a while."""
 
     id: models.Snowflake
@@ -72,14 +83,18 @@ class GuildRoleCreate(models.Model, RoleEvent, frozen=True, kw_only=True):
     role: models.Role
 
 
-class GuildRoleUpdate(models.Model, RoleEvent, frozen=True, kw_only=True):
+class GuildRoleUpdate(
+    models.Model, RoleEvent, frozen=True, kw_only=True, weakref=True
+):
     """A role changed."""
 
     guild_id: models.Snowflake
     role: models.Role
 
 
-class GuildRoleDelete(models.Model, RoleEvent, frozen=True, kw_only=True):
+class GuildRoleDelete(
+    models.Model, RoleEvent, frozen=True, kw_only=True, weakref=True
+):
     """A role is gone. Only its ID is left."""
 
     guild_id: models.Snowflake
@@ -108,7 +123,9 @@ class GuildMemberAdd(models.Member, MemberEvent, frozen=True, kw_only=True):
     guild_id: models.Snowflake
 
 
-class GuildMemberUpdate(models.Member, MemberEvent, frozen=True, kw_only=True):
+class GuildMemberUpdate(
+    models.Member, MemberEvent, frozen=True, kw_only=True, weakref=True
+):
     """Someone has other roles, another nickname or another name.
 
     It needs the privileged intent `GUILD_MEMBERS`. Without it, only the
@@ -118,7 +135,9 @@ class GuildMemberUpdate(models.Member, MemberEvent, frozen=True, kw_only=True):
     guild_id: models.Snowflake
 
 
-class GuildMemberRemove(models.Model, MemberEvent, frozen=True, kw_only=True):
+class GuildMemberRemove(
+    models.Model, MemberEvent, frozen=True, kw_only=True, weakref=True
+):
     """Someone left a server, or was removed.
 
     It needs the privileged intent `GUILD_MEMBERS`.

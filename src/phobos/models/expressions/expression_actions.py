@@ -1,4 +1,4 @@
-"""What a bot can do with a sticker or a sound."""
+"""What a bot can do with an emoji, a sticker or a sound."""
 
 from __future__ import annotations
 
@@ -7,12 +7,46 @@ from typing import TYPE_CHECKING
 import msgspec
 
 from phobos.models.basics import connected
+from phobos.models.basics import files
 from phobos.models.basics import snowflakes
 
 if TYPE_CHECKING:
     from phobos.models.expressions import sounds as sounds_lib
     from phobos.models.expressions import stickers as stickers_lib
     from phobos.models.sending import inputs
+
+
+class EmojiActions(connected.Connected):
+    """The methods of an emoji."""
+
+    __slots__ = ()
+
+    @property
+    def url(self) -> str | None:
+        """The picture."""
+        raise NotImplementedError
+
+    async def read(self, *, most: int = files.MOST) -> bytes:
+        """Loads the picture of this emoji, such as for another server.
+
+            copy = await emoji.read()
+            await guild.create_emoji(name="cat", image=copy)
+
+        Args:
+            most: How many bytes it may have. It is 25 MiB without this.
+
+        Raises:
+            errors.NotConnectedError: This is a normal emoji, which has
+                no picture. Or it has no client.
+            errors.NotFoundError: Somebody has deleted it.
+            errors.PayloadTooLargeError: It is larger than `most`.
+        """
+        if self.url is None:
+            raise self._cannot_act(
+                "is a normal emoji",
+                "Only emojis that somebody has uploaded have a picture.",
+            )
+        return await self._client.download(self.url, most=most)
 
 
 class StickerActions(connected.Connected):

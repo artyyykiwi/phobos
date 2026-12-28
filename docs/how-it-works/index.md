@@ -68,7 +68,7 @@ Phobos turns the JSON into an object of Python, an [`events.InteractionCreate`][
 
 ```python
 @app.command()
-async def ping(context: interactions.Context) -> None:
+async def ping(context: bot.Context) -> None:
     """Check that the bot is awake."""
     await context.respond("Pong!")
 ```

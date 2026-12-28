@@ -18,7 +18,9 @@ IDENTIFY = {
     "op": 0,
     "d": {
         "token": "fake-voice-token",
+        "server_id": "1",
         "user_id": "10",
+        "session_id": "abc",
         "max_dave_protocol_version": 1,
     },
 }
@@ -67,6 +69,31 @@ async def test_every_mistake_closes_with_discords_code(code, frames):
         assert await asyncio.wait_for(talk(server, *frames), 5) == code
 
 
+LINE = ADDRESS | {"port": "5"}
+
+
+@pytest.mark.parametrize(
+    ("opcode", "good", "wrong"),
+    [
+        (0, IDENTIFY["d"], {"server_id": 1}),
+        (0, IDENTIFY["d"], {"session_id": None}),
+        (0, IDENTIFY["d"], {"dave": 1}),
+        (1, select()["d"], {"data": LINE}),
+        (3, {"t": 5, "seq_ack": -1}, {"seq_ack": None}),
+        (5, {"speaking": 1, "delay": 0, "ssrc": 1}, {"speaking": True}),
+        (23, {"transition_id": 0}, {"transition_id": "0"}),
+        (31, {"transition_id": 0}, {"transition_id": None}),
+        (26, {}, {}),  # This one must be binary.
+    ],
+)
+async def test_a_frame_of_the_wrong_kind_is_found(opcode, good, wrong):
+    with pytest.raises(AssertionError, match="wrong frame"):
+        async with fake_discord.FakeVoice() as server:
+            bad = {"op": opcode, "d": good | wrong}
+
+            assert await talk(server, bad) == 4020
+
+
 @pytest.mark.parametrize("query", ["", "?v=4"])
 async def test_a_client_without_the_newest_version_is_found(query):
     with pytest.raises(AssertionError, match="version 8"):
@@ -94,7 +121,7 @@ async def play_wrongly(server) -> None:
 
     async def song():
         for _ in range(3):
-            yield b"one sound"
+            yield b"hum"
 
     async with (
         voice.VoiceClient(session(server, 10)) as call,
@@ -108,12 +135,12 @@ def say_nothing(monkeypatch) -> None:
     async def stay_quiet(is_on: bool) -> None:
         pass
 
-    real = players.Player.__init__
+    real = players.TrackPlayer.__init__
 
     def prepare(self, tracks, **named) -> None:
         real(self, tracks, **named | {"speak": stay_quiet})
 
-    monkeypatch.setattr(players.Player, "__init__", prepare)
+    monkeypatch.setattr(players.TrackPlayer, "__init__", prepare)
 
 
 def send_openly(monkeypatch) -> None:

@@ -6,6 +6,8 @@ import logging
 from typing import Final, Self
 import weakref
 
+from phobos import plugins
+from phobos import shared as shared_lib
 from phobos import tasks
 
 _log = logging.getLogger(__name__)
@@ -17,8 +19,13 @@ _PATIENCE: Final = 5.0
 class Timers:
     """Starts and stops all timers together."""
 
-    def __init__(self) -> None:
-        """Starts without timers."""
+    def __init__(self, values: shared_lib.Values) -> None:
+        """Starts without timers.
+
+        Args:
+            values: What timers can ask for.
+        """
+        self._values = values
         self._timers: list[tasks.Timer] = []
         # Those that somebody took away. The last run of one can still
         # clean up, and that keeps the timer alive. After it, this
@@ -32,6 +39,8 @@ class Timers:
         Returns:
             A function that stops it and takes it away.
         """
+        if isinstance(timer, plugins.SharedTimer):
+            timer.values = self._values
         self._timers.append(timer)
         if self._is_open:
             timer.start()
@@ -43,6 +52,15 @@ class Timers:
                 timer.stop()
 
         return remove
+
+    def list_missing(self) -> list[str]:
+        """Returns one sentence for each value that nobody shared."""
+        return [
+            sentence
+            for timer in self._timers
+            if isinstance(timer, plugins.SharedTimer)
+            for sentence in timer.list_missing()
+        ]
 
     async def __aenter__(self) -> Self:
         """Starts all of them."""

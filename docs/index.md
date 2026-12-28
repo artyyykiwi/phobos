@@ -25,15 +25,14 @@ This is the whole program. It answers the command `/ping`, and it answers people
 - **Objects that act.** `guild.create_role(...)`, `member.ban(...)` and `message.reply(...)` do what they say.
 - **Help from your editor.** Everything has a type. Your editor can complete names and find mistakes while you write.
 
-Here is one command in both styles. It belongs below `app = bot.Bot(...)`. At the top, the file also needs `import random`, `from phobos import commands` and `from phobos import interactions`, and the function needs `from typing import Annotated`.
+Here is one command in both styles. It belongs below `app = bot.Bot()`. At the top, the file also needs `import random`, and `from typing import Annotated` for the function or `from phobos import commands` for the class.
 
 === "Function"
 
     ```python
     @app.command()
     async def roll(
-        context: interactions.Context,
-        sides: Annotated[int, commands.integer("How many", min_value=1)] = 6,
+        context: bot.Context, sides: Annotated[int, "How many sides"] = 6
     ) -> None:
         """Roll a die."""
         await context.respond(f"You rolled {random.randint(1, sides)}.")
@@ -45,9 +44,9 @@ Here is one command in both styles. It belongs below `app = bot.Bot(...)`. At th
     class Roll(commands.Command):
         name = "roll"
         description = "Roll a die"
-        sides = commands.integer("How many", min_value=1, default=6)
+        sides = commands.integer("How many sides", default=6)
 
-        async def run(self, context: interactions.Context) -> None:
+        async def run(self, context: bot.Context) -> None:
             number = random.randint(1, self.sides)
             await context.respond(f"You rolled {number}.")
 
@@ -85,8 +84,9 @@ You need Python 3.12 or newer. If you use uv in a new folder, run `uv init --bar
 | You want to | Start here |
 | --- | --- |
 | write your first bot | [Your first bot](tutorial/first-bot.md) |
+| keep order in a server | [Moderation](guides/moderation.md) |
 | let people log in to your website | [Log in with Discord](guides/login.md) |
-| move a bot from another library | [Coming from discord.py](coming-from-discordpy.md), [Coming from hikari](coming-from-hikari.md) |
+| move a bot from another library | Coming from [discord.py](coming-from-discordpy.md), [hikari](coming-from-hikari.md), [discord.js](coming-from-discordjs.md) or [JDA](coming-from-jda.md) |
 | understand one topic well | [The guide to `Bot`](guides/bot.md), and the other guides beside it |
 | know what happens behind your code | [How Discord works](how-it-works/index.md) |
 | look up a class or a function | [The reference](reference/index.md) |

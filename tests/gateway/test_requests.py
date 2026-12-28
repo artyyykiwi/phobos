@@ -13,7 +13,9 @@ from phobos import events
 from phobos import gateway
 from phobos import intents
 from phobos import models
+from phobos.gateway import frames
 from phobos.gateway import limits
+from phobos.gateway import session as session_lib
 
 Opcode = fake_discord.Opcode
 Intents = intents.Intents
@@ -192,7 +194,7 @@ async def test_a_presence_that_was_lost_on_a_dead_line_is_sent_again(discord):
         line = discord.connection
         line.stop_reading()
         await client.update_presence(BUSY)
-        await fake_discord.until(lambda: line.has_unread)
+        await fake_discord.until(lambda: line.unread)
         line.drop()
         await fake_discord.until(lambda: sent(discord, Opcode.UPDATE_PRESENCE))
 
@@ -200,6 +202,163 @@ async def test_a_presence_that_was_lost_on_a_dead_line_is_sent_again(discord):
     assert len(discord.sessions) == 1
     [payload] = sent(discord, Opcode.UPDATE_PRESENCE)
     assert payload["status"] == "dnd"
+
+
+async def lose_line(discord, *channels: int | None) -> list:
+    """Moves on a dead line, and returns what the next line hears.
+
+    Args:
+        discord: The fake Discord.
+        *channels: Where the bot goes in server 1, one after the other.
+            `None` leaves.
+    """
+    async with asyncio.timeout(5), connect(discord) as client:
+        await anext(client)
+        line = discord.connection
+        line.stop_reading()
+        for channel in channels:
+            await client.update_voice_state(1, channel)
+        await fake_discord.until(lambda: line.unread == len(channels))
+        line.drop()
+        await fake_discord.until(lambda: len(discord.connections) > 1)
+        # It goes out last, so all others are there before it.
+        await client.request_channel_info(1)
+        await fake_discord.until(
+            lambda: sent(discord, Opcode.REQUEST_CHANNEL_INFO)
+        )
+    assert len(discord.sessions) == 1
+    assert not line.payloads(Opcode.UPDATE_VOICE_STATE)
+    return [
+        each["channel_id"] for each in sent(discord, Opcode.UPDATE_VOICE_STATE)
+    ]
+
+
+async def test_a_goodbye_that_was_lost_on_a_dead_line_is_sent_again(discord):
+    # Otherwise the bot would stay in the voice channel.
+    assert await lose_line(discord, 7, None) == [None]
+
+
+@pytest.mark.parametrize("channels", [(7,), (None, 7)])
+async def test_a_lost_join_is_not_repeated(discord, channels):
+    # Somebody may have thrown the bot out meanwhile. And a goodbye from
+    # before must not end the new call.
+    assert await lose_line(discord, *channels) == []
+
+
+async def test_a_heartbeat_proves_nothing_about_what_still_waits(
+    discord, monkeypatch
+):
+    """A goodbye that waits for its turn has not arrived yet."""
+    is_open = False
+    sizes = []
+
+    def wait(limiter, now, *, spare=0) -> float:
+        return 0.0 if is_open else 0.01
+
+    monkeypatch.setattr(limits.SendLimiter, "wait", wait)
+    monkeypatch.setattr(
+        limits.SendLimiter, "count", lambda limiter, now: sizes.append(now)
+    )
+    discord.heartbeat_interval = 0.1
+    async with asyncio.timeout(10), connect(discord) as client:
+        await anext(client)
+        line = discord.connection
+        await client.update_voice_state(1, None)
+        count = len(line.payloads(Opcode.HEARTBEAT))
+        await fake_discord.until(
+            lambda: len(line.payloads(Opcode.HEARTBEAT)) >= count + 3
+        )
+        line.stop_reading()
+        before = len(sizes)
+        is_open = True
+        await fake_discord.until(lambda: len(sizes) > before)
+        await fake_discord.until(lambda: line.unread)
+        line.drop()
+        await fake_discord.until(
+            lambda: sent(discord, Opcode.UPDATE_VOICE_STATE)
+        )
+
+    assert not line.payloads(Opcode.UPDATE_VOICE_STATE)
+
+
+def test_an_answer_confirms_only_what_was_there_before() -> None:
+    first, second = (
+        frames.UpdateVoiceState(
+            guild_id=models.Snowflake(1),
+            channel_id=None,
+            self_mute=False,
+            self_deaf=False,
+        )
+        for _ in range(2)
+    )
+    session = session_lib.Session(
+        frames.Identify(
+            token=models.Secret("t"),
+            intents=Intents.GUILDS,
+            properties=frames.Properties(),
+        ),
+        url="ws://x",
+    )
+    session.move(first)
+    seen = session.goodbyes
+    session.move(second)
+
+    session.confirm(seen)
+    [left] = session.goodbyes
+    assert left is second
+
+    session.confirm([second])
+    assert not session.goodbyes
+
+
+async def test_a_new_session_needs_no_goodbye(discord):
+    # The calls ended together with the old one.
+    async with asyncio.timeout(5), connect(discord) as client:
+        await anext(client)
+        await client.update_voice_state(1, None)
+        await fake_discord.until(
+            lambda: sent(discord, Opcode.UPDATE_VOICE_STATE)
+        )
+        for code in (4009, 4000):
+            seen = len(discord.connections)
+            await discord.connection.close(code)
+            await fake_discord.until(
+                lambda seen=seen: (
+                    len(discord.connections) > seen and client.is_connected
+                )
+            )
+        await client.request_channel_info(1)
+        await fake_discord.until(
+            lambda: sent(discord, Opcode.REQUEST_CHANNEL_INFO)
+        )
+
+    assert len(discord.sessions) == 2
+    assert len(sent(discord, Opcode.UPDATE_VOICE_STATE)) == 1
+
+
+async def test_a_goodbye_that_discord_has_heard_is_not_repeated(discord):
+    discord.heartbeat_interval = 0.1
+    async with asyncio.timeout(10), connect(discord) as client:
+        await anext(client)
+        line = discord.connection
+        await client.update_voice_state(1, None)
+        await fake_discord.until(
+            lambda: line.payloads(Opcode.UPDATE_VOICE_STATE)
+        )
+        count = len(line.payloads(Opcode.HEARTBEAT))
+        # The answer to the second one proves it in any case.
+        await fake_discord.until(
+            lambda: len(line.payloads(Opcode.HEARTBEAT)) >= count + 3
+        )
+        line.drop()
+        await fake_discord.until(lambda: len(discord.connections) > 1)
+        await client.request_channel_info(1)
+        await fake_discord.until(
+            lambda: sent(discord, Opcode.REQUEST_CHANNEL_INFO)
+        )
+
+    assert len(discord.sessions) == 1
+    assert len(sent(discord, Opcode.UPDATE_VOICE_STATE)) == 1
 
 
 async def test_a_new_session_does_not_get_a_presence_twice(discord):

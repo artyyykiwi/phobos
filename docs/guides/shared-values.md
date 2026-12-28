@@ -8,10 +8,8 @@ Many functions need the same thing: a database, a web session, or the settings o
 
     ```python title="bot.py"
     import collections
-    import os
 
     from phobos import bot
-    from phobos import interactions
     from phobos import shared
 
 
@@ -20,14 +18,12 @@ Many functions need the same thing: a database, a web session, or the settings o
             self.coins = collections.Counter[int]()
 
 
-    app = bot.Bot(os.environ["DISCORD_TOKEN"])
+    app = bot.Bot()
     app.share(Bank, Bank())
 
 
     @app.command()
-    async def work(
-        context: interactions.Context, bank: shared.Shared[Bank]
-    ) -> None:
+    async def work(context: bot.Context, bank: shared.Shared[Bank]) -> None:
         """Earn a coin."""
         bank.coins[context.user.id] += 1
         await context.respond(f"You have {bank.coins[context.user.id]}.")
@@ -42,12 +38,10 @@ Many functions need the same thing: a database, a web session, or the settings o
 
     ```python title="bot.py"
     import collections
-    import os
     from typing import override
 
     from phobos import bot
     from phobos import commands
-    from phobos import interactions
 
 
     class Bank:
@@ -63,13 +57,13 @@ Many functions need the same thing: a database, a web session, or the settings o
             self.bank = bank
 
         @override
-        async def run(self, context: interactions.Context) -> None:
+        async def run(self, context: bot.Context) -> None:
             self.bank.coins[context.user.id] += 1
             coins = self.bank.coins[context.user.id]
             await context.respond(f"You have {coins}.")
 
 
-    app = bot.Bot(os.environ["DISCORD_TOKEN"])
+    app = bot.Bot()
     app.add(Work(Bank()))
 
     app.run()
@@ -79,7 +73,28 @@ Many functions need the same thing: a database, a web session, or the settings o
 
 Discord never sees the parameter. `/work` has no options, because `shared.Shared[...]` belongs to you and not to the person.
 
-Phobos looks only at the type in the brackets. The name of the parameter and its place are free, as long as the context or the event stays first. In a button, the state stays second.
+Phobos looks only at the type in the brackets. The name of the parameter and its place are free, as long as the context or the event stays first. If a button carries a state, that stays second.
+
+## What is shared already
+
+The bot shares two things by itself: the bot, as `bot.Bot`, and everything that it can ask of Discord, as [`restful.RESTClient`][phobos.restful.RESTClient]. If it has a [cache](cache.md), it shares that too, as `cache.Cache`. This helps a plugin in another file, which has no `app`:
+
+```python
+plugin = plugins.Plugin("news")
+
+
+@plugin.command()
+async def announce(
+    context: plugins.Context,
+    text: Annotated[str, "The news"],
+    rest: shared.Shared[restful.RESTClient],
+) -> None:
+    """Write into the channel for news."""
+    await rest.send_message(1100000000000000000, text)
+    await context.respond("Done.")
+```
+
+If you share a value of your own for one of these types, yours wins.
 
 ## Why not a global variable?
 
@@ -100,8 +115,9 @@ For a small bot in one file, a global variable is fine. Shared values help you w
 | Functions for events | yes |
 | Functions for errors, `handles_errors` | yes |
 | Checks and hooks | no. Make them with a function that has the value already |
-| Timers | no. Use the object itself, or a class |
-| Methods for commands in a class | no. Take the value in `__init__` |
+| Timers | yes |
+| Methods in a class of a plugin | yes, if they are commands, timers or functions for events |
+| `run` in a class of a command | no. Take the value in `__init__` |
 
 This is how it looks for an event and a button:
 
@@ -123,23 +139,19 @@ async def reward(
         bank.coins[event.author.id] += 1
 
 
-@app.button("rob", "Rob the bank", components.Empty)
-async def rob(
-    context: interactions.Context,
-    state: components.Empty,
-    bank: shared.Shared[Bank],
-) -> None:
+@app.button("rob", "Rob the bank")
+async def rob(context: bot.Context, bank: shared.Shared[Bank]) -> None:
     bank.coins.clear()
     await context.respond("The bank is empty now.")
 
 
-@app.every(datetime.timedelta(hours=1))
-async def pay_interest() -> None:
+@app.every(hours=1)
+async def pay_interest(bank: shared.Shared[Bank]) -> None:
     for user_id in bank.coins:
         bank.coins[user_id] += 1
 ```
 
-The last one is a timer. It uses the variable `bank` from above.
+The last one is a timer. Nobody has asked for anything there, so a shared value can stand first.
 
 ## Open something first, and close it at the end
 
@@ -147,19 +159,17 @@ A database has to be open before the first command, and closed after the last on
 
 ```python title="bot.py"
 import contextlib
-import os
 import sqlite3
 
 from phobos import bot
-from phobos import interactions
 from phobos import shared
 
-app = bot.Bot(os.environ["DISCORD_TOKEN"])
+app = bot.Bot()
 
 
 @app.command()
 async def note(
-    context: interactions.Context,
+    context: bot.Context,
     text: str,
     database: shared.Shared[sqlite3.Connection],
 ) -> None:
@@ -227,14 +237,14 @@ app.commands.shared.put_opener(Savings, open_savings)
 
 @app.command()
 async def give(
-    context: interactions.Context,
-    who: commands.UserId,
+    context: bot.Context,
+    who: models.User,
     coins: Annotated[int, commands.integer("How many", min_value=1)],
     savings: shared.Shared[Savings],
 ) -> None:
     """Give somebody your coins."""
     savings.change(context.user.id, -coins)
-    savings.change(who, coins)
+    savings.change(who.id, coins)
     await context.respond("They have it.")
 ```
 
@@ -274,9 +284,7 @@ A test gives the value to the [`testing.FakeContext`][phobos.testing.FakeContext
 
 ```python
 @app.command()
-async def balance(
-    context: interactions.Context, bank: shared.Shared[Bank]
-) -> None:
+async def balance(context: bot.Context, bank: shared.Shared[Bank]) -> None:
     """See how much you have."""
     await context.respond(f"{bank.coins[context.user.id]} coins.")
 

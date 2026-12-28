@@ -97,7 +97,7 @@ this is not Python
 ''',
 )
 LANGUAGES = {"python", "toml", "json", "bash", "powershell", "text"}
-LANGUAGES |= {"ini", "docker"}
+LANGUAGES |= {"ini", "docker", "java", "javascript"}
 _connect = aiohttp.ClientSession.ws_connect
 PATHS = os.pathsep.join(str(pages.ROOT / name) for name in ("src", "tests"))
 PROGRAMS = [

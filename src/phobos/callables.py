@@ -43,7 +43,7 @@ def find_problem(function: Callable[..., Any], *given: str) -> str:
         the call works, or if nobody can know that before.
     """
     if not callable(function):
-        return f"it must be a function, but it is {function!r}."
+        return f"it must be a function, but it is {describe(function)}."
     opened = _open(function)
     try:
         signature = read_signature(opened, follow_wrapped=False)
@@ -146,10 +146,21 @@ def get_name(function: object) -> str:
     while isinstance(function, functools.partial):
         function = function.func
     if not callable(function):
-        return repr(function)  # Somebody mixed something up.
+        return describe(function)  # Somebody mixed something up.
     name: str = getattr(function, "__qualname__", type(function).__qualname__)
     # Python writes `test_it.<locals>.Reports.remind` here.
     return name.rpartition("<locals>.")[2]
+
+
+def describe(value: object) -> str:
+    """Names a value for an error, without the texts in it.
+
+    Such an error can come while the bot runs, and then it goes to the
+    log. The value can be a message, or a text that somebody entered.
+    """
+    if value is None or isinstance(value, int | float | type):
+        return repr(value)
+    return type(value).__name__
 
 
 def is_async(function: object) -> bool:

@@ -1,4 +1,3 @@
-token = "${DISCORD_TOKEN}"
 database = "films.db"
 
 [reminder]

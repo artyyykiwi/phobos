@@ -92,14 +92,12 @@ Work that takes longer than 15 minutes needs another way at its end. Say so firs
 
 ```python
 @app.command()
-async def report(context: interactions.Context) -> None:
+async def report(context: bot.Context) -> None:
     """Count every message of the server."""
     await context.respond("This takes an hour. I will tell you here.")
+    channel = await context.fetch_channel()
     await asyncio.sleep(3600)  # Your slow work.
-    if context.channel_id is not None:
-        await app.rest.send_message(
-            context.channel_id, f"{context.user.mention} It is done."
-        )
+    await channel.send(f"{context.user} It is done.")
 ```
 
 If the bot stops in this hour, the work is lost. [Once, but later](../guides/timers.md#once-but-later) shows how work can go on after a restart.
@@ -155,27 +153,20 @@ These are the calls of a command that needs 3.2 seconds, from a real run. The se
 Why after two seconds, and not at the last moment? The call itself needs time to travel. Why not at once? A fast answer looks better without it, and some answers are only possible as the first one. A form is one of them. So open a form before any slow work:
 
 ```python
-class Report(components.Form[components.Empty]):
-    name = "report"
-    title = "Report a problem"
-    state_type = components.Empty
-    text = components.TextField("What happened?", long=True)
-
-    @override
-    async def submit(
-        self, context: interactions.Context, state: components.Empty
-    ) -> None:
-        await asyncio.sleep(5)  # Slow work is fine here.
-        await context.respond("Thank you.")
+@app.form(
+    "report",
+    "Report a problem",
+    fields={"text": components.TextField("What happened?", long=True)},
+)
+async def take_report(context: bot.Context, text: str) -> None:
+    await asyncio.sleep(5)  # Slow work is fine here.
+    await context.respond("Thank you.")
 
 
 @app.command()
-async def problem(context: interactions.Context) -> None:
+async def problem(context: bot.Context) -> None:
     """Tell us what does not work."""
-    await context.open_form(Report.build(components.Empty()))
-
-
-app.add_component(Report())
+    await context.open_form(take_report.build())
 ```
 
 After a click on a button, nobody sees "thinking". Phobos sends number 6, the message stays as it is, and you can still change it later.
@@ -202,7 +193,7 @@ If all answers of a command are private, say it from the start. Then "thinking" 
 
 ```python
 @app.command(ephemeral=True)
-async def balance(context: interactions.Context) -> None:
+async def balance(context: bot.Context) -> None:
     """See how many coins you have."""
     await context.respond("You have 12 coins.")
 ```
@@ -220,7 +211,7 @@ class Vote(models.Model, frozen=True, kw_only=True):
 
 
 @app.button("vote", "Five stars", Vote)
-async def vote(context: interactions.Context, state: Vote) -> None:
+async def vote(context: bot.Context, state: Vote) -> None:
     """Take one vote."""
     await context.respond(f"{state.stars} stars for film {state.film}.")
 
@@ -248,7 +239,14 @@ assert raw.hex(" ") == "62 05 81 68 92 07 05"
 
 The values are written in [MessagePack](https://msgpack.org/), which is like JSON in very few bytes.
 
-You see that nothing is encrypted. So a `custom_id` is no place for secrets. And everybody who sees a button can click it. If it belongs to one person, put their ID into the data and compare it with `context.user.id`. [A button that remembers](../guides/components.md#a-button-that-remembers) shows how.
+You see that nothing is encrypted. So a `custom_id` is no place for secrets. And everybody who sees a button can click it. If it belongs to one person, `only_for` writes their ID into it:
+
+```python
+mine = vote.build(Vote(film=7, stars=5), only_for=80351110224678912)
+assert mine.custom_id == "vote@AR126LZAEAAYgWBaJIHBQ"
+```
+
+Now there is a `@` after the name. The next 11 letters are the ID, and the same data as before follows. Phobos compares the ID with the person who clicked before any of your code runs. Whoever is not this person reads "This is not for you." [A button that remembers](../guides/components.md#a-button-that-remembers) shows more.
 
 ## Suggestions while somebody types
 

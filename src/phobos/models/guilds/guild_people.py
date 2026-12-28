@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator, Sequence
+import datetime
 from typing import TYPE_CHECKING
 
 import msgspec
@@ -117,7 +118,9 @@ class GuildPeopleActions(connected.Server):
         self,
         user: users_lib.User | members_lib.Member | int,
         *,
-        delete_message_seconds: inputs.Maybe[int] = msgspec.UNSET,
+        delete_message_seconds: inputs.Maybe[
+            int | datetime.timedelta
+        ] = msgspec.UNSET,
         reason: str | None = None,
     ) -> None:
         """Bans someone, so that they cannot come back.
@@ -128,9 +131,10 @@ class GuildPeopleActions(connected.Server):
 
         Args:
             user: The person, or their ID.
-            delete_message_seconds: Also delete what they wrote in the
-                last seconds, up to 604,800, which is a week. Nobody can
-                bring that back.
+            delete_message_seconds: Also delete what they wrote in this
+                time before now. This is a `datetime.timedelta` or a
+                number of seconds, up to 604,800, which is a week.
+                Nobody can bring that back.
             reason: The text for the server's audit log.
         """
         await self._client.create_guild_ban(
@@ -144,7 +148,9 @@ class GuildPeopleActions(connected.Server):
         self,
         users: Sequence[users_lib.User | members_lib.Member | int],
         *,
-        delete_message_seconds: inputs.Maybe[int] = msgspec.UNSET,
+        delete_message_seconds: inputs.Maybe[
+            int | datetime.timedelta
+        ] = msgspec.UNSET,
         reason: str | None = None,
     ) -> bans.BulkBan:
         """Bans up to 200 people at once.
@@ -157,9 +163,10 @@ class GuildPeopleActions(connected.Server):
 
         Args:
             users: The people, or their IDs. Up to 200.
-            delete_message_seconds: Also delete what they wrote in the
-                last seconds, up to 604,800, which is a week. Nobody can
-                bring that back.
+            delete_message_seconds: Also delete what they wrote in this
+                time before now. This is a `datetime.timedelta` or a
+                number of seconds, up to 604,800, which is a week.
+                Nobody can bring that back.
             reason: The text for the server's audit log.
         """
         return await self._client.bulk_guild_ban(

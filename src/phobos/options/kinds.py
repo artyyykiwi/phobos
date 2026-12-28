@@ -1,7 +1,6 @@
-"""One class for each kind of option."""
+"""One class for each kind of value that people write."""
 
 import math
-import re
 import textwrap
 from typing import ClassVar, Final, override
 
@@ -10,7 +9,6 @@ import msgspec
 from phobos import errors
 from phobos import models
 from phobos.options import base
-from phobos.options import ids
 
 _MOST_CHOICES = 25
 _LONGEST_CHOICE = 100
@@ -18,7 +16,6 @@ _LONGEST_TEXT = 6000
 _LONGEST_LIST = 1500  # The answer must fit into one message of 2000.
 _YES: Final = frozenset({"yes", "y", "true", "on", "1"})
 _NO: Final = frozenset({"no", "n", "false", "off", "0"})
-_LARGEST_ID = 2**64 - 1
 
 
 class ChoiceOption[T: str | int | float](
@@ -98,15 +95,18 @@ class StringOption(ChoiceOption[str], frozen=True, kw_only=True):
     kind = models.OptionType.STRING
     wanted = "text"
 
+    min_length: int | None = None
     max_length: int | None = None
 
     @override
     def __post_init__(self) -> None:
-        if (
-            self.max_length is not None
-            and not 1 <= self.max_length <= _LONGEST_TEXT
-        ):
+        low, high = self.min_length, self.max_length
+        if low is not None and not 0 <= low <= _LONGEST_TEXT:
+            raise ValueError(f"min_length must be 0 to {_LONGEST_TEXT}.")
+        if high is not None and not 1 <= high <= _LONGEST_TEXT:
             raise ValueError(f"max_length must be 1 to {_LONGEST_TEXT}.")
+        if low is not None and high is not None and low > high:
+            raise ValueError("min_length is larger than max_length.")
         super().__post_init__()
 
     @override
@@ -121,6 +121,8 @@ class StringOption(ChoiceOption[str], frozen=True, kw_only=True):
 
     @override
     def find_problem(self, value: str) -> str | None:
+        if self.min_length is not None and len(value) < self.min_length:
+            return f"must have at least {self.min_length} characters"
         if self.max_length is not None and len(value) > self.max_length:
             return f"can have at most {self.max_length} characters"
         return super().find_problem(value)
@@ -128,7 +130,9 @@ class StringOption(ChoiceOption[str], frozen=True, kw_only=True):
     @override
     def to_model(self, name: str) -> models.CommandOption:
         return msgspec.structs.replace(
-            super().to_model(name), max_length=self.max_length
+            super().to_model(name),
+            min_length=self.min_length,
+            max_length=self.max_length,
         )
 
 
@@ -233,95 +237,3 @@ class BooleanOption(base.Option[bool], frozen=True, kw_only=True):
         if word not in _YES | _NO:
             raise ValueError("Expected yes or no")
         return word in _YES
-
-
-class UserOption(base.Option[ids.UserId], frozen=True, kw_only=True):
-    """A person."""
-
-    kind = models.OptionType.USER
-    wanted = "a person"
-
-    @override
-    def from_json(self, value: object) -> ids.UserId:
-        return ids.UserId.from_json(value)
-
-    @override
-    def from_text(self, text: str) -> ids.UserId:
-        return ids.UserId(_find_id(r"<@!?([0-9]+)>", text))
-
-
-class MemberOption(base.Option[models.Member], frozen=True, kw_only=True):
-    """A person, with everything that the server knows about them."""
-
-    kind = models.OptionType.USER
-    wanted = "a person from this server"
-
-    @override
-    def from_json(self, value: object) -> models.Member:
-        # Discord sends an ID here, and the member beside it. For
-        # somebody who is not in the server there is no member.
-        if not isinstance(value, models.Member):
-            raise ValueError("Expected a member")
-        return value
-
-    @override
-    def from_text(self, text: str) -> models.Member:
-        raise ValueError("Text is not a member")
-
-
-class ChannelOption(base.Option[ids.ChannelId], frozen=True, kw_only=True):
-    """A channel."""
-
-    kind = models.OptionType.CHANNEL
-    wanted = "a channel"
-
-    @override
-    def from_json(self, value: object) -> ids.ChannelId:
-        return ids.ChannelId.from_json(value)
-
-    @override
-    def from_text(self, text: str) -> ids.ChannelId:
-        return ids.ChannelId(_find_id(r"<#([0-9]+)>", text))
-
-
-class RoleOption(base.Option[ids.RoleId], frozen=True, kw_only=True):
-    """A role."""
-
-    kind = models.OptionType.ROLE
-    wanted = "a role"
-
-    @override
-    def from_json(self, value: object) -> ids.RoleId:
-        return ids.RoleId.from_json(value)
-
-    @override
-    def from_text(self, text: str) -> ids.RoleId:
-        return ids.RoleId(_find_id(r"<@&([0-9]+)>", text))
-
-
-class AttachmentOption(
-    base.Option[models.Attachment], frozen=True, kw_only=True
-):
-    """A file."""
-
-    kind = models.OptionType.ATTACHMENT
-    wanted = "a file"
-
-    @override
-    def from_json(self, value: object) -> models.Attachment:
-        # Discord sends an ID here, and the file itself beside it.
-        if not isinstance(value, models.Attachment):
-            raise ValueError("Expected a file")
-        return value
-
-    @override
-    def from_text(self, text: str) -> models.Attachment:
-        raise ValueError("Text is not a file")
-
-
-def _find_id(mention: str, text: str) -> int:
-    """Finds the ID in a mention. A bare ID is fine too."""
-    match = re.fullmatch(mention, text) or re.fullmatch(r"([0-9]+)", text)
-    if match is None or not 0 < (found := int(match[1])) <= _LARGEST_ID:
-        raise ValueError("Expected a mention or an ID")
-    return found

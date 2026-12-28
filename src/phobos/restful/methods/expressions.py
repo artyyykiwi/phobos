@@ -21,7 +21,9 @@ class ExpressionMethods(base.Caller):
         MANAGE_GUILD_EXPRESSIONS, the bot also sees who made them.
         """
         return await self._ask(
-            list[models.Emoji], "GET", f"/guilds/{guild_id:d}/emojis"
+            list[models.Emoji],
+            "GET",
+            f"/guilds/{values.number(guild_id)}/emojis",
         )
 
     async def get_guild_emoji(
@@ -34,7 +36,10 @@ class ExpressionMethods(base.Caller):
         CREATE_GUILD_EXPRESSIONS is enough.
         """
         return await self._ask(
-            models.Emoji, "GET", f"/guilds/{guild_id:d}/emojis/{emoji_id:d}"
+            models.Emoji,
+            "GET",
+            f"/guilds/{values.number(guild_id)}"
+            f"/emojis/{values.number(emoji_id)}",
         )
 
     async def create_guild_emoji(
@@ -61,7 +66,7 @@ class ExpressionMethods(base.Caller):
         return await self._ask(
             models.Emoji,
             "POST",
-            f"/guilds/{guild_id:d}/emojis",
+            f"/guilds/{values.number(guild_id)}/emojis",
             json=values.given(
                 name=name,
                 image=values.picture(image),
@@ -95,7 +100,8 @@ class ExpressionMethods(base.Caller):
         return await self._ask(
             models.Emoji,
             "PATCH",
-            f"/guilds/{guild_id:d}/emojis/{emoji_id:d}",
+            f"/guilds/{values.number(guild_id)}"
+            f"/emojis/{values.number(emoji_id)}",
             json=values.given(name=name, roles=values.snowflakes(roles)),
             reason=reason,
         )
@@ -110,14 +116,15 @@ class ExpressionMethods(base.Caller):
         """
         await self.request(
             "DELETE",
-            f"/guilds/{guild_id:d}/emojis/{emoji_id:d}",
+            f"/guilds/{values.number(guild_id)}"
+            f"/emojis/{values.number(emoji_id)}",
             reason=reason,
         )
 
     async def get_sticker(self, sticker_id: int) -> models.Sticker:
         """Returns a sticker, of a server or of Discord."""
         return await self._ask(
-            models.Sticker, "GET", f"/stickers/{sticker_id:d}"
+            models.Sticker, "GET", f"/stickers/{values.number(sticker_id)}"
         )
 
     async def list_sticker_packs(self) -> list[models.StickerPack]:
@@ -129,7 +136,9 @@ class ExpressionMethods(base.Caller):
     async def get_sticker_pack(self, pack_id: int) -> models.StickerPack:
         """Returns one pack of stickers that Discord made."""
         return await self._ask(
-            models.StickerPack, "GET", f"/sticker-packs/{pack_id:d}"
+            models.StickerPack,
+            "GET",
+            f"/sticker-packs/{values.number(pack_id)}",
         )
 
     async def list_guild_stickers(self, guild_id: int) -> list[models.Sticker]:
@@ -139,7 +148,9 @@ class ExpressionMethods(base.Caller):
         MANAGE_GUILD_EXPRESSIONS, the bot also sees who made them.
         """
         return await self._ask(
-            list[models.Sticker], "GET", f"/guilds/{guild_id:d}/stickers"
+            list[models.Sticker],
+            "GET",
+            f"/guilds/{values.number(guild_id)}/stickers",
         )
 
     async def get_guild_sticker(
@@ -153,7 +164,8 @@ class ExpressionMethods(base.Caller):
         return await self._ask(
             models.Sticker,
             "GET",
-            f"/guilds/{guild_id:d}/stickers/{sticker_id:d}",
+            f"/guilds/{values.number(guild_id)}"
+            f"/stickers/{values.number(sticker_id)}",
         )
 
     async def create_guild_sticker(
@@ -184,7 +196,7 @@ class ExpressionMethods(base.Caller):
         return await self._ask(
             models.Sticker,
             "POST",
-            f"/guilds/{guild_id:d}/stickers",
+            f"/guilds/{values.number(guild_id)}/stickers",
             fields=values.given(name=name, description=description, tags=tags),
             files=values.given(file=file),
             reason=reason,
@@ -218,7 +230,8 @@ class ExpressionMethods(base.Caller):
         return await self._ask(
             models.Sticker,
             "PATCH",
-            f"/guilds/{guild_id:d}/stickers/{sticker_id:d}",
+            f"/guilds/{values.number(guild_id)}"
+            f"/stickers/{values.number(sticker_id)}",
             json=values.given(name=name, description=description, tags=tags),
             reason=reason,
         )
@@ -233,7 +246,8 @@ class ExpressionMethods(base.Caller):
         """
         await self.request(
             "DELETE",
-            f"/guilds/{guild_id:d}/stickers/{sticker_id:d}",
+            f"/guilds/{values.number(guild_id)}"
+            f"/stickers/{values.number(sticker_id)}",
             reason=reason,
         )
 
@@ -260,7 +274,7 @@ class ExpressionMethods(base.Caller):
         """
         await self.request(
             "POST",
-            f"/channels/{channel_id:d}/send-soundboard-sound",
+            f"/channels/{values.number(channel_id)}/send-soundboard-sound",
             json=values.given(
                 sound_id=values.snowflake(sound_id),
                 source_guild_id=values.snowflake(source_guild_id),
@@ -287,7 +301,7 @@ class ExpressionMethods(base.Caller):
             await self._ask(
                 replies.Items[models.SoundboardSound],
                 "GET",
-                f"/guilds/{guild_id:d}/soundboard-sounds",
+                f"/guilds/{values.number(guild_id)}/soundboard-sounds",
             )
         ).items
 
@@ -302,7 +316,8 @@ class ExpressionMethods(base.Caller):
         return await self._ask(
             models.SoundboardSound,
             "GET",
-            f"/guilds/{guild_id:d}/soundboard-sounds/{sound_id:d}",
+            f"/guilds/{values.number(guild_id)}"
+            f"/soundboard-sounds/{values.number(sound_id)}",
         )
 
     async def create_guild_soundboard_sound(
@@ -333,7 +348,7 @@ class ExpressionMethods(base.Caller):
         return await self._ask(
             models.SoundboardSound,
             "POST",
-            f"/guilds/{guild_id:d}/soundboard-sounds",
+            f"/guilds/{values.number(guild_id)}/soundboard-sounds",
             json=values.given(
                 name=name,
                 sound=values.sound(sound),
@@ -372,7 +387,8 @@ class ExpressionMethods(base.Caller):
         return await self._ask(
             models.SoundboardSound,
             "PATCH",
-            f"/guilds/{guild_id:d}/soundboard-sounds/{sound_id:d}",
+            f"/guilds/{values.number(guild_id)}"
+            f"/soundboard-sounds/{values.number(sound_id)}",
             json=values.given(
                 name=name,
                 volume=volume,
@@ -392,6 +408,7 @@ class ExpressionMethods(base.Caller):
         """
         await self.request(
             "DELETE",
-            f"/guilds/{guild_id:d}/soundboard-sounds/{sound_id:d}",
+            f"/guilds/{values.number(guild_id)}"
+            f"/soundboard-sounds/{values.number(sound_id)}",
             reason=reason,
         )

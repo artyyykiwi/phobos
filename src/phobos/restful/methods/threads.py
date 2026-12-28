@@ -49,7 +49,7 @@ class ThreadMethods(base.Caller):
         return await self._ask(
             models.Channel,
             "POST",
-            f"/channels/{channel_id:d}/threads",
+            f"/channels/{values.number(channel_id)}/threads",
             json=values.given(
                 name=name,
                 type=type,
@@ -105,7 +105,7 @@ class ThreadMethods(base.Caller):
             limit: How many, up to 25.
             offset: How many to skip, up to 9,975.
         """
-        path = f"/channels/{channel_id:d}/threads/search"
+        path = f"/channels/{values.number(channel_id)}/threads/search"
         raw = await self.request(
             "GET",
             path,
@@ -132,7 +132,9 @@ class ThreadMethods(base.Caller):
         The newest comes first, and private threads are there too.
         """
         return await self._ask(
-            models.ThreadList, "GET", f"/guilds/{guild_id:d}/threads/active"
+            models.ThreadList,
+            "GET",
+            f"/guilds/{values.number(guild_id)}/threads/active",
         )
 
     async def list_public_archived_threads(
@@ -157,7 +159,7 @@ class ThreadMethods(base.Caller):
         return await self._ask(
             models.ThreadList,
             "GET",
-            f"/channels/{channel_id:d}/threads/archived/public",
+            f"/channels/{values.number(channel_id)}/threads/archived/public",
             query=values.given(before=before, limit=limit),
         )
 
@@ -210,7 +212,7 @@ class ThreadMethods(base.Caller):
         return await self._ask(
             models.ThreadList,
             "GET",
-            f"/channels/{channel_id:d}/threads/archived/private",
+            f"/channels/{values.number(channel_id)}/threads/archived/private",
             query=values.given(before=before, limit=limit),
         )
 
@@ -262,7 +264,8 @@ class ThreadMethods(base.Caller):
         return await self._ask(
             models.ThreadList,
             "GET",
-            f"/channels/{channel_id:d}/users/@me/threads/archived/private",
+            f"/channels/{values.number(channel_id)}/users/@me/threads"
+            "/archived/private",
             query=values.given(before=before, limit=limit),
         )
 
@@ -297,7 +300,7 @@ class ThreadMethods(base.Caller):
         This works only while the thread is not put away.
         """
         await self.request(
-            "PUT", f"/channels/{channel_id:d}/thread-members/@me"
+            "PUT", f"/channels/{values.number(channel_id)}/thread-members/@me"
         )
 
     async def leave_thread(self, channel_id: int) -> None:
@@ -306,7 +309,8 @@ class ThreadMethods(base.Caller):
         This works only while the thread is not put away.
         """
         await self.request(
-            "DELETE", f"/channels/{channel_id:d}/thread-members/@me"
+            "DELETE",
+            f"/channels/{values.number(channel_id)}/thread-members/@me",
         )
 
     async def add_thread_member(self, channel_id: int, user_id: int) -> None:
@@ -316,7 +320,9 @@ class ThreadMethods(base.Caller):
         put away. Nothing happens if the person is in it already.
         """
         await self.request(
-            "PUT", f"/channels/{channel_id:d}/thread-members/{user_id:d}"
+            "PUT",
+            f"/channels/{values.number(channel_id)}"
+            f"/thread-members/{values.number(user_id)}",
         )
 
     async def remove_thread_member(
@@ -328,7 +334,9 @@ class ThreadMethods(base.Caller):
         thread that it started itself. The thread must not be put away.
         """
         await self.request(
-            "DELETE", f"/channels/{channel_id:d}/thread-members/{user_id:d}"
+            "DELETE",
+            f"/channels/{values.number(channel_id)}"
+            f"/thread-members/{values.number(user_id)}",
         )
 
     async def get_thread_member(
@@ -350,7 +358,8 @@ class ThreadMethods(base.Caller):
         return await self._ask(
             models.ThreadMember,
             "GET",
-            f"/channels/{channel_id:d}/thread-members/{user_id:d}",
+            f"/channels/{values.number(channel_id)}"
+            f"/thread-members/{values.number(user_id)}",
             query=values.given(with_member=with_member),
         )
 
@@ -377,7 +386,7 @@ class ThreadMethods(base.Caller):
         return await self._ask(
             list[models.ThreadMember],
             "GET",
-            f"/channels/{channel_id:d}/thread-members",
+            f"/channels/{values.number(channel_id)}/thread-members",
             query=values.given(
                 with_member=with_member, after=after, limit=limit
             ),

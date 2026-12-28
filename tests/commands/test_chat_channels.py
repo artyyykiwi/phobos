@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import AsyncGenerator, AsyncIterator
 import json
+from typing import override
 
 import pytest
 
@@ -14,9 +15,11 @@ from phobos import events
 from phobos import hooks
 from phobos import interactions
 from phobos import models
+from phobos import options
 from phobos import permissions
 from phobos import plugins
 from phobos import restful
+from phobos import testing
 from phobos.restful import transport
 
 P = permissions.Permissions
@@ -110,8 +113,10 @@ async def test_only_channels_that_the_person_sees_reach_the_command(
         assert await room.say(f"!post {written.format(number)} hi") == [
             REFUSAL
         ]
-    # Neither the command nor anything around it has noticed.
-    assert room.log == []
+    # Neither the command nor its hook has noticed. The check says who
+    # may read how to use it.
+    assert room.log == ["check"] * 5
+    room.log.clear()
 
     for number in (6, 7):
         assert await room.say(f"!post {written.format(number)} hi") == []
@@ -133,7 +138,7 @@ async def test_a_channel_that_the_bot_may_not_see_is_no_other_answer(
     second = await room.say("!post 6 hi")
 
     assert first == second == [REFUSAL]
-    assert room.log == []
+    assert room.log == ["check"] * 2
 
 
 async def test_a_private_thread_is_only_for_people_who_surely_see_it(
@@ -167,7 +172,7 @@ async def test_in_a_direct_message_there_are_no_channels(room) -> None:
     assert await room.say("!post 6 hi", direct) == [REFUSAL]
     assert await room.say("!post 30 hi", direct) == [REFUSAL]
 
-    assert room.log == []
+    assert room.log == ["check"] * 2
     assert room.questions() == []
 
 
@@ -301,3 +306,41 @@ async def test_what_is_off_in_this_server_says_only_that(room) -> None:
     )
 
     assert await room.say("!peek 90") == ["This is turned off in this server."]
+
+
+class PersonOption(options.Option[int | None], frozen=True, kw_only=True):
+    """An option of somebody else that makes `None` of a word."""
+
+    kind = models.OptionType.STRING
+    wanted = "a number or nobody"
+
+    @override
+    def from_json(self, value: object) -> int | None:
+        return self.from_text(str(value))
+
+    @override
+    def from_text(self, text: str) -> int | None:
+        return None if text == "nobody" else int(text)
+
+
+class Assign(commands.Command):
+    name = "assign"
+    description = "Give this to somebody"
+    who = PersonOption()
+    where = commands.channel(default=None)
+
+    @override
+    async def run(self, context: interactions.Context) -> None:
+        await context.respond(f"{self.who} {self.where}")
+
+
+async def test_an_option_may_give_none(room) -> None:
+    room.registry.add(Assign())
+    room.open(91, P.SEND_MESSAGES)  # Hidden from her.
+
+    assert await room.say("!assign 7") == ["7 None"]
+    assert await room.say("!assign nobody") == ["None None"]
+    assert await testing.say("!assign nobody", Assign()) == ["None None"]
+    # Nothing at all is still no channel.
+    (refused,) = await room.say("!assign nobody 91")
+    assert refused.startswith("`where` must be a channel of this server")

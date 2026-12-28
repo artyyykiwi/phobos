@@ -29,7 +29,7 @@ class CommandMethods(base.Caller):
         return await self._ask(
             list[models.ApplicationCommand],
             "GET",
-            f"/applications/{application_id:d}/commands",
+            f"/applications/{values.number(application_id)}/commands",
             query=values.given(with_localizations=with_localizations),
         )
 
@@ -40,7 +40,8 @@ class CommandMethods(base.Caller):
         return await self._ask(
             models.ApplicationCommand,
             "GET",
-            f"/applications/{application_id:d}/commands/{command_id:d}",
+            f"/applications/{values.number(application_id)}"
+            f"/commands/{values.number(command_id)}",
         )
 
     async def create_global_application_command(
@@ -103,13 +104,15 @@ class CommandMethods(base.Caller):
         return await self._ask(
             models.ApplicationCommand,
             "POST",
-            f"/applications/{application_id:d}/commands",
+            f"/applications/{values.number(application_id)}/commands",
             json=values.given(
                 name=name,
                 type=type,
                 description=description,
                 options=options,
-                default_member_permissions=default_member_permissions,
+                default_member_permissions=values.permissions(
+                    default_member_permissions
+                ),
                 nsfw=nsfw,
                 integration_types=integration_types,
                 contexts=contexts,
@@ -177,12 +180,15 @@ class CommandMethods(base.Caller):
         return await self._ask(
             models.ApplicationCommand,
             "PATCH",
-            f"/applications/{application_id:d}/commands/{command_id:d}",
+            f"/applications/{values.number(application_id)}"
+            f"/commands/{values.number(command_id)}",
             json=values.given(
                 name=name,
                 description=description,
                 options=options,
-                default_member_permissions=default_member_permissions,
+                default_member_permissions=values.permissions(
+                    default_member_permissions
+                ),
                 nsfw=nsfw,
                 integration_types=integration_types,
                 contexts=contexts,
@@ -201,7 +207,8 @@ class CommandMethods(base.Caller):
         """
         await self.request(
             "DELETE",
-            f"/applications/{application_id:d}/commands/{command_id:d}",
+            f"/applications/{values.number(application_id)}"
+            f"/commands/{values.number(command_id)}",
         )
 
     async def get_guild_application_commands(
@@ -222,7 +229,8 @@ class CommandMethods(base.Caller):
         return await self._ask(
             list[models.ApplicationCommand],
             "GET",
-            f"/applications/{application_id:d}/guilds/{guild_id:d}/commands",
+            f"/applications/{values.number(application_id)}"
+            f"/guilds/{values.number(guild_id)}/commands",
             query=values.given(with_localizations=with_localizations),
         )
 
@@ -233,8 +241,9 @@ class CommandMethods(base.Caller):
         return await self._ask(
             models.ApplicationCommand,
             "GET",
-            f"/applications/{application_id:d}/guilds/{guild_id:d}"
-            f"/commands/{command_id:d}",
+            f"/applications/{values.number(application_id)}"
+            f"/guilds/{values.number(guild_id)}"
+            f"/commands/{values.number(command_id)}",
         )
 
     async def create_guild_application_command(
@@ -284,13 +293,16 @@ class CommandMethods(base.Caller):
         return await self._ask(
             models.ApplicationCommand,
             "POST",
-            f"/applications/{application_id:d}/guilds/{guild_id:d}/commands",
+            f"/applications/{values.number(application_id)}"
+            f"/guilds/{values.number(guild_id)}/commands",
             json=values.given(
                 name=name,
                 type=type,
                 description=description,
                 options=options,
-                default_member_permissions=default_member_permissions,
+                default_member_permissions=values.permissions(
+                    default_member_permissions
+                ),
                 nsfw=nsfw,
                 name_localizations=name_localizations,
                 description_localizations=description_localizations,
@@ -342,13 +354,16 @@ class CommandMethods(base.Caller):
         return await self._ask(
             models.ApplicationCommand,
             "PATCH",
-            f"/applications/{application_id:d}/guilds/{guild_id:d}"
-            f"/commands/{command_id:d}",
+            f"/applications/{values.number(application_id)}"
+            f"/guilds/{values.number(guild_id)}"
+            f"/commands/{values.number(command_id)}",
             json=values.given(
                 name=name,
                 description=description,
                 options=options,
-                default_member_permissions=default_member_permissions,
+                default_member_permissions=values.permissions(
+                    default_member_permissions
+                ),
                 nsfw=nsfw,
                 name_localizations=name_localizations,
                 description_localizations=description_localizations,
@@ -364,8 +379,9 @@ class CommandMethods(base.Caller):
         """
         await self.request(
             "DELETE",
-            f"/applications/{application_id:d}/guilds/{guild_id:d}"
-            f"/commands/{command_id:d}",
+            f"/applications/{values.number(application_id)}"
+            f"/guilds/{values.number(guild_id)}"
+            f"/commands/{values.number(command_id)}",
         )
 
     async def bulk_overwrite_guild_application_commands(
@@ -388,8 +404,9 @@ class CommandMethods(base.Caller):
         return await self._ask(
             list[models.ApplicationCommand],
             "PUT",
-            f"/applications/{application_id:d}/guilds/{guild_id:d}/commands",
-            json=commands,
+            f"/applications/{values.number(application_id)}"
+            f"/guilds/{values.number(guild_id)}/commands",
+            json=values.permissions(commands),
         )
 
     async def get_guild_application_command_permissions(
@@ -402,7 +419,8 @@ class CommandMethods(base.Caller):
         return await self._ask(
             list[models.GuildApplicationCommandPermissions],
             "GET",
-            f"/applications/{application_id:d}/guilds/{guild_id:d}"
+            f"/applications/{values.number(application_id)}"
+            f"/guilds/{values.number(guild_id)}"
             "/commands/permissions",
         )
 
@@ -416,6 +434,7 @@ class CommandMethods(base.Caller):
         return await self._ask(
             models.GuildApplicationCommandPermissions,
             "GET",
-            f"/applications/{application_id:d}/guilds/{guild_id:d}"
-            f"/commands/{command_id:d}/permissions",
+            f"/applications/{values.number(application_id)}"
+            f"/guilds/{values.number(guild_id)}"
+            f"/commands/{values.number(command_id)}/permissions",
         )

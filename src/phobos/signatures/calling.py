@@ -24,24 +24,31 @@ class SharedFunction:
         Args:
             function: An `async def`.
             given: The types of the values that every call passes in.
-                Only the last one is compared with the function.
+                All but the first are compared with the function. The
+                first is the context, and its type may exist only for
+                type checkers.
             named: The types of the values that come by their name.
 
         Raises:
             errors.SignatureError: Phobos could not call the function,
                 or a parameter has another type.
         """
-        signature = reading.read_handler(
-            function, given=len(given), named=named
+        opened = functions.OpenFunction(function)
+        before, after = opened.split(len(given))
+        self.name: str = opened.name
+        self.needs: Mapping[str, type] = reading.read_needs(
+            opened, after, named
         )
-        if not signature.accepts(given[-1]):
-            names = " or ".join(kind.__name__ for kind in signature.takes)
-            raise errors.SignatureError(
-                f"{signature.name} gets {given[-1].__name__}, but its "
-                f"parameter has the type {names}. Change it."
-            )
-        self.name: str = signature.name
-        self.needs: Mapping[str, type] = signature.shared
+        # A parameter such as `*values` takes the last values together.
+        before += before[-1:] * (len(given) - len(before))
+        for parameter, kind in zip(before[1:], given[1:], strict=True):
+            takes = opened.read_classes(parameter)
+            if not reading.accepts(takes, kind):
+                names = " or ".join(each.__name__ for each in takes)
+                raise errors.SignatureError(
+                    f"{self.name} gets {kind.__name__}, but its parameter "
+                    f"has the type {names}. Change it."
+                )
         self._function = function
 
     async def call(

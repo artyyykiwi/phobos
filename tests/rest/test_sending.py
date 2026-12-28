@@ -68,3 +68,30 @@ async def test_wrong_stickers_raise_before_anything_is_sent(
         await rest.start_forum_thread(5, "Plans", message, stickers=stickers)
 
     assert discord.calls == []
+
+
+async def test_a_message_with_a_sticker_can_become_a_layout(
+    discord, rest
+) -> None:
+    sent = await rest.send(5, "Look", stickers=[70])
+
+    await sent.edit("Look again")
+    assert "sticker_ids" not in discord.calls[-1].json
+    assert discord.channels[5][-1]["sticker_items"]
+    changed = await sent.edit(layouts.layout("Now a layout"))
+
+    # Without this, Discord refuses the whole edit.
+    assert discord.calls[-1].json["sticker_ids"] == []
+    assert discord.channels[5][-1]["sticker_items"] == []
+    assert changed.sticker_items == ()
+
+
+async def test_only_a_message_of_the_bot_names_its_stickers(
+    discord, rest
+) -> None:
+    async with restful.WebhookClient(discord.webhook_url) as hook:
+        sent = await hook.send("Look")
+        await hook.edit_message(sent.id, layouts.layout("Now a layout"))
+
+    # A webhook sends no stickers, and its calls do not know the word.
+    assert "sticker_ids" not in discord.calls[-1].json

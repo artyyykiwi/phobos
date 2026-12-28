@@ -85,16 +85,13 @@ The bot is now in the list of members. It is offline, because your program does 
 Make a file with the name `bot.py` in the folder `my-bot`, and put this into it:
 
 ```python title="bot.py"
-import os
-
 from phobos import bot
-from phobos import interactions
 
-app = bot.Bot(os.environ["DISCORD_TOKEN"])
+app = bot.Bot()
 
 
 @app.command()
-async def ping(context: interactions.Context) -> None:
+async def ping(context: bot.Context) -> None:
     """Check that the bot is awake."""
     await context.respond("Pong!")
 
@@ -131,7 +128,7 @@ uv run bot.py
 The terminal shows a small moon, because Phobos is a moon of Mars. Below it, a log says what the bot does:
 
 ```text
-2026-12-27 12:31:05 INFO    phobos.bot       Phobos 0.0.3 on Python 3.14.6
+2026-12-27 12:31:05 INFO    phobos.bot       Phobos 0.0.4 on Python 3.14.6
 2026-12-27 12:31:05 INFO    phobos.gateway   Connecting to Discord
 2026-12-27 12:31:06 INFO    phobos.gateway   Connected to Discord
 2026-12-27 12:31:06 INFO    phobos.bot       Online as my-bot in 1 server
@@ -149,23 +146,20 @@ To stop the bot, press Ctrl+C in the terminal. The bot is online only while your
 ## The program, line by line
 
 ```python
-import os
-
 from phobos import bot
-from phobos import interactions
 ```
 
-`import` loads what the program uses. `os` is a part of Python. `bot` and `interactions` are parts of Phobos. You always import a part and then write its name in front, as in `bot.Bot`.
+`import` loads what the program uses. `bot` is a part of Phobos. You always import a part and then write its name in front, as in `bot.Bot`.
 
 ```python
-app = bot.Bot(os.environ["DISCORD_TOKEN"])
+app = bot.Bot()
 ```
 
-This makes your bot and gives it the name `app`. `os.environ["DISCORD_TOKEN"]` reads the token that you gave to the terminal. So the token is not in the file, and you can show the file to others. The bot does not connect yet.
+This makes your bot and gives it the name `app`. It takes the token that you gave to the terminal, under the name `DISCORD_TOKEN`. So the token is not in the file, and you can show the file to others. The bot does not connect yet.
 
 ```python
 @app.command()
-async def ping(context: interactions.Context) -> None:
+async def ping(context: bot.Context) -> None:
     """Check that the bot is awake."""
     await context.respond("Pong!")
 ```
@@ -205,7 +199,7 @@ Stop the bot, change the file, and start it again. Then write a message with `@`
 The log tells the story of your bot in a few lines. When something is strange and you want to see every step, make the bot like this:
 
 ```python
-app = bot.Bot(os.environ["DISCORD_TOKEN"], logs="DEBUG")
+app = bot.Bot(logs="DEBUG")
 ```
 
 Without the moon and the log, it is `logs=None, banner=False`. The log never holds your token or what people write.
@@ -218,7 +212,7 @@ The last line of an error is the most useful one. Look for it here.
 
 The terminal is in another folder. Go into the folder of your bot with `cd my-bot`, and run the line again. If you are there already, look if your file is really called `bot.py`.
 
-### `KeyError: 'DISCORD_TOKEN'`
+### `The bot has no token. Set the environment variable DISCORD_TOKEN, or write bot.Bot(token).`
 
 The terminal does not know the token. Do the first part of [step 7](#7-start-it) again, in the same window where you start the bot.
 
@@ -232,7 +226,7 @@ Discord does not know this token. Maybe you have pressed **Reset Token** since t
 
 ### `ImportError: cannot import name 'bot'`
 
-You have an older version of Phobos. Run `uv add "phobos-discord>=0.0.3"`. If one of your own files is called `phobos.py`, give it another name too.
+You have an older version of Phobos. Run `uv add "phobos-discord>=0.0.4"`. The same helps if `bot.Bot()` says `missing 1 required positional argument: 'token'`. If one of your own files is called `phobos.py`, give it another name too.
 
 ### `ping: it has no description.`
 

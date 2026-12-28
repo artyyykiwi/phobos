@@ -1,5 +1,9 @@
 """A test can read what a command asked of Discord."""
 
+import datetime
+import inspect
+from typing import Any
+
 import pytest
 
 from phobos import commands
@@ -8,7 +12,9 @@ from phobos import events
 from phobos import interactions
 from phobos import layouts
 from phobos import models
+from phobos import restful
 from phobos import testing
+from phobos.testing import calls
 
 ADA = models.Member(user=models.User(id=7, username="ada"))
 
@@ -301,12 +307,49 @@ async def test_a_command_that_needs_the_missing_answer_says_which() -> None:
         role = await guild.create_role(name="Red")
         await member.add_role(role)
 
-    with pytest.raises(AttributeError) as caught:
+    with pytest.raises(ValueError, match="this is NoneType") as caught:
         await testing.run(team, member=ADA)
 
     (note,) = caught.value.__notes__
     assert "remove_guild_member, create_guild_role" in note
     assert 'context.rest.answers["remove_guild_member"] = ' in note
+
+
+async def test_a_command_can_take_a_file() -> None:
+    @commands.command()
+    async def add(
+        context: interactions.Context, picture: models.Attachment
+    ) -> None:
+        """Make an emoji."""
+        data = await picture.read(most=256_000)
+        guild = await context.fetch_guild(with_counts=True)
+        await guild.create_emoji(name="cat", image=data)
+
+    context = testing.FakeContext(guild_id=20)
+    picture = models.Attachment(id=models.Snowflake(5), url="https://x")
+
+    # Nobody loads a file without a need for it.
+    with pytest.raises(ValueError, match=r'answers\["download"\]'):
+        await testing.run(add, context, picture=picture)
+
+    context.rest.answers["download"] = b"cat"
+    await testing.run(add, context, picture=picture)
+
+    assert context.rest.calls == [
+        testing.Call(
+            name="download",
+            arguments=("https://x",),
+            options={"most": 256_000},
+        ),
+        testing.Call(
+            name="get_guild", arguments=(20,), options={"with_counts": True}
+        ),
+        testing.Call(
+            name="create_guild_emoji",
+            arguments=(20,),
+            options={"name": "cat", "image": b"cat"},
+        ),
+    ]
 
 
 async def test_another_error_gets_no_advice_about_answers() -> None:
@@ -458,3 +501,155 @@ async def test_a_post_in_a_forum_is_looked_at_too() -> None:
 
     (call,) = rest.calls
     assert call.arguments == (3, "Title", "")
+
+
+async def test_a_call_with_parts_is_written_down_as_it_is() -> None:
+    card = layouts.Embed("Curiosity")
+
+    @commands.command()
+    async def show(context: interactions.Context) -> None:
+        """Write to me."""
+        await context.user.send("Look", embeds=[card], silent=True)
+        await context.user.send(card, silent=False, poll=None)
+
+    ada = testing.FakeContext()
+    await testing.run(show, ada)
+
+    _, first, _, second = ada.rest.calls
+    assert first.arguments[1] == "Look"
+    assert first.options == {"embeds": [card], "silent": True}
+    # Nothing here says more than the call without these words.
+    assert second.arguments[1] == card
+    assert second.options == {}
+
+
+@pytest.mark.parametrize(
+    ("parts", "kind", "problem"),
+    [
+        ({"embed": layouts.Embed("x")}, ValueError, "Did you mean embeds"),
+        ({"applied_tags": [5]}, ValueError, "no argument 'applied_tags'"),
+        ({"embeds": []}, errors.InvalidMessageError, "it is empty"),
+        (
+            {"embeds": [models.Embed(title="x")]},
+            errors.InvalidMessageError,
+            "came from Discord",
+        ),
+    ],
+)
+async def test_a_call_refuses_what_the_real_one_refuses(
+    parts, kind, problem
+) -> None:
+    channel = testing.FakeContext().rest.connect(
+        models.Channel(id=5, type=models.ChannelType.GUILD_TEXT)
+    )
+
+    with pytest.raises(kind, match=problem):
+        await channel.send("", **parts)
+
+
+async def test_a_wrong_word_shows_those_of_the_call_here_too() -> None:
+    channel = testing.FakeContext().rest.connect(
+        models.Channel(id=5, type=models.ChannelType.GUILD_TEXT)
+    )
+    wrong: Any = {"reference": 1}
+
+    with pytest.raises(ValueError, match="Write reply_to= instead") as caught:
+        await channel.send("Hi", **wrong)
+
+    assert "send takes reply_to, stickers, tts, components" in str(
+        caught.value
+    )
+
+
+async def test_an_edit_in_a_test_has_the_limits_of_an_edit() -> None:
+    context = testing.FakeContext()
+    message = testing.message("Hi", context=context)
+    for part in ({"silent": True}, {"poll": layouts.Poll("Why?", ["So"])}):
+        with pytest.raises(errors.InvalidMessageError):
+            await message.edit("x", **part)
+    assert context.rest.calls == []
+
+
+def test_every_word_of_a_call_is_known_here() -> None:
+    # A new option of the real client must not look like a wrong part.
+    for name, words in calls._WITH_A_MESSAGE.items():
+        real = inspect.signature(getattr(restful.RESTClient, name))
+        assert words == {
+            each.name
+            for each in real.parameters.values()
+            if each.kind is each.KEYWORD_ONLY
+        }
+        assert ("self", *calls._PLACES[name]) == tuple(
+            each.name
+            for each in real.parameters.values()
+            if each.kind is each.POSITIONAL_OR_KEYWORD
+        )
+
+
+async def test_a_message_in_a_test_needs_no_text_either() -> None:
+    context = testing.FakeContext()
+    rest = context.rest.make_client(restful.RESTClient)
+    card = layouts.Embed("Hi")
+    context.rest.answers["start_forum_thread"] = None
+
+    await rest.send(5, embeds=[card])
+    await rest.send(5, message=card)
+    await rest.send(channel_id=5, message=card)
+    await rest.start_forum_thread(5, "Plans", embeds=[card])
+
+    assert len(context.rest.calls) == 4
+    for given in ({}, {"message": ""}, {"channel_id": 5}):
+        with pytest.raises(errors.InvalidMessageError, match="it is empty"):
+            await rest.send(*([] if "channel_id" in given else [5]), **given)
+    assert len(context.rest.calls) == 4
+
+
+# A time without a time zone.
+
+NEW_YEAR = datetime.datetime(2027, 1, 1)
+RULE = models.RecurrenceRule(
+    start=NEW_YEAR, frequency=models.RecurrenceRuleFrequency.DAILY
+)
+
+
+async def test_a_time_without_a_time_zone_fails_in_a_test_too() -> None:
+    """Otherwise the test is green, and the bot raises this error."""
+    context = testing.FakeContext()
+
+    @commands.command()
+    async def calm(
+        context: interactions.Context, member: models.Member, zone: bool
+    ) -> None:
+        """Quiet somebody."""
+        until = NEW_YEAR.replace(tzinfo=datetime.UTC if zone else None)
+        await member.timeout(until)
+        await context.respond("Shh")
+
+    with pytest.raises(ValueError, match="has no time zone"):
+        await testing.run(calm, context, member=ADA, zone=False)
+    assert context.rest.calls == []
+    (answer,) = await testing.run(calm, context, member=ADA, zone=True)
+    assert answer.content == "Shh"
+
+
+@pytest.mark.parametrize(
+    ("name", "options"),
+    [
+        ("modify_guild_member", {"communication_disabled_until": NEW_YEAR}),
+        ("modify_guild_scheduled_event", {"scheduled_end_time": NEW_YEAR}),
+        ("modify_guild_scheduled_event", {"recurrence_rule": RULE}),
+    ],
+)
+async def test_the_real_client_says_the_same_about_a_time(
+    name, options
+) -> None:
+    fake = testing.FakeContext().rest.make_client(restful.RESTClient)
+    texts = []
+    async with restful.RESTClient("test", url="http://127.0.0.1:1") as real:
+        for client in (fake, real):
+            with pytest.raises(ValueError, match="time zone") as caught:
+                await getattr(client, name)(2, 7, **options)
+            texts.append(str(caught.value))
+
+    assert texts[0] == texts[1]
+    assert f"`{next(iter(options))}`" in texts[0]

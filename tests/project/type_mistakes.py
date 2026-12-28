@@ -4,12 +4,19 @@
 about each line that ends with `# wrong`, and about nothing else.
 """
 
-from collections.abc import AsyncGenerator, AsyncIterator, Sequence
+from collections.abc import (
+    AsyncGenerator,
+    AsyncIterable,
+    AsyncIterator,
+    Sequence,
+)
 import contextlib
 import datetime
+import io
 import tempfile
 from typing import Annotated, Protocol, assert_type, override
 
+from phobos import audio
 from phobos import bot
 from phobos import cache
 from phobos import chat
@@ -24,6 +31,7 @@ from phobos import intents
 from phobos import interactions
 from phobos import layouts
 from phobos import listeners
+from phobos import markdown
 from phobos import models
 from phobos import options
 from phobos import permissions
@@ -34,6 +42,7 @@ from phobos import sharding
 from phobos import shared
 from phobos import tasks
 from phobos import testing
+from phobos import voice
 
 type Context = interactions.Context
 
@@ -85,6 +94,58 @@ assert_type(Roll.sides, options.Option[int])
 options.integer("How many sides", min_valeu=2)  # wrong
 options.integer("How many sides", default="6")  # wrong
 options.string("A name", choices=[1, 2])  # wrong
+
+
+class Limited(commands.Command):
+    """Whole objects, times and limits as class attributes."""
+
+    description = "Show something"
+    needs = permissions.Permissions.BAN_MEMBERS
+    guild_only = True
+    who = options.whole_user("Who")
+    where = options.whole_channel(
+        "Where", channel_types=[models.ChannelType.GUILD_TEXT]
+    )
+    what = options.whole_role("What", default=None)
+    room = options.channel(channel_types=[models.ChannelType.GUILD_VOICE])
+    since = options.duration("How long", default=datetime.timedelta())
+    pause = options.duration(default=None, max_value=datetime.timedelta(1))
+    code = options.string(min_length=3, autocomplete=True)
+    image = options.attachment(file_types=["image"])
+
+    @override
+    async def suggest_for(
+        self, context: interactions.Context, option: str, text: str
+    ) -> list[str]:
+        """Knows who types."""
+        return [context.user.username]
+
+    @override
+    async def run(self, context: interactions.Context) -> None:
+        """Uses the values."""
+        assert_type(self.who, models.User)
+        assert_type(self.where, models.Channel)
+        assert_type(self.what, models.Role | None)
+        assert_type(self.room, options.ChannelId)
+        assert_type(self.since, datetime.timedelta)
+        assert_type(self.pause, datetime.timedelta | None)
+        assert_type(self.image, models.Attachment)
+
+
+class Unlimited(commands.Command):
+    """Only permissions and plain switches."""
+
+    needs = (permissions.Permissions.BAN_MEMBERS,)  # wrong
+    guild_only = "yes"  # wrong
+
+
+options.string("A name", min_length="3")  # wrong
+options.duration(default="10m")  # wrong
+options.duration(max_value=60)  # wrong
+options.channel(channel_types=["text"])  # wrong
+options.channel(channel_types=models.ChannelType.GUILD_TEXT)  # wrong
+options.attachment(file_types=5)  # wrong
+hooks.Needs([permissions.Permissions.BAN_MEMBERS])  # wrong
 
 dispatcher = listeners.Dispatcher()
 
@@ -375,6 +436,13 @@ async def use_models(
     await member.add_role(role)
     await member.add_role(5, reason="More help")
     await member.ban(reason="spam", delete_message_seconds=3600)
+    await member.ban(delete_message_seconds=datetime.timedelta(days=1))
+    await guild.ban(member, delete_message_seconds=datetime.timedelta(hours=1))
+    await member.ban(delete_message_seconds="1d")  # wrong
+    await member.timeout(600)  # wrong
+    assert_type(member == message.author, bool)
+    assert_type(role in member.roles, bool)
+    assert_type(models.PartialEmoji(name="👍") == "👍", bool)
     await channel.send(layouts.Message(content="hi"))
     async for old in channel.history(most=100):
         assert_type(old, models.Message)
@@ -392,10 +460,139 @@ async def use_models(
     await member.ban("spam")  # wrong
     await member.timeout(3600)  # wrong
     await channel.send(6)  # wrong
-    await channel.send(embeds=[])  # wrong
+    await channel.send(embeds=[])
+    await channel.send(embed=5)  # wrong
+    await message.edit(embeds=[])  # wrong
     async for _ in channel.fetch_message(5):  # wrong
         pass
     message.guild_id = member.guild_id  # wrong
+
+
+def use_checks() -> None:
+    """The ready checks."""
+    ban = permissions.Permissions.BAN_MEMBERS
+    ready: list[hooks.Check] = [hooks.HasRole(5, 6), hooks.OnlyFor(7)]
+    commands.command("roll", "Roll", checks=[*ready, hooks.BotNeeds(ban)])
+    commands.command("roll", "Roll", checks=[hooks.HasRole])  # wrong
+    hooks.BotNeeds("BAN_MEMBERS")  # wrong
+    hooks.HasRole([5, 6])  # wrong
+    hooks.HasRole("5")  # wrong
+    hooks.OnlyFor("ada")  # wrong
+
+
+def use_ranks(
+    guild: models.Guild,
+    member: models.Member,
+    role: models.Role,
+    user: models.User,
+) -> None:
+    """A server knows who stands above whom."""
+    assert_type(guild.find_roles(member), list[models.Role])
+    assert_type(guild.outranks(member, member), bool)
+    assert_type(guild.outranks(member, role), bool)
+    assert_type(guild.find_permissions(member), permissions.Permissions)
+    guild.find_roles(user)  # wrong
+    guild.outranks(role, member)  # wrong
+    guild.outranks(member, user)  # wrong
+    guild.outranks(member, 5)  # wrong
+    guild.find_permissions(user)  # wrong
+
+
+async def use_answers(
+    context: interactions.Context,
+    member: models.Member,
+    role: models.Role,
+    card: layouts.Embed,
+) -> None:
+    """An answer can change, and the context knows where it is."""
+    answer = await context.respond("Working ...", private=True)
+    assert_type(answer, interactions.Answer)
+    await answer.edit("Finished.", embeds=[card], mentions=layouts.Mentions())
+    await answer.edit(card)
+    assert_type(await answer.fetch_message(), models.Message)
+    await answer.delete()
+    await context.delete()
+    assert_type(await context.fetch_channel(), models.Channel)
+    own = await context.fetch_own_permissions()
+    assert_type(own, permissions.Permissions)
+    assert_type(context.message, models.Message | None)
+    assert_type(context.locale, models.Locale | None)
+    await context.check_rank(member)
+    await context.check_rank(role)
+    await answer.edit(6)  # wrong
+    await answer.edit("Finished.", private=True)  # wrong
+    await answer.edit("Finished.", embed=card)  # wrong
+    await answer.edit()  # wrong
+    await answer.react("x")  # wrong
+    await context.check_rank(member.user_id)  # wrong
+    await context.check_rank()  # wrong
+
+
+class OldContext(chat.ChatContext):
+    """It was right before `respond` returned something, and it still is."""
+
+    @override
+    async def send(self, message: layouts.Message, *, private: bool) -> None:
+        """Writes no reply."""
+
+
+async def use_messages(
+    context: interactions.Context,
+    channel: models.Channel,
+    message: models.Message,
+    user: models.User,
+    rest: restful.RESTClient,
+) -> None:
+    """Every call that takes a text takes the same words."""
+    card = layouts.Embed("Mars", "It is red.", color=layouts.Color.RED)
+    file = layouts.File.from_path("map.png", spoiler=True)
+    poll = layouts.Poll("Where?", ["Here", "There"])
+    yes = models.Button(custom_id="yes", label="Yes")
+    site = layouts.link("Site", "https://example.com")
+    parts: models.MessageParts = {"embeds": [card], "files": [file]}
+    await context.respond("Hi", private=True, components=[yes, site])
+    await context.respond("Hi", private=True, **parts)
+    await context.respond(card, poll=poll, silent=True, previews=True)
+    await context.update("Hi", mentions=layouts.Mentions(users=False))
+    await channel.send(card, tts=True, **parts)
+    await channel.create_post("Plans", card, reason="x", **parts)
+    await message.reply("Hi", embeds=[card])
+    await message.edit(layouts.Message("Hi"), files=(file,))
+    await user.send(card, embeds=[card, card])
+    await rest.send_message(5, card, reply_to=6, silent=True)
+    await rest.edit_answer(5, models.Secret("x"), card, poll=None)
+    assert_type(layouts.join(card, **parts), layouts.Message)
+    layouts.layout("Hi", layouts.box("In a box"), site)
+    await context.respond("Hi", embed=card)  # wrong
+    await context.respond("Hi", embeds=card)  # wrong
+    await context.respond("Hi", embeds=[file])  # wrong
+    await context.respond("Hi", silent="yes")  # wrong
+    await context.respond("Hi", [card])  # wrong
+    await context.respond(file)  # wrong
+    await context.update("Hi", private=True)  # wrong
+    await channel.send("Hi", embeds=[models.Embed(title="x")])  # wrong
+    await channel.send("Hi", file=file)  # wrong
+    await message.edit("Hi", tts=True)  # wrong
+    await user.send("Hi", stickers=[5])  # wrong
+    await rest.send(5, "Hi", files=["map.png"])  # wrong
+    layouts.join(models.Embed(title="x"))  # wrong
+    layouts.Embed("Mars", "It is red.", 5)  # wrong
+    layouts.Embed("Mars", color="#ff0000")  # wrong
+    layouts.File("map.png", "text")  # wrong
+    layouts.Message("Hi", embeds=card)  # wrong
+
+
+async def use_markdown(when: datetime.datetime) -> None:
+    """Writes the signs that Discord knows."""
+    soon = datetime.timedelta(hours=1)
+    assert_type(markdown.time(soon, "relative"), str)
+    assert_type(markdown.split(markdown.escape("x")), list[str])
+    style: markdown.TimeStyle = "short_date"
+    markdown.time(when, style)
+    markdown.link("x", "https://example.com", preview=False)
+    markdown.time(when, "R")  # wrong
+    markdown.time(5)  # wrong
+    markdown.link("x", "https://example.com", False)  # wrong
 
 
 def use_connect(rest: restful.RESTClient, database: Database) -> None:
@@ -413,9 +610,79 @@ def use_connect(rest: restful.RESTClient, database: Database) -> None:
     gateway.GatewayClient("x", intents=intents.UNPRIVILEGED, rest="x")  # wrong
 
 
-async def use_webhook(url: str) -> None:
+def is_spam(message: models.Message) -> bool:
+    """Decides about one message."""
+    return "spam" in message.content
+
+
+async def is_spam_later(message: models.Message) -> bool:
+    """Would count as yes for every message."""
+    return "spam" in message.content
+
+
+async def use_places(
+    guild: models.Guild,
+    channel: models.Channel,
+    member: models.Member,
+    role: models.Role,
+) -> None:
+    """Does with one method what took several before."""
+    speak = permissions.Permissions.SPEAK
+    await channel.change_permissions(guild, allow=speak, clear=speak)
+    await channel.change_permissions(role, deny=8)  # wrong
+    await channel.change_permissions("Mods", deny=speak)  # wrong
+    await channel.set_permissions(guild, deny=speak)
+    models.PermissionOverwrite.for_role(role, allow=speak)
+    models.PermissionOverwrite.for_role(guild, allow=speak)
+    models.PermissionOverwrite.for_role(member)  # wrong
+    models.PermissionOverwrite.for_member(role)  # wrong
+    await channel.edit(parent_id=channel)
+    await channel.edit(parent_id=role)  # wrong
+
+    gone = await channel.purge(50, check=is_spam, after=5)
+    assert_type(gone, list[models.Message])
+    await channel.purge()  # wrong
+    await channel.purge(50, check=is_spam_later)  # wrong
+
+    async with channel.typing():
+        pass
+    with channel.typing():  # wrong
+        pass
+
+
+async def use_people_and_files(
+    guild: models.Guild,
+    member: models.Member,
+    role: models.Role,
+    attachment: models.Attachment,
+    emoji: models.PartialEmoji,
+) -> None:
+    """Goes on with members and files."""
+    await guild.create_role(color=0xE74C3C)
+    await guild.create_role(color="red")  # wrong
+    await role.edit(color=None)
+    assert_type(member.id, models.Snowflake)
+    assert_type(member.created_at, datetime.datetime)
+    assert_type(emoji.created_at, datetime.datetime | None)
+    assert_type(member.has_role(role), bool)
+    member.has_role("Mods")  # wrong
+    assert_type(await member.fetch_voice_state(), models.VoiceState | None)
+
+    assert_type(await attachment.read(most=5), bytes)
+    await attachment.save("picture.png")
+    await attachment.save()  # wrong
+    assert_type(await emoji.read(), bytes)
+    assert_type(await app.rest.download(attachment.url), bytes)
+    await app.rest.download(attachment.url, 5)  # wrong
+
+
+async def use_webhook(url: str, webhook: models.Webhook) -> None:
     """Does everything with nothing but a URL."""
+    restful.WebhookClient(webhook, name="Bridge")
+    restful.WebhookClient(webhook.id)  # wrong
     async with restful.WebhookClient(url) as hook:
+        await hook.send("x", name="Ada", avatar_url="https://x.y", silent=True)
+        await hook.send("x", avatar=b"1")  # wrong
         sent = await hook.send("x", thread_name="Plans", applied_tags=[7])
         assert_type(await hook.get_message(sent.id), models.Message)
         await hook.edit_message(sent.id, "y", thread_id=sent.channel_id)
@@ -425,6 +692,51 @@ async def use_webhook(url: str) -> None:
         await hook.modify_webhook(name="Builds", avatar=None)
         await hook.modify_webhook(name=None)  # wrong
         await hook.modify_webhook(channel_id=5)  # wrong
+
+
+async def limit_commands(
+    registry: commands.CommandRegistry, roll: commands.FunctionCommand
+) -> None:
+    """Says who may use a command, and what people can enter."""
+    make = commands.command
+    ban = permissions.Permissions.BAN_MEMBERS
+    make("ban", "Ban", needs=ban | permissions.Permissions.KICK_MEMBERS)
+    make("ban", "Ban", guild_only=True, nsfw=True)
+    make("ban", "Ban", need=ban)  # wrong
+    make("ban", "Ban", needs=[ban])  # wrong
+    make("ban", "Ban", needs="BAN_MEMBERS")  # wrong
+    make("ban", "Ban", guild_only=hooks.guild_only)  # wrong
+    commands.user_command("Ban", needs=ban, guild_only=True)
+    commands.Group("mod", "Mods", [Roll()], needs=ban, guild_only=True)
+    commands.Group("mod", "Mods", [Roll()], needs=[ban])  # wrong
+    commands.Group("mod", "Mods", [Roll()], needs=None)  # wrong
+    commands.Group("mod", "Mods", [Roll()], checks=None)  # wrong
+
+    @roll.suggests("sides")
+    async def suggest_sides(
+        context: interactions.Context,
+        text: str,
+        database: shared.Shared[Database],
+    ) -> list[int]:
+        """Suggests numbers to one person."""
+        return [database.coins]
+
+    @roll.suggests("sides")  # wrong
+    async def other_way(text: str) -> list[int]:
+        """Forgot the context."""
+        return []
+
+    await suggest_sides(testing.FakeContext(), "", Database())
+
+    @registry.user_command("Roles")
+    async def roles(
+        context: interactions.Context, member: models.Member
+    ) -> None:
+        """A member is a target too."""
+
+    assert_type(roles, commands.FunctionMemberCommand)
+    lonely = commands.user_command("Roles")
+    assert_type(lonely, commands.UserCommandMaker)
 
 
 async def use_commands(rest: restful.RESTClient) -> None:
@@ -572,7 +884,7 @@ class Reason(components.Form[Target]):
         assert_type(self.why, str)
         assert_type(self.color, str)
         assert_type(self.sure, bool)
-        assert_type(self.files, Sequence[models.Attachment])
+        assert_type(self.files, list[models.Attachment])
         assert_type(Reason.why, components.TextField)
 
 
@@ -631,6 +943,107 @@ again.build(components.Empty())  # wrong
 why.build(components.Empty())  # wrong
 
 
+class Plain(components.Button[components.Empty]):
+    """Carries nothing, so it needs no `state_type`."""
+
+    name = "plain"
+    label = "Plain"
+
+    @override
+    async def click(self, context: Context, state: components.Empty) -> None:
+        """Opens a form with something in it."""
+        await context.open_form(note.build(filled={"text": "Old"}))
+        note.build(filled=["Old"])  # wrong
+
+
+class Search(components.StatefulPages[Target]):
+    """Pages about somebody."""
+
+    name = "search"
+    state_type = Target
+
+    @override
+    async def count(self, state: Target) -> int:
+        """Returns one."""
+        return 1
+
+    @override
+    async def show(self, number: int) -> str:  # wrong
+        """Forgets the state."""
+        return "x"
+
+
+@components.button("bare", "Bare", emoji="x")
+async def bare(context: Context, database: shared.Shared[Database]) -> None:
+    """A button without a state."""
+
+
+@components.form("note", "Note", fields={"text": components.TextField("Text")})
+async def note(context: Context, text: str) -> None:
+    """A form without a state."""
+
+
+@components.menu("color", "Color", choices=["Red"], max_values=2)
+async def color(context: Context, picked: Sequence[str]) -> None:
+    """A menu without a state."""
+
+
+@components.menu("who", "Who?", Target)
+async def who(
+    context: Context,
+    state: Target,
+    picked: Sequence[models.User],
+    database: shared.Shared[Database],
+) -> None:
+    """A menu with a state."""
+
+
+@components.menu("number", choices=["1"])  # wrong
+async def number(context: Context, picked: Sequence[int]) -> None:
+    """Nobody can pick a number."""
+
+
+@components.menu("one", choices=["1"])  # wrong
+async def one(context: Context, picked: int) -> None:
+    """It is always a list."""
+
+
+@components.menu("nothing", choices=["1"])  # wrong
+async def nothing(context: Context) -> None:
+    """Forgets the list."""
+
+
+@components.menu("swapped", "Who?", Target)  # wrong
+async def swapped(
+    context: Context, picked: Sequence[models.User], state: Target
+) -> None:
+    """The state comes first."""
+
+
+assert_type(Plain.build(), models.Button)
+assert_type(bare.build(label="Now", disabled=True), models.Button)
+assert_type(color.build(), models.SelectMenu)
+bare.build(components.Empty(), only_for=5)
+bare.build(TARGET)  # wrong
+bare.build(only_for="5")  # wrong
+bare.build(only_for=None)  # wrong
+again.build()  # wrong
+Explain.build()  # wrong
+Explain.build(TARGET, only_for=models.User(id=TARGET.user_id, username="a"))
+why.build()  # wrong
+why.build(TARGET, only_for=5)  # wrong
+who.build()  # wrong
+who.build(TARGET, only_for=5)
+color.build(choices=[models.SelectOption(label="Red", value="r"), "Blue"])
+
+
+async def open_pages(context: Context) -> None:
+    """Pages need their state."""
+    await Search().open(context, TARGET)
+    await Search().open(context)  # wrong
+    await Search().open(context, components.Empty())  # wrong
+
+
 def register(rest: restful.RESTClient) -> None:
     """Adds every kind of component."""
     clicks = components.ComponentRegistry(rest, checks=[hooks.guild_only])
@@ -655,9 +1068,9 @@ def not_async_timer() -> None:
     """This has no `async`."""
 
 
-@tasks.every(HOUR)  # wrong
-async def two_values(first: int, second: int) -> None:
-    """Nobody can fill them in."""
+@tasks.every(HOUR)
+async def shared_values(database: shared.Shared[Database]) -> None:
+    """A plugin fills it in. A type checker sees no difference."""
 
 
 class Reports:
@@ -674,6 +1087,7 @@ async def use_timers() -> None:
     await tidy()
     assert_type(await Reports().good_morning(), int)
     await Reports().good_morning(5)  # wrong
+    await shared_values()  # wrong
     tasks.Timer(tasks.Every(HOUR), Reports().good_morning)
     tasks.Timer(tasks.Every(HOUR), Reports.good_morning)  # wrong
     tasks.every(3600)  # wrong
@@ -692,8 +1106,54 @@ token = config.tokken  # wrong
 memory = cache.Cache(members=True)
 assert_type(memory.guilds[1].name, str)
 assert_type(memory.members[1][2].nick, str | None)
+assert_type(memory.voice_states[1][2].channel_id, models.Snowflake | None)
 memory.guilds[1] = memory.guilds[2]  # wrong
 dispatcher.add_listener(memory)
+cache.Cache(True)  # wrong
+
+
+def look_back(
+    *,
+    edited: events.MessageUpdate,
+    gone: events.MessageDelete,
+    many: events.MessageDeleteBulk,
+    person: events.GuildMemberUpdate | events.GuildMemberRemove,
+    role: events.GuildRoleDelete,
+    place: events.ChannelUpdate,
+    thread: events.ThreadDelete,
+    call: events.VoiceStateUpdate,
+    server: events.GuildDelete,
+) -> None:
+    """Asks the cache what was there before a change."""
+    old = memory.before(gone)
+    assert_type(old, events.MessageCreate | events.MessageUpdate | None)
+    assert_type(
+        memory.before(edited),
+        events.MessageCreate | events.MessageUpdate | None,
+    )
+    assert_type(old.content, str)  # wrong
+    texts = [each.content for each in memory.before(many)]
+    assert_type(texts, list[str])
+    assert_type(memory.before(person), models.Member | None)
+    assert_type(memory.before(role), models.Role | None)
+    assert_type(memory.before(place), models.Channel | None)
+    assert_type(memory.before(thread), models.Channel | None)
+    assert_type(memory.before(call), models.VoiceState | None)
+    assert_type(memory.before(server), models.Guild | None)
+
+
+def look_back_in_vain(
+    new: events.MessageCreate,
+    group: events.MessageEvent,
+    joined: events.GuildMemberAdd,
+    server: events.GuildCreate,
+) -> None:
+    """Nothing was there before these."""
+    memory.before(new)  # wrong
+    memory.before(group)  # wrong
+    memory.before(joined)  # wrong
+    memory.before(server)  # wrong
+    memory.before(new.id)  # wrong
 
 
 class Gateway(Protocol):
@@ -795,6 +1255,23 @@ async def more_wrong(context: interactions.Context, state: Database) -> None:
     """The wrong state."""
 
 
+@fun.button("fewer", "Fewer")
+async def fewer(context: interactions.Context) -> None:
+    """No state."""
+
+
+@fun.menu("pick", "Who?", Target)
+async def pick(
+    context: interactions.Context, state: Target, who: Sequence[models.User]
+) -> None:
+    """A menu with a state."""
+
+
+@fun.menu("pick", choices=["a"])  # wrong
+async def pick_wrong(context: interactions.Context, picked: str) -> None:
+    """It is always a list."""
+
+
 @fun.form("say", "Say", Target, fields={"text": components.TextField("What")})
 async def say(context: interactions.Context, state: Target, text: str) -> None:
     """The right state."""
@@ -811,9 +1288,18 @@ async def morning() -> None:
     """Once a day."""
 
 
+@fun.every(HOUR)
+async def with_parameter(database: shared.Shared[Database]) -> None:
+    """The plugin fills it in."""
+
+
 @fun.every(HOUR)  # wrong
-async def with_parameter(number: int) -> None:
-    """Phobos has nothing to give."""
+def with_no_async(database: shared.Shared[Database]) -> None:
+    """This has no `async`."""
+
+
+plugins.SharedTimer(tasks.Every(HOUR), with_parameter)
+tasks.Timer(tasks.Every(HOUR), with_parameter)  # wrong
 
 
 class Reading(plugins.Plugin):
@@ -861,6 +1347,9 @@ async def use_plugins(app: object, database: Database) -> None:
     assert_type(throw, commands.FunctionCommand)
     more.build(TARGET)
     more.build(components.Empty())  # wrong
+    more.build()  # wrong
+    fewer.build()
+    pick.build(TARGET)
     say.build(TARGET)
 
     async with plugins.PluginManager(app, dispatcher=dispatcher) as manager:
@@ -883,7 +1372,7 @@ bot.Bot("token", intents.UNPRIVILEGED)  # wrong
 bot.Bot("token", intents=33280)  # wrong
 bot.Bot("token", hooks=timed)  # wrong
 bot.Bot("token", gateway_client="gateway")  # wrong
-bot.Bot()  # wrong
+bot.Bot(None)  # wrong
 
 
 @app.listen()
@@ -937,6 +1426,10 @@ async def use_bot(database: Database) -> None:
     app.add(Roll())
     app.add(Roll)  # wrong
     app.add_listener(cache.Cache())
+    assert_type(app.cache, cache.Cache)
+    bot.Bot(cache=cache.Cache(messages=5))
+    bot.Bot(cache=cache.Cache)  # wrong
+    bot.Bot(cache=True)  # wrong
     app.me = database  # wrong
     assert_type(app.gateway, bot.Gateway)
     await app.upload_commands()
@@ -946,6 +1439,72 @@ async def use_bot(database: Database) -> None:
     app.run()
     app.run(lambda: 5)  # wrong
     await bot_hears(events.MessageDelete)  # wrong
+
+
+class SilentCall:
+    """What a test of a music bot writes. No real call is needed."""
+
+    is_paused = False
+
+    def pause(self) -> None:
+        """Stops the sound."""
+
+    def resume(self) -> None:
+        """Goes on."""
+
+    async def play(self, source: AsyncIterable[bytes]) -> None:
+        """Hears everything at once."""
+
+
+async def music(channel: models.Channel, state: models.VoiceState) -> None:
+    """Plays sounds in a call the way a user does."""
+    async with (
+        app.join_call(1, channel.id, seconds=None) as call,
+        voice.Player(call) as player,
+    ):
+        assert_type(call, voice.VoiceClient)
+        assert_type(player, voice.Player)
+        sound = audio.open_file("song.mp3", volume=0.5)
+        assert_type(sound, audio.Sound)
+        sound.volume = 1
+        sound.volume = "loud"  # wrong
+        player.add(sound, title="Moon")
+        player.add(sound, "Moon")  # wrong
+        player.add("song.mp3")  # wrong
+        player.add(audio.open_file)  # wrong
+        assert_type(player.now, voice.Song | None)
+        assert_type(player.waiting, tuple[voice.Song, ...])
+        assert_type(player.volume, float)
+        player.volume = "0.5"  # wrong
+        player.now = None  # wrong
+        await player.wait()
+        await call.play("song.mp3")  # wrong
+        call.pause()
+        call.is_paused = True  # wrong
+    async with app.join_call(channel, self_deaf=True) as call:
+        await call.play(audio.open_file(io.BytesIO(b"abc"), bitrate=64_000))
+    app.join_call(channel.id)  # wrong
+    app.join_call(1, channel)  # wrong
+    app.join_call(1, state.channel_id)  # wrong
+    voice.Player(SilentCall())
+    voice.Player(app)  # wrong
+    audio.open_file(b"abc")  # wrong
+    audio.open_file(io.StringIO("abc"))  # wrong
+    audio.open_file("song.mp3", 0.5)  # wrong
+
+
+async def join_alone(
+    one: gateway.GatewayClient, many: sharding.ShardedGateway
+) -> None:
+    """The parts of a call fit together without a bot."""
+    async with voice.join(
+        one, dispatcher, user_id=1, guild_id=2, channel_id=3
+    ) as call:
+        assert_type(call, voice.VoiceClient)
+    voice.join(many, app, user_id=1, guild_id=2, channel_id=3, seconds=None)
+    voice.join(one, one, user_id=1, guild_id=2, channel_id=3)  # wrong
+    voice.join(one, dispatcher, user_id=1, guild_id=2)  # wrong
+    voice.join(one, dispatcher, 1, 2, 3)  # wrong
 
 
 async def use_testing(database: Database) -> None:
@@ -967,3 +1526,135 @@ async def use_testing(database: Database) -> None:
     await testing.run("roll")  # wrong
     await testing.say(Roll())  # wrong
     testing.FakeContext(allowed=8)  # wrong
+    home = models.Guild(id=models.Snowflake(20))
+    text = models.ChannelType.GUILD_TEXT
+    channel = models.Channel(id=models.Snowflake(3), type=text)
+    everybody = testing.FakeContext(
+        bot_allowed=allowed,
+        roles=[models.Role(id=models.Snowflake(5))],
+        guild=home,
+        channel=channel,
+        message=testing.message("hi"),
+        locale=models.Locale.GERMAN,
+    )
+    assert_type(everybody.answers[0].is_deleted, bool)
+    testing.FakeContext(roles=[5])  # wrong
+    testing.FakeContext(guild=20)  # wrong
+    testing.FakeContext(locale="de")  # wrong
+
+
+bot.Bot()
+bot.Bot(presence=gateway.playing("chess", status=models.Status.IDLE))
+bot.Bot(presence="chess")  # wrong
+bot.Bot(intents=[intents.Intents.GUILDS])  # wrong
+gateway.streaming("chess")  # wrong
+gateway.saying(5)  # wrong
+gateway.Presence(activity="chess")  # wrong
+app.run("token")  # wrong
+
+
+@app.command()
+async def short_names(
+    context: bot.Context,
+    this: shared.Shared[bot.Bot],
+    rest: shared.Shared[restful.RESTClient],
+) -> None:
+    """The same context, with one import."""
+    assert_type(context, interactions.Context)
+    assert_type(this.latency, float)
+    await rest.send_message(5, "hi")
+
+
+@plugins.Plugin("short").command()
+async def short_names_in_a_plugin(context: plugins.Context) -> None:
+    """The same again."""
+    assert_type(context, interactions.Context)
+
+
+@app.listen
+async def when_started(event: bot.Started) -> None:
+    """An event like the others."""
+    assert_type(event.guild_ids, tuple[models.Snowflake, ...])
+    app.latency = 5  # wrong
+
+
+@app.every(minutes=5, now=True)
+async def by_words() -> None:
+    """Runs often."""
+
+
+@tasks.every(hours=1, minutes=30)
+async def marked_by_words() -> None:
+    """Runs often."""
+
+
+@app.every(minute=5)  # wrong
+async def by_a_wrong_word() -> None:
+    """Never runs."""
+
+
+@tasks.every(minutes="5")  # wrong
+async def by_a_text() -> None:
+    """Never runs."""
+
+
+songs = app.group("songs", "Music", checks=[hooks.guild_only])
+assert_type(songs, commands.Group)
+app.group("songs")  # wrong
+app.group("songs", "Music", ephemeral=True)  # wrong
+
+
+async def count() -> int:
+    """A job."""
+    return 5
+
+
+async def use_the_life_of_a_bot(user: models.User) -> None:
+    """Waits, starts and stops."""
+    assert_type(await app.spawn(count(), after=5), int)
+    app.spawn(count(), after=datetime.timedelta(hours=1), name="count")
+    app.spawn(count)  # wrong
+    app.spawn(count(), after="5")  # wrong
+    app.stop()
+    await app.check()
+    await app.check(lambda: app.plugins.load_folder("my_bot.plugins"))
+    await app.check("my_bot.plugins")  # wrong
+    found = await app.wait_for(events.MessageCreate, seconds=5, author=user)
+    assert_type(found, events.MessageCreate)
+    await app.wait_for(
+        events.MessageCreate, lambda event: event.content == "yes", seconds=5
+    )
+    await app.wait_for(events.MessageCreate, author=user)  # wrong
+    await app.wait_for("message", seconds=5)  # wrong
+    with app.stream(events.MessageCreate, channel_id=5) as messages:
+        assert_type(messages, listeners.Stream[events.MessageCreate])
+    with dispatcher.stream(events.MessageCreate, lambda event: True) as more:
+        assert_type(await anext(more), events.MessageCreate)
+
+
+def find_things(roles: Sequence[models.Role]) -> None:
+    """Finds one of many."""
+    assert_type(models.find(roles, name="Helper"), models.Role | None)
+    models.find(5, name="Helper")  # wrong
+
+
+async def use_the_client_of_a_test(context: testing.FakeContext) -> None:
+    """Gives a function the client that writes down."""
+    rest = context.rest.make_client(restful.RESTClient)
+    assert_type(rest, restful.RESTClient)
+    context.rest.make_client("RESTClient")  # wrong
+
+
+async def use_a_button_in_a_test(user: models.User) -> None:
+    """Clicks, picks and sends a form as a person."""
+    ada = testing.FakeContext()
+    answers = await testing.click(Explain(), ada, TARGET, only_for=user)
+    assert_type(answers, list[testing.Answer])
+    await testing.pick(Color(), None, TARGET, picked=["Red"])
+    await testing.submit(Reason(), ada, TARGET, why="Why not")
+
+    await testing.click(Explain, ada, TARGET)  # wrong
+    await testing.click(Explain(), ada, Roll())  # wrong
+    await testing.pick(Color(), None, TARGET)  # wrong
+    await testing.pick(Color(), picked=[5])  # wrong
+    await ada.send("Hi")  # wrong

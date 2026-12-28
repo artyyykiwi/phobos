@@ -22,6 +22,7 @@ HOME = {
     "channels": [{"id": "10", "type": 0, "name": "general"}],
     "threads": [{"id": "11", "type": 11, "parent_id": "10"}],
     "members": [ADA],
+    "voice_states": [{"user_id": "7", "channel_id": "13", "member": ADA}],
 }
 
 NEWS: tuple[tuple[str, dict[str, object]], ...] = (
@@ -64,6 +65,11 @@ NEWS: tuple[tuple[str, dict[str, object]], ...] = (
     ("GUILD_ROLE_DELETE", {"guild_id": "20", "role_id": "51"}),
     ("MESSAGE_CREATE", SAID | {"guild_id": "20", "content": "hi"}),
     ("MESSAGE_UPDATE", SAID | {"guild_id": "20", "content": "hello"}),
+    (
+        "VOICE_STATE_UPDATE",
+        {"guild_id": "20", "user_id": "9", "channel_id": "13"}
+        | {"member": {"user": BOT, "roles": []}},
+    ),
     ("GUILD_DELETE", {"id": "20", "unavailable": True}),
 )
 """Every event that puts something into the cache or changes it."""
@@ -85,7 +91,7 @@ def list_connected(thing: object, where: str) -> Iterator[tuple[str, object]]:
 
 
 async def test_everything_in_the_cache_can_act_after_each_event() -> None:
-    memory = cache.Cache(members=True, messages=10)
+    memory = cache.Cache(members=True, messages=10, voice_states=True)
     seen = set[type]()
 
     async with restful.RESTClient("fake-token") as rest:
@@ -99,6 +105,7 @@ async def test_everything_in_the_cache_can_act_after_each_event() -> None:
                 "roles",
                 "members",
                 "messages",
+                "voice_states",
             ):
                 for where, thing in list_connected(
                     getattr(memory, view), f"after {name}: {view}"
@@ -113,4 +120,6 @@ async def test_everything_in_the_cache_can_act_after_each_event() -> None:
     assert memory.members[20][7].roles == (50,)
     assert memory.members[20][9].user.username == "robot"
     assert memory.threads[12].member is not None
+    assert memory.voice_states[20][7].member.user.username == "ada"
+    assert memory.voice_states[20][9].member.user.username == "bot"
     assert models.Sticker in seen

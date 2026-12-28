@@ -18,6 +18,7 @@ from phobos.commands import groups
 from phobos.commands import reading
 from phobos.commands import rules
 from phobos.commands import shelves
+from phobos.commands import suggesting
 
 _log = logging.getLogger(__name__)
 
@@ -157,9 +158,8 @@ class CommandRegistry(groups.CommandHolder, hooks_lib.Registry):
             nothing in it is for chat.
         """
         shelf = self._shelf
-        path: list[str] = []
+        places: list[shelves.Placed] = []
         names: tuple[str, ...] = ()
-        is_enabled = None
         for word in words:
             placed = shelf.find((None, word))
             if placed is None or not isinstance(placed.command, groups.Group):
@@ -168,14 +168,11 @@ class CommandRegistry(groups.CommandHolder, hooks_lib.Registry):
             inside = _list_words(shelf)
             if not inside:
                 break  # All of it is only for slash.
-            path.append(word)
+            places.append(placed)
             names = inside
-            is_enabled = is_enabled or placed.is_enabled
-        if not path:
+        if not places:
             return None
-        return finding.FoundGroup(
-            path=tuple(path), names=names, is_enabled=is_enabled
-        )
+        return finding.FoundGroup(names=names, **self._join(places))
 
     async def run(
         self,
@@ -228,7 +225,7 @@ class CommandRegistry(groups.CommandHolder, hooks_lib.Registry):
                 await self._click(found, context, data)
             else:
                 raise errors.BadValueError(reading.OUTDATED)
-        except reading.NotHereError as refusal:
+        except (reading.NotHereError, reading.NotCheckedError) as refusal:
             await self._supervisor.tell(context, str(refusal))
         except errors.BadValueError as refusal:
             _log.warning(
@@ -296,12 +293,13 @@ class CommandRegistry(groups.CommandHolder, hooks_lib.Registry):
         written: models.CommandInput,
     ) -> Sequence[models.CommandChoice[Any]]:
         """Asks the command, but only for people who may use it."""
-        context = interactions.InteractionContext(event, self._rest)
+        context = suggesting.SuggestionContext(event, self._rest)
         async with found.track_suggestions(context):
             found.check_server(context)
             await found.check(context, is_use=False)
             use = found.command.prepare(self.shared)
             use.fill_in(reading.read_some(use.options, event.data))
+            use.remember_context(context)
             text = "" if written.value is None else str(written.value)
             return await use.find_choices(written.name, text)
 
@@ -315,32 +313,47 @@ class CommandRegistry(groups.CommandHolder, hooks_lib.Registry):
             names: The names of the groups and the command.
         """
         shelf = self._shelf
-        path: list[str] = []
-        checks = [*self._checks]
-        hooks = [*self._hooks]
-        is_enabled = tracker = None
+        places: list[shelves.Placed] = []
         for name in names:
             placed = shelf.find((kind, name))
             if placed is None:
                 return None
+            places.append(placed)
             command = placed.command
-            path.append(command.name)
-            checks += (*placed.checks, *command.checks)
-            hooks += (*placed.hooks, *command.hooks)
-            is_enabled = is_enabled or placed.is_enabled
-            tracker = placed.tracker if tracker is None else tracker
             if isinstance(command, groups.Group):
                 shelf = command.shelf
             elif isinstance(command, base.RunnableCommand):
                 return finding.FoundCommand(
-                    command=command,
-                    path=tuple(path),
-                    checks=tuple(checks),
-                    hooks=tuple(hooks),
-                    is_enabled=is_enabled,
-                    tracker=tracker,
+                    command=command, **self._join(places)
                 )
         return None
+
+    def _join(self, places: Sequence[shelves.Placed]) -> dict[str, Any]:
+        """Returns the fields of a `Found`, except what it is.
+
+        Args:
+            places: The groups from the outside, and then the command.
+        """
+        inside = [placed.command for placed in places]
+        # `needs` and `guild_only` of all come before every other check.
+        guards = [guard for each in inside for guard in each.list_guards()]
+        checks, hooks = [*self._checks], [*self._hooks]
+        for placed in places:
+            checks += (*placed.checks, *placed.command.checks)
+            hooks += (*placed.hooks, *placed.command.hooks)
+        # Those of a plugin stand on the outermost one.
+        switches = [each.is_enabled for each in places if each.is_enabled]
+        trackers = [
+            each.tracker for each in places if each.tracker is not None
+        ]
+        return {
+            "path": tuple(command.name for command in inside),
+            "is_nsfw": any(command.nsfw for command in inside),
+            "checks": (*guards, *checks),
+            "hooks": tuple(hooks),
+            "is_enabled": next(iter(switches), None),
+            "tracker": next(iter(trackers), None),
+        }
 
 
 def _kind_of(data: models.InteractionData) -> models.CommandType:

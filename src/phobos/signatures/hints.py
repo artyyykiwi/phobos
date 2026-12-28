@@ -1,5 +1,6 @@
 """Takes one annotation apart."""
 
+import datetime
 import types
 import typing
 from typing import Annotated, Any, Final, TypeGuard
@@ -14,13 +15,37 @@ _ASKING: Final = (
     options_lib.integer,
     options_lib.number,
     options_lib.boolean,
+    options_lib.duration,
     options_lib.user,
+    options_lib.whole_user,
     options_lib.member,
     options_lib.channel,
+    options_lib.whole_channel,
     options_lib.role,
+    options_lib.whole_role,
     options_lib.attachment,
 )
 """The functions that make an option. People may forget to call one."""
+
+_LIMITS: Final = (
+    range,
+    slice,
+    int,
+    float,
+    datetime.timedelta,
+    list,
+    tuple,
+    dict,
+    set,
+    frozenset,
+)
+"""What means a limit, or a choice, when it stands beside a type."""
+
+_LIMIT_WORDS: Final = (
+    *("ge", "gt", "le", "lt", "multiple_of"),
+    *("min_length", "max_length", "pattern"),
+)
+"""What the limits of other tools have, such as `msgspec.Meta`."""
 
 # `X | Y` and `Optional[X]` are two different things before Python 3.14.
 _UNIONS: Final = (types.UnionType, typing.Union)
@@ -34,6 +59,12 @@ class Hint(msgspec.Struct, frozen=True, kw_only=True):
 
     option: options_lib.Option[Any] | None = None
     """The option inside `Annotated`."""
+
+    texts: tuple[str, ...] = ()
+    """The texts inside `Annotated`. Only a command cares about them."""
+
+    limits: tuple[object, ...] = ()
+    """What looks like a limit inside `Annotated`. Nobody reads it."""
 
     may_be_none: bool = False
     is_shared: bool = False
@@ -108,9 +139,38 @@ def describe(value: object) -> str:
     return str(value).replace("typing.", "")
 
 
+def find_option(value: object) -> options_lib.Option[Any] | None:
+    """Returns the option that somebody wrote in the wrong place.
+
+    Args:
+        value: Anything. A function that makes an option counts too,
+            because people may forget its brackets.
+    """
+    for ask in _ASKING:
+        if value is ask:
+            return ask()
+    return value if _is_option(value) else None
+
+
+def _is_limit(value: object) -> bool:
+    """Whether somebody wants to limit what people can enter."""
+    return isinstance(value, _LIMITS) or (
+        not _is_option(value)
+        and not isinstance(value, type)
+        and any(
+            getattr(value, word, None) is not None for word in _LIMIT_WORDS
+        )
+    )
+
+
 def _add_option(hint: Hint, extras: tuple[object, ...]) -> Hint:
-    """Finds the option in `Annotated`, and skips notes for others."""
+    """Finds the option, the texts and the limits in `Annotated`.
+
+    Everything else in there is a note for another tool.
+    """
     for extra in extras:
+        if _is_limit(extra):
+            hint = msgspec.structs.replace(hint, limits=(*hint.limits, extra))
         for ask in _ASKING:
             if extra is ask:
                 name = f"commands.{ask.__name__}"
@@ -119,6 +179,8 @@ def _add_option(hint: Hint, extras: tuple[object, ...]) -> Hint:
             if hint.option is not None:
                 raise ValueError("It has two options. Remove one of them")
             hint = msgspec.structs.replace(hint, option=extra)
+        if isinstance(extra, str) and extra.strip():
+            hint = msgspec.structs.replace(hint, texts=(*hint.texts, extra))
     return hint
 
 

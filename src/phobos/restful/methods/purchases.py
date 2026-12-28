@@ -20,7 +20,9 @@ class PurchaseMethods(base.Caller):
         with the type `SUBSCRIPTION`.
         """
         return await self._ask(
-            list[models.SKU], "GET", f"/applications/{application_id:d}/skus"
+            list[models.SKU],
+            "GET",
+            f"/applications/{values.number(application_id)}/skus",
         )
 
     async def list_entitlements(
@@ -57,7 +59,7 @@ class PurchaseMethods(base.Caller):
         return await self._ask(
             list[models.Entitlement],
             "GET",
-            f"/applications/{application_id:d}/entitlements",
+            f"/applications/{values.number(application_id)}/entitlements",
             query=values.given(
                 user_id=user_id,
                 guild_id=guild_id,
@@ -119,8 +121,8 @@ class PurchaseMethods(base.Caller):
         return await self._ask(
             models.Entitlement,
             "GET",
-            f"/applications/{application_id:d}/entitlements"
-            f"/{entitlement_id:d}",
+            f"/applications/{values.number(application_id)}/entitlements"
+            f"/{values.number(entitlement_id)}",
         )
 
     async def consume_entitlement(
@@ -132,8 +134,8 @@ class PurchaseMethods(base.Caller):
         """
         await self.request(
             "POST",
-            f"/applications/{application_id:d}/entitlements"
-            f"/{entitlement_id:d}/consume",
+            f"/applications/{values.number(application_id)}/entitlements"
+            f"/{values.number(entitlement_id)}/consume",
         )
 
     async def create_test_entitlement(
@@ -158,7 +160,7 @@ class PurchaseMethods(base.Caller):
         return await self._ask(
             models.Entitlement,
             "POST",
-            f"/applications/{application_id:d}/entitlements",
+            f"/applications/{values.number(application_id)}/entitlements",
             json=values.given(
                 sku_id=values.snowflake(sku_id),
                 owner_id=values.snowflake(owner_id),
@@ -172,8 +174,8 @@ class PurchaseMethods(base.Caller):
         """Takes a subscription for tests away again."""
         await self.request(
             "DELETE",
-            f"/applications/{application_id:d}/entitlements"
-            f"/{entitlement_id:d}",
+            f"/applications/{values.number(application_id)}/entitlements"
+            f"/{values.number(entitlement_id)}",
         )
 
     async def list_sku_subscriptions(
@@ -200,7 +202,7 @@ class PurchaseMethods(base.Caller):
         return await self._ask(
             list[models.Subscription],
             "GET",
-            f"/skus/{sku_id:d}/subscriptions",
+            f"/skus/{values.number(sku_id)}/subscriptions",
             query=values.given(
                 user_id=user_id, before=before, after=after, limit=limit
             ),
@@ -235,5 +237,6 @@ class PurchaseMethods(base.Caller):
         return await self._ask(
             models.Subscription,
             "GET",
-            f"/skus/{sku_id:d}/subscriptions/{subscription_id:d}",
+            f"/skus/{values.number(sku_id)}"
+            f"/subscriptions/{values.number(subscription_id)}",
         )

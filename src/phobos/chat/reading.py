@@ -20,6 +20,14 @@ _WORD: Final = re.compile(
 """One word, or several in quotes. The last quote must end a word."""
 
 
+_ONLY_IDS: Final[Mapping[models.OptionType, options_lib.Option[Any]]] = {
+    models.OptionType.USER: options_lib.user(),
+    models.OptionType.CHANNEL: options_lib.channel(),
+    models.OptionType.ROLE: options_lib.role(),
+}
+"""What reads the text for a whole object."""
+
+
 class Line:
     """What stands after the name of a command, from left to right.
 
@@ -122,8 +130,9 @@ def _take(
     if is_last and option.kind is models.OptionType.STRING:
         rest = line.take_rest()
         bare = rest.strip(_QUOTES)
-        # Quotes are a part of free text, but never of a choice.
-        return bare if not bare or _has_choices(option) else rest
+        # Quotes belong to free text, but not to a choice or a time.
+        is_free = not _has_choices(option) and not _is_duration(option)
+        return rest if bare and is_free else bare
     try:
         return line.take_word()
     except ValueError:
@@ -138,17 +147,27 @@ def _parse(
     written: str,
     mentions: Iterable[models.MentionedUser],
 ) -> object:
-    """Returns the value for one option, or the member behind it."""
-    if not isinstance(option, options_lib.MemberOption):
+    """Returns the value for one option, or the member behind it.
+
+    For any other whole object, this is only its ID. To ask Discord for
+    the object is the work of `places`.
+    """
+    if not isinstance(option, options_lib.WholeOption):
         return option.parse(name, written)
-    user_id = options_lib.user().parse(name, written)
+    number = _ONLY_IDS.get(option.kind, option).parse(name, written)
+    if not isinstance(option, options_lib.MemberOption):
+        return number
     for person in mentions:
         # Discord sends the member only with a mention.
-        if person.id == user_id and person.member is not None:
+        if person.id == number and person.member is not None:
             return person.member
     raise errors.BadValueError(
         f"`{name}` must be a mention of someone who is in this server."
     )
+
+
+def _is_duration(option: options_lib.Option[Any]) -> bool:
+    return isinstance(option, options_lib.DurationOption)
 
 
 def _is_file(option: options_lib.Option[Any]) -> bool:

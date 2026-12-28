@@ -11,6 +11,7 @@ from phobos.listeners.dispatching import Dispatcher
 from phobos.listeners.handlers import Handler
 from phobos.listeners.handlers import HandlerFunction
 from phobos.listeners.marks import listen
+from phobos.listeners.names import guess_event
 from phobos.listeners.streams import Stream
 from phobos.listeners.subscribing import Subscriber
 
@@ -24,5 +25,6 @@ __all__ = [
     "Stream",
     "Subscriber",
     "Subscription",
+    "guess_event",
     "listen",
 ]

@@ -9,6 +9,7 @@ import msgspec
 
 from phobos.models.basics import connected
 from phobos.models.basics import snowflakes
+from phobos.models.basics import unique
 
 if TYPE_CHECKING:
     from phobos import permissions as permissions_lib
@@ -32,6 +33,7 @@ class GuildPlaceActions(connected.Server):
         *,
         name: inputs.Maybe[str] = msgspec.UNSET,
         permissions: inputs.Maybe[permissions_lib.Permissions] = msgspec.UNSET,
+        color: inputs.Maybe[int] = msgspec.UNSET,
         colors: inputs.Maybe[roles_lib.RoleColors] = msgspec.UNSET,
         hoist: inputs.Maybe[bool] = msgspec.UNSET,
         mentionable: inputs.Maybe[bool] = msgspec.UNSET,
@@ -49,7 +51,8 @@ class GuildPlaceActions(connected.Server):
             name: Up to 100 characters.
             permissions: What it allows. Without this, the same as
                 everyone may do. `Permissions(0)` allows nothing.
-            colors: The color of the names, or several.
+            color: The color of the names, such as `0xE74C3C`.
+            colors: The same for two colors or three.
             hoist: Whether its people have a group of their own in the
                 list.
             mentionable: Whether everyone can mention it.
@@ -57,11 +60,16 @@ class GuildPlaceActions(connected.Server):
                 feature `ROLE_ICONS`.
             unicode_emoji: A normal emoji instead of a picture.
             reason: The text for the server's audit log.
+
+        Raises:
+            ValueError: `color` and `colors` are both there, or one of
+                them is no color.
         """
         return await self._client.create_guild_role(
             self.id,
             name=name,
             permissions=permissions,
+            color=color,
             colors=colors,
             hoist=hoist,
             mentionable=mentionable,
@@ -101,7 +109,9 @@ class GuildPlaceActions(connected.Server):
         *,
         name: str,
         type: inputs.Maybe[channels_lib.ChannelType | None] = msgspec.UNSET,
-        parent_id: inputs.Maybe[int | None] = msgspec.UNSET,
+        parent_id: inputs.Maybe[
+            channels_lib.Channel | int | None
+        ] = msgspec.UNSET,
         topic: inputs.Maybe[str | None] = msgspec.UNSET,
         position: inputs.Maybe[int | None] = msgspec.UNSET,
         permission_overwrites: inputs.Maybe[
@@ -147,7 +157,7 @@ class GuildPlaceActions(connected.Server):
         Args:
             name: Up to 100 characters.
             type: What kind of channel. Without it, one for text.
-            parent_id: The category to put it in.
+            parent_id: The category to put it in, or its ID.
             topic: What it is about: up to 1,024 characters, and up to
                 4,096 in a forum.
             position: Its place in the list. 0 is at the top.
@@ -183,7 +193,7 @@ class GuildPlaceActions(connected.Server):
             self.id,
             name=name,
             type=type,
-            parent_id=parent_id,
+            parent_id=unique.find_optional_id(parent_id),
             topic=topic,
             position=position,
             permission_overwrites=permission_overwrites,

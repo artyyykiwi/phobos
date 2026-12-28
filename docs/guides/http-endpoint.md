@@ -51,13 +51,12 @@ rest = restful.RESTClient(os.environ["DISCORD_TOKEN"])
 registry = commands.CommandRegistry(rest)
 
 
-@commands.command()
+@registry.command()
 async def ping(context: interactions.Context) -> None:
     """Check that the server is awake."""
     await context.respond("Pong!")
 
 
-registry.add(ping)
 door = endpoint.InteractionEndpoint(KEY, registry.handle, rest=rest)
 
 
@@ -96,8 +95,8 @@ Follow one command through it, from Discord and back:
 
 - `receive` is the only part that knows about the web. It hands three things to [`door.handle`][phobos.endpoint.InteractionEndpoint.handle]: the body and two headers. Then it sends back the status and the body that it gets.
 - `door` checks that the request really comes from Discord. If not, it answers with 401, and your code never hears of it.
-- `registry` holds your commands and finds the right one. A class works too: `registry.add(Ping())`. [Commands](commands.md) explains both.
-- The answer of your function does not go back through the web server. It is [a REST call](rest.md) of its own. That is why `rest` is in the program, and why the bot needs its token.
+- `registry` holds your commands and finds the right one. It takes them as a bot does: with `registry.command()`, `registry.group(...)`, or `registry.add(Ping())` for a class. [Commands](commands.md) explains all of them.
+- The answer of your function does not go back through the web server. It is [a REST call](rest.md) of its own. That is why `rest` is in the program, and why it needs the token. Only `bot.Bot()` finds the token by itself.
 - `open_all` uploads the commands. `bot.Bot` does that by itself, but here nobody else would. Every start may do it.
 
 With `rest=rest`, the objects in your commands can act, such as `context.member.add_role(...)`. Without it, they are only for reading.
@@ -116,7 +115,7 @@ Discord must reach the program over the internet, with `https`. While you try th
 
 ## Buttons and forms
 
-A [`components.ComponentRegistry`][phobos.components.ComponentRegistry] does for buttons what the other registry does for commands. The endpoint has only one handler, so write a small function that asks both. Each one ignores what belongs to the other:
+A [`components.ComponentRegistry`][phobos.components.ComponentRegistry] does for buttons what the other registry does for commands. Make a button with `components.button`, and give it to `clicks.add`. The endpoint has only one handler, so write a small function that asks both. Each one ignores what belongs to the other:
 
 ```python
 public_key = "3b6a27bcceb6a42d62a3a8d02a6f0d73653215771de243a63ac048a18b59da29"

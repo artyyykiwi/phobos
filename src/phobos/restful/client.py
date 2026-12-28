@@ -2,21 +2,19 @@
 
 from collections.abc import AsyncGenerator, Sequence
 import datetime
-import secrets
-from typing import Final, override
-import urllib.parse
+from typing import Final, Unpack, override
 
 import msgspec
 
 from phobos import layouts
 from phobos import models
 from phobos import permissions as permissions_lib
-from phobos.restful import answers
 from phobos.restful import base
 from phobos.restful import calls
 from phobos.restful import entry_points
 from phobos.restful import history as history_lib
 from phobos.restful import routes
+from phobos.restful import sending
 from phobos.restful import uploads
 from phobos.restful import values
 from phobos.restful.methods import applications
@@ -38,9 +36,6 @@ from phobos.restful.methods import threads
 from phobos.restful.methods import users
 from phobos.restful.methods import voice
 from phobos.restful.methods import webhooks
-
-_ANSWERED: Final = 40_060
-"""Discord's code for an interaction that has an answer already."""
 
 _UNKNOWN_MESSAGE: Final = 10_008
 """Discord's code for a message that is not there, or not any more."""
@@ -68,6 +63,7 @@ class RESTClient(
     purchases.PurchaseMethods,
     roles.RoleMethods,
     scheduled_events.ScheduledEventMethods,
+    sending.SendingMethods,
     templates.TemplateMethods,
     threads.ThreadMethods,
     users.UserMethods,
@@ -96,88 +92,20 @@ class RESTClient(
     def _model_calls(self) -> models.ModelCalls:
         return self
 
-    async def send_message(self, channel_id: int, text: str) -> models.Message:
-        """Sends plain text. It is a short name for `send`."""
-        return await self.send(channel_id, text)
-
-    async def send(
-        self,
-        channel_id: int,
-        message: str | layouts.Message,
-        *,
-        reply_to: int | None = None,
-        stickers: Sequence[int] = (),
-        tts: bool = False,
-    ) -> models.Message:
-        """Sends text, embeds, files, a poll, a layout or stickers.
-
-        Args:
-            channel_id: The channel.
-            message: What to send.
-            reply_to: The ID of a message in the same channel. Then this
-                is a reply, but its author gets no ping. If that message
-                is gone, this one arrives without it. The bot needs the
-                permission READ_MESSAGE_HISTORY for a reply.
-            stickers: The IDs of up to three stickers of the server. The
-                text may be empty then. A layout cannot have any.
-            tts: Whether Discord reads the text out loud to everyone who
-                has the channel open. The bot needs the permission
-                SEND_TTS_MESSAGES.
-
-        Raises:
-            errors.InvalidMessageError: Discord would refuse it, so
-                nothing was sent.
-        """
-        message = uploads.prepare(message, stickers=stickers)
-        payload = msgspec.structs.replace(
-            layouts.MessagePayload.new(
-                message, reply_to=reply_to, stickers=stickers, tts=tts
-            ),
-            # Discord knows this number for some minutes. If a message
-            # comes again after a lost answer, it is not posted twice.
-            nonce=secrets.token_urlsafe(16),
-            enforce_nonce=True,
-        )
-        raw = await self._call(
-            calls.Call(
-                route=routes.Route(
-                    "POST", f"/channels/{channel_id:d}/messages"
-                ),
-                body=uploads.Body.with_files(payload, message.files),
-                is_idempotent=True,
-            )
-        )
-        return self._read(raw, models.Message)
-
-    async def edit_message(
-        self,
-        channel_id: int,
-        message_id: int,
-        message: str | layouts.Message,
-    ) -> models.Message:
-        """Changes a message, so that it looks exactly like the new one.
-
-        Old embeds, buttons and files go away, unless the new message
-        has them too. Discord cannot add a poll to an old message, and
-        cannot turn a layout back into a classic one.
-        """
-        return await self._edit(
-            routes.Route(
-                "PATCH", f"/channels/{channel_id:d}/messages/{message_id:d}"
-            ),
-            message,
-        )
-
     async def delete_message(self, channel_id: int, message_id: int) -> None:
         """Deletes a message."""
         route = routes.Route(
-            "DELETE", f"/channels/{channel_id:d}/messages/{message_id:d}"
+            "DELETE",
+            f"/channels/{values.number(channel_id)}"
+            f"/messages/{values.number(message_id)}",
         )
         await self._call(calls.Call(route=route, done_code=_UNKNOWN_MESSAGE))
 
     async def show_typing(self, channel_id: int) -> None:
         """Shows for ten seconds that the bot is typing."""
-        await self.request("POST", f"/channels/{channel_id:d}/typing")
+        await self.request(
+            "POST", f"/channels/{values.number(channel_id)}/typing"
+        )
 
     async def open_direct_message(self, user_id: int) -> models.Channel:
         """Returns the channel for direct messages with a person.
@@ -206,7 +134,9 @@ class RESTClient(
         nobody has any, so do not ask for them there.
         """
         raw = await self.request(
-            "GET", f"/channels/{channel_id:d}/permissions/member/{user_id:d}"
+            "GET",
+            f"/channels/{values.number(channel_id)}"
+            f"/permissions/member/{values.number(user_id)}",
         )
         return self._read(raw, _MemberPermissions).permissions
 
@@ -218,14 +148,14 @@ class RESTClient(
         Args:
             channel_id: The channel of the message.
             message_id: The message.
-            emoji: The emoji itself, or `name:id` for one that a server
-                made.
+            emoji: The emoji itself, or `<:name:id>` for one that a
+                server made.
         """
-        name = urllib.parse.quote(emoji, safe="")
         await self.request(
             "PUT",
-            f"/channels/{channel_id:d}/messages/{message_id:d}"
-            f"/reactions/{name}/@me",
+            f"/channels/{values.number(channel_id)}"
+            f"/messages/{values.number(message_id)}"
+            f"/reactions/{values.emoji(emoji)}/@me",
         )
 
     async def start_thread(
@@ -257,7 +187,8 @@ class RESTClient(
         return await self._ask(
             models.Channel,
             "POST",
-            f"/channels/{channel_id:d}/messages/{message_id:d}/threads",
+            f"/channels/{values.number(channel_id)}"
+            f"/messages/{values.number(message_id)}/threads",
             json=values.given(
                 name=name,
                 auto_archive_duration=auto_archive_duration,
@@ -270,7 +201,7 @@ class RESTClient(
         self,
         channel_id: int,
         name: str,
-        message: str | layouts.Message,
+        message: str | layouts.Embed | layouts.Message = "",
         *,
         stickers: Sequence[int] = (),
         applied_tags: models.Maybe[Sequence[int]] = msgspec.UNSET,
@@ -279,6 +210,7 @@ class RESTClient(
         ] = msgspec.UNSET,
         rate_limit_per_user: models.Maybe[int | None] = msgspec.UNSET,
         reason: str | None = None,
+        **parts: Unpack[models.MessageParts],
     ) -> models.Channel:
         """Makes a post in a forum: a thread with its first message.
 
@@ -297,15 +229,26 @@ class RESTClient(
             rate_limit_per_user: Slow mode: how many seconds people wait
                 between two messages, up to 21,600.
             reason: The text for the server's audit log.
+            **parts: What else belongs to the message. See `send`.
 
         Raises:
             errors.InvalidMessageError: Discord would refuse the
                 message, so nothing was sent.
         """
-        message = uploads.prepare(message, stickers=stickers)
+        whole = uploads.prepare(
+            message,
+            parts,
+            "applied_tags",
+            "auto_archive_duration",
+            "rate_limit_per_user",
+            "reason",
+            "stickers",
+            call="start_forum_thread",
+            stickers=stickers,
+        )
         data = values.given(
             name=name,
-            message=layouts.MessagePayload.new(message, stickers=stickers),
+            message=layouts.MessagePayload.new(whole, stickers=stickers),
             applied_tags=values.snowflakes(applied_tags),
             auto_archive_duration=auto_archive_duration,
             rate_limit_per_user=rate_limit_per_user,
@@ -313,9 +256,9 @@ class RESTClient(
         raw = await self._call(
             calls.Call(
                 route=routes.Route(
-                    "POST", f"/channels/{channel_id:d}/threads"
+                    "POST", f"/channels/{values.number(channel_id)}/threads"
                 ),
-                body=uploads.Body.with_files(data, message.files),
+                body=uploads.Body.with_files(data, whole.files),
                 reason=reason,
             )
         )
@@ -384,120 +327,12 @@ class RESTClient(
         """
         await entry_points.replace_commands(self, application_id, payload)
 
-    async def create_answer(
-        self,
-        interaction_id: int,
-        token: models.Secret,
-        kind: int,
-        data: answers.Data = None,
-        *,
-        private: bool = False,
-    ) -> None:
-        """Gives the first answer to an interaction.
-
-        Discord takes only one, and only within three seconds.
-
-        Args:
-            interaction_id: The interaction.
-            token: The token of the interaction.
-            kind: Discord's number for the kind of answer. 4 sends a
-                message, 5 says that the bot is thinking, and 7 changes
-                the message with the button.
-            data: Text or a `layouts.Message` for 4 and 7, or the data
-                that another kind needs.
-            private: Whether only the person who asked can see it. This
-                works for 4 and 5.
-
-        Raises:
-            ValueError: This kind cannot have such data, or be private.
-        """
-        await self._call(
-            calls.Call(
-                route=routes.to_interaction(interaction_id, token),
-                body=answers.write(kind, data, private=private),
-                is_idempotent=True,
-                done_code=_ANSWERED,
-            )
-        )
-
-    async def edit_answer(
-        self,
-        application_id: int,
-        token: models.Secret,
-        message: str | layouts.Message,
-        *,
-        message_id: int | None = None,
-    ) -> models.Message:
-        """Changes an answer. If the bot was thinking, that is over.
-
-        Args:
-            application_id: The bot's application.
-            token: The token of the interaction.
-            message: How the answer looks from now on.
-            message_id: Which later answer to change. Without it, the
-                first one changes.
-        """
-        wanted = "@original" if message_id is None else f"{message_id:d}"
-        route = routes.to_answer(
-            "PATCH", application_id, token, f"/messages/{wanted}"
-        )
-        return await self._edit(route, message)
-
-    async def delete_answer(
-        self, application_id: int, token: models.Secret
-    ) -> None:
-        """Deletes the first answer. It also ends "thinking"."""
-        route = routes.to_answer(
-            "DELETE", application_id, token, "/messages/@original"
-        )
-        await self._call(calls.Call(route=route, done_code=_UNKNOWN_MESSAGE))
-
-    async def send_follow_up(
-        self,
-        application_id: int,
-        token: models.Secret,
-        message: str | layouts.Message,
-        *,
-        private: bool = False,
-    ) -> models.Message:
-        """Sends one more message after the first answer.
-
-        Args:
-            application_id: The bot's application.
-            token: The token of the interaction. It works for 15
-                minutes.
-            message: What to send.
-            private: Whether only the person who asked can see it.
-        """
-        message = uploads.prepare(message)
-        payload = layouts.MessagePayload.new(message, private=private)
-        raw = await self._call(
-            calls.Call(
-                route=routes.to_answer("POST", application_id, token),
-                body=uploads.Body.with_files(payload, message.files),
-            )
-        )
-        return self._read(raw, models.Message)
-
-    async def _edit(
-        self, route: routes.Route, message: str | layouts.Message
-    ) -> models.Message:
-        message = uploads.prepare(message)
-        payload = layouts.MessagePayload.edit(message)
-        raw = await self._call(
-            calls.Call(
-                route=route,
-                body=uploads.Body.with_files(payload, message.files),
-            )
-        )
-        return self._read(raw, models.Message)
-
     async def _read_messages(
         self, channel_id: int, query: calls.Query
     ) -> list[models.Message]:
         return await self._ask(
             list[models.Message],
             "GET",
-            f"/channels/{channel_id:d}/messages",
+            f"/channels/{values.number(channel_id)}/messages",
             query=query,
         )

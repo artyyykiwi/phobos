@@ -1147,7 +1147,7 @@ This terminal does not know your token. Give it [once more](../../tutorial/first
 
 ### Nothing happens after the start
 
-Moon waits for a ticket that does not come. Look at the two IDs in `ticket.py`, and whether the bot is in this server. A channel can also be [full, or closed for the bot](joining.md#nothing-happens-after-the-bot-has-asked).
+Moon waits for a ticket that does not come. Look at the two IDs in `ticket.py`, and whether the bot is in this server. A channel can also be [full, or closed for the bot](joining.md#discord-did-not-let-the-bot-into-the-channel-222-within-10-seconds-and-it-never-says-why).
 
 ### `TimeoutError`
 

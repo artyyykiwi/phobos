@@ -1,12 +1,12 @@
 """The cache knows what the events said, and nothing else."""
 
 import asyncio
-from collections.abc import Mapping
 import random
 
 import msgspec
 import pytest
 
+from events import cache_stories
 import fake_discord
 from phobos import cache
 from phobos import errors
@@ -16,77 +16,14 @@ from phobos import intents
 from phobos import listeners
 from phobos import models
 
-
-def read(name: str, value: object) -> events.Event:
-    return events.decode(name, msgspec.json.encode(value))
-
-
-def feed(memory: cache.Cache, name: str, /, **value: object) -> None:
-    """Feeds one event, written the way Discord sends it."""
-    memory.feed(read(name, value))
-
-
-def person(number: int, name: str = "ada") -> dict:
-    return {"id": str(number), "username": name}
-
-
-def server(number: int = 1, **more: object) -> dict:
-    """What Discord sends for a server. Its channels name no server."""
-    return {
-        "id": str(number),
-        "name": f"server {number}",
-        "owner_id": "100",
-        "member_count": 2,
-        "roles": [{"id": str(number), "name": "@everyone"}],
-        "channels": [
-            {"id": f"{number}0", "type": 0, "name": "general"},
-            {"id": f"{number}1", "type": 2, "name": "Talk"},
-        ],
-        "threads": [
-            {"id": f"{number}7", "type": 11, "parent_id": f"{number}0"}
-        ],
-        "members": [
-            {"user": person(100), "roles": [], "nick": "boss"},
-            {"user": person(101, "bob"), "roles": []},
-        ],
-    } | more
-
-
-def full(*numbers: int, **options) -> cache.Cache:
-    """Returns a cache that keeps everything and knows some servers."""
-    memory = cache.Cache(**({"members": True, "messages": 100} | options))
-    for number in numbers:
-        feed(memory, "GUILD_CREATE", **server(number))
-    return memory
-
-
-def message(number: int, **more: object) -> dict:
-    return {
-        "id": str(number),
-        "channel_id": "10",
-        "guild_id": "1",
-        "author": person(100),
-        "content": "hi",
-    } | more
-
-
-def written(table: Mapping[int, object]) -> dict[int, str]:
-    """Writes every field down, because `==` looks only at the ID."""
-    return {key: repr(value) for key, value in table.items()}
-
-
-def everything(memory: cache.Cache) -> dict[str, dict]:
-    """Copies all that a cache knows, to compare it later."""
-    return {
-        "guilds": written(memory.guilds),
-        "channels": written(memory.channels),
-        "roles": written(memory.roles),
-        "threads": written(memory.threads),
-        "members": {
-            key: written(each) for key, each in memory.members.items()
-        },
-        "messages": written(memory.messages),
-    }
+read = cache_stories.read
+feed = cache_stories.feed
+person = cache_stories.person
+server = cache_stories.server
+full = cache_stories.full
+message = cache_stories.message
+written = cache_stories.written
+everything = cache_stories.everything
 
 
 # Servers
@@ -317,6 +254,14 @@ def test_a_member_of_several_servers_is_kept_for_each():
 
     assert 100 not in memory.members[1]
     assert memory.members[2][100].nick == "boss"
+
+
+def test_a_server_that_names_nobody_has_an_empty_list():
+    memory = full()
+    feed(memory, "GUILD_CREATE", **server(1, members=[]))
+
+    assert memory.members[1] == {}
+    assert 2 not in memory.members
 
 
 def test_threads_follow_their_events():
@@ -581,6 +526,7 @@ SWITCHES = {
     "threads": True,
     "members": True,
     "messages": 5,
+    "voice_states": True,
 }
 
 
@@ -608,7 +554,7 @@ def test_without_a_choice_it_keeps_no_people_and_no_messages():
     assert not memory.channels
     assert not memory.roles
     assert not memory.threads
-    for name in ("members", "messages"):
+    for name in ("members", "messages", "voice_states"):
         with pytest.raises(errors.NotCachedError):
             getattr(memory, name)
 
@@ -695,6 +641,11 @@ def random_event(chance: random.Random) -> events.Event:
     metadata = {"archived": chance.random() < 0.3}
     in_thread = {"id": channel["id"], "guild_id": guild}
     someone = str(chance.randint(100, 103))
+    place = {
+        "guild_id": guild,
+        "user_id": someone,
+        "channel_id": channel["id"],
+    }
     return read(
         *chance.choice(
             [
@@ -754,6 +705,8 @@ def random_event(chance: random.Random) -> events.Event:
                 ("GUILD_MEMBER_ADD", member),
                 ("GUILD_MEMBER_UPDATE", member | {"nick": "x"}),
                 ("GUILD_MEMBER_REMOVE", member),
+                ("VOICE_STATE_UPDATE", place),
+                ("VOICE_STATE_UPDATE", place | {"channel_id": None}),
                 ("MESSAGE_CREATE", note),
                 ("MESSAGE_UPDATE", note | {"content": "x"}),
                 ("MESSAGE_DELETE", note),
@@ -785,6 +738,10 @@ def test_any_order_of_events_leaves_no_contradiction(seed):
             assert all(memory.channels[c.id] is c for c in guild.channels)
             assert all(memory.roles[r.id] is r for r in guild.roles)
         assert len(memory.messages) <= 10
+        for number, people in memory.voice_states.items():
+            for user_id, state in people.items():
+                assert (state.guild_id, state.user_id) == (number, user_id)
+                assert state.channel_id is not None
 
     for number in range(1, 4):
         feed(memory, "GUILD_DELETE", id=str(number))

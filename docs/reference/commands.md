@@ -22,13 +22,21 @@ Slash commands, chat commands and right clicks. The guide is [Commands](../guide
 
 ### ::: phobos.commands.boolean
 
+### ::: phobos.commands.duration
+
 ### ::: phobos.commands.user
+
+### ::: phobos.commands.whole_user
 
 ### ::: phobos.commands.member
 
 ### ::: phobos.commands.channel
 
+### ::: phobos.commands.whole_channel
+
 ### ::: phobos.commands.role
+
+### ::: phobos.commands.whole_role
 
 ### ::: phobos.commands.attachment
 
@@ -46,6 +54,8 @@ Slash commands, chat commands and right clicks. The guide is [Commands](../guide
 
 ### ::: phobos.commands.UserCommand
 
+### ::: phobos.commands.MemberCommand
+
 ### ::: phobos.commands.MessageCommand
 
 ## Limits
@@ -62,11 +72,17 @@ Slash commands, chat commands and right clicks. The guide is [Commands](../guide
 
 ### ::: phobos.commands.CommandSettings
 
+### ::: phobos.commands.AnyCommandSettings
+
+### ::: phobos.commands.GroupSettings
+
 ### ::: phobos.commands.BaseSettings
 
 ### ::: phobos.commands.CommandFunction
 
 ### ::: phobos.commands.SuggestFunction
+
+### ::: phobos.commands.SuggestForFunction
 
 ### ::: phobos.commands.ClickFunction
 
@@ -74,7 +90,11 @@ Slash commands, chat commands and right clicks. The guide is [Commands](../guide
 
 ### ::: phobos.commands.FunctionCommand
 
+### ::: phobos.commands.UserCommandMaker
+
 ### ::: phobos.commands.FunctionUserCommand
+
+### ::: phobos.commands.FunctionMemberCommand
 
 ### ::: phobos.commands.FunctionMessageCommand
 

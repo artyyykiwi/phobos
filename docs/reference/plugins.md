@@ -13,4 +13,8 @@ Loads whole features from files, and unloads or reloads them while the bot runs.
 
 ## ::: phobos.plugins.LoadFunction
 
+## ::: phobos.plugins.SharedTimer
+
+## ::: phobos.plugins.make_job_context
+
 ## ::: phobos.plugins.FeatureHolder

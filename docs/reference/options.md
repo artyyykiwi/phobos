@@ -6,7 +6,13 @@ What a command can ask for. You use most of it through [`commands`](commands.md#
 
 ## ::: phobos.options.ChoiceOption
 
+## ::: phobos.options.WholeOption
+
 ## ::: phobos.options.MemberOption
+
+## ::: phobos.options.ChannelLimits
+
+## ::: phobos.options.DurationOption
 
 ## ::: phobos.options.Choices
 
@@ -17,3 +23,5 @@ What a command can ask for. You use most of it through [`commands`](commands.md#
 ## ::: phobos.options.arrange
 
 ## ::: phobos.options.check_name
+
+## ::: phobos.options.check_file_types

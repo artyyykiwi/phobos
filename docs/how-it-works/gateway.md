@@ -205,7 +205,7 @@ Now the bot is online. It knows its own name, and it has two things for later: `
 
 Imagine a bot in 2,000 servers. With all channels and roles of all of them, `READY` would be huge, and the bot would wait a long time for its first event. So Discord sends the list first, and then every server by itself, as soon as it is loaded. Each comes as an event called `GUILD_CREATE`, with the name, the channels, the roles and more.
 
-The members are mostly missing. Without the intent `GUILD_PRESENCES`, and always in a server with more than 75,000 members, Discord sends only the bot itself and the people who are in a voice channel. If you need more, ask for them with [`app.gateway.request_guild_members`][phobos.gateway.GatewayClient.request_guild_members]. To get all of them, your bot needs the intent `GUILD_MEMBERS`.
+The members are mostly missing. Without the intent `GUILD_PRESENCES`, and always in a server with more than 75,000 members, Discord sends only the bot itself and the people who are in a voice channel. A program can ask for the others with [`request_guild_members`][phobos.gateway.GatewayClient.request_guild_members]. In a bot, [the cache](../guides/cache.md#the-people-of-a-server) does that for you: `bot.Bot(cache=cache.Cache(members=True))`. To get all of them, your bot needs the intent `GUILD_MEMBERS`.
 
 The name `GUILD_CREATE` is a bit confusing, because no server was created. It means "this server is there now". There are three reasons for it:
 
@@ -213,7 +213,7 @@ The name `GUILD_CREATE` is a bit confusing, because no server was created. It me
 2. The bot was added to a new server.
 3. The server was away, because a part of Discord was broken, and it is back.
 
-This means for your code: in a handler for [`events.Ready`][phobos.events.Ready], the servers are still empty. If you need their names or channels, let a [cache](../guides/cache.md) remember them, or listen to [`events.GuildCreate`][phobos.events.GuildCreate] instead:
+This means for your code: in a handler for [`events.Ready`][phobos.events.Ready], the servers are still empty. [`bot.Started`][phobos.bot.Started] comes once, when all of them are there. If you need their names or channels, let a [cache](../guides/cache.md) remember them, or listen to [`events.GuildCreate`][phobos.events.GuildCreate] instead:
 
 ```python
 @app.listen()
@@ -259,11 +259,11 @@ Only Discord packs. What the bot sends is short, and goes out as normal text. Ph
 
 | Limit | What happens above it | What Phobos does |
 | --- | --- | --- |
-| 120 frames in 60 seconds, for each connection | Discord closes the line with code 4008. If it happens again and again, Discord can lock the bot out | sends 110 at most and lets the others wait. The other ten places are for heartbeats |
+| 120 frames in 60 seconds, for each connection | Discord closes the line with code 4008. If it happens again and again, Discord can lock the bot out | sends 110 at most and lets the others wait. The other ten places are for heartbeats. Questions for members get only 90 of them, so a step into a voice channel never waits behind a thousand questions |
 | 4,096 bytes in one frame from the bot | Discord closes the line with code 4002 | raises an [`errors.PayloadTooLargeError`][phobos.errors.PayloadTooLargeError] and sends nothing |
 | 1,000 new sessions in 24 hours, for the whole bot | Discord ends all sessions and resets the token. The owner gets an email | [waits longer and longer](sessions.md#how-long-phobos-waits) between tries |
 | `max_concurrency` new sessions in 5 seconds. This is a number that Discord gives your bot | Discord answers with Invalid Session | starts [shards](sharding.md) in turns |
-| 5 changes of the presence in 20 seconds | Discord's documentation does not say it | nothing, so count them yourself |
+| 5 changes of the presence in 20 seconds | Discord's documentation does not say it | lets the others wait. If several wait, only the newest one goes out |
 | 1 request for all members of the same server in 30 seconds | Discord sends the event `RATE_LIMITED` | gives you [`events.RateLimited`][phobos.events.RateLimited] |
 
 These limits are only for what the bot sends.
@@ -398,11 +398,11 @@ If you want exactly this and not a whole bot, take [`gateway.GatewayClient`][pho
 
 ## Watch the real thing
 
-Phobos can show you all of this in its log. Make your bot with `bot.Bot(token, logs="DEBUG")`, start it, and read along:
+Phobos can show you all of this in its log. Make your bot with `bot.Bot(logs="DEBUG")`, start it, and read along:
 
 ```text
 2026-12-27 02:05:41 DEBUG   asyncio          Using selector: EpollSelector
-2026-12-27 02:05:41 INFO    phobos.bot       Phobos 0.0.3 on Python 3.12.3
+2026-12-27 02:05:41 INFO    phobos.bot       Phobos 0.0.4 on Python 3.12.3
 2026-12-27 02:05:41 INFO    phobos.gateway   Connecting to Discord
 2026-12-27 02:05:41 DEBUG   phobos.gateway   The event READY came
 2026-12-27 02:05:41 INFO    phobos.gateway   Connected to Discord

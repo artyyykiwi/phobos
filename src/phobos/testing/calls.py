@@ -1,6 +1,7 @@
 """Writes down what a command asks of Discord."""
 
 from collections.abc import AsyncGenerator
+import datetime
 import functools
 import inspect
 import types
@@ -12,33 +13,53 @@ from phobos import errors
 from phobos import layouts
 from phobos import models
 
-_CALLS: Final = tuple(
-    name for name in dir(models.ModelCalls) if name[0] != "_"
+_QUESTIONS: Final = (
+    "download",
+    "fetch_",
+    "get_",
+    "list_",
+    "messages_",
+    "search_",
 )
-"""Everything that the methods of models can call."""
-
-_QUESTIONS: Final = frozenset(
-    name
-    for name in _CALLS
-    if name.startswith(("fetch_", "get_", "list_", "messages_", "search_"))
-    or not inspect.iscoroutinefunction(getattr(models.ModelCalls, name))
-)
-"""Those that change nothing. Nobody makes one without a need for the
-answer. All calls for an `async for` are here.
+"""How the calls begin that change nothing. Nobody makes one without a
+need for the answer.
 """
 
-_WITH_A_MESSAGE: Final = frozenset(
-    {"edit_message", "send", "start_forum_thread"}
-)
-"""Those that carry a message. It is always the last one without a name.
+_WITH_A_MESSAGE: Final[dict[str, frozenset[str]]] = {
+    "edit_message": frozenset(),
+    "send": frozenset({"reply_to", "stickers", "tts"}),
+    "start_forum_thread": frozenset(
+        {
+            "applied_tags",
+            "auto_archive_duration",
+            "rate_limit_per_user",
+            "reason",
+            "stickers",
+        }
+    ),
+}
+"""Those that carry a message.
+
+With them are the words that say something about the call. Every other
+word is a part of the message, or it is wrong.
 """
+
+_PLACES: Final[dict[str, tuple[str, ...]]] = {
+    "edit_message": ("channel_id", "message_id", "message"),
+    "send": ("channel_id", "message"),
+    "start_forum_thread": ("channel_id", "name", "message"),
+}
+"""The names of what stands there without one."""
 
 _LEFT_OUT: Final[dict[str, object]] = {
     "after": None,
     "before": None,
     "most": None,
+    "poll": None,
+    "previews": None,
     "reason": None,
     "reply_to": None,
+    "silent": False,
     "stickers": [],
     "tts": False,
 }
@@ -81,10 +102,12 @@ class FakeRESTClient:
     `guild.fetch_roles()` fails, and all other calls return None.
 
     A message that is too long or empty raises an error, as it does
-    without a test, and is not in `calls`.
+    without a test, and is not in `calls`. So does a time without a time
+    zone.
 
     To link an object of your own, use `connect` of this class, not
-    `models.connect`. The class itself has none of the calls.
+    `models.connect`. The class itself has none of the calls. A function
+    that takes a whole `restful.RESTClient` gets it from `make_client`.
     """
 
     def __init__(self, *, guild_id: int | None = None) -> None:
@@ -110,15 +133,10 @@ class FakeRESTClient:
             guild = models.Guild(id=models.Snowflake(guild_id))
             self.answers["get_guild"] = guild
         self._guild_id = guild_id
-        self._client = cast(
-            models.ModelCalls,
-            types.SimpleNamespace(
-                **{
-                    name: functools.partial(self._find_kind(name), name)
-                    for name in _CALLS
-                }
-            ),
-        )
+        self._kind: type[Any] = models.ModelCalls
+        """Whose calls these are."""
+
+        self._client: models.ModelCalls = self._make_calls()
 
     def connect[T](self, thing: T) -> T:
         """Returns a copy whose methods end up in `calls`.
@@ -129,13 +147,48 @@ class FakeRESTClient:
         """
         if isinstance(thing, msgspec.Struct):
             return models.connect(thing, self._client, guild_id=self._guild_id)
-        if _is_list(thing):
+        if is_list(thing):
             return cast(T, type(thing)(map(self.connect, thing)))
         return thing
 
+    def make_client[T](self, kind: type[T]) -> T:
+        """Returns what stands in for the whole client of a bot.
+
+        Every call of it ends up in `calls` too. `run` and `say` give it
+        to a command that asks for `shared.Shared[restful.RESTClient]`.
+        Only for a function that you call yourself, write this:
+
+            rest = context.rest.make_client(restful.RESTClient)
+            await welcome(event, rest)
+
+        Args:
+            kind: `restful.RESTClient`, or a class that extends it.
+
+        Raises:
+            ValueError: This class is no client.
+        """
+        if not is_client(kind):
+            raise ValueError(
+                f"{kind!r} cannot make the calls of Discord. Write "
+                "make_client(restful.RESTClient)."
+            )
+        self._kind = kind
+        return cast(T, self._make_calls())
+
+    def _make_calls(self) -> Any:  # noqa: ANN401
+        """Returns an object with all calls, and nothing else."""
+        known = {
+            name: functools.partial(self._find_kind(name), name)
+            for name in _list_calls(self._kind)
+        }
+        if "send_message" in known:
+            # The real one is a short name for `send` too.
+            known["send_message"] = known["send"]
+        return types.SimpleNamespace(**known)
+
     def _find_kind(self, name: str) -> Any:  # noqa: ANN401
         """Returns what a call does: it answers once, or many times."""
-        if inspect.iscoroutinefunction(getattr(models.ModelCalls, name)):
+        if inspect.iscoroutinefunction(getattr(self._kind, name)):
             return self._answer
         return self._answer_often
 
@@ -144,7 +197,8 @@ class FakeRESTClient:
     ) -> object:
         """Answers a call that returns one object, or a list."""
         if name in _WITH_A_MESSAGE:
-            _check(arguments[-1], options)
+            named = dict(zip(_PLACES[name], arguments, strict=False))
+            _check(name, named | options)
         self._write_down(name, arguments, options)
         return self._find_answer(name)
 
@@ -169,6 +223,7 @@ class FakeRESTClient:
             if value is not msgspec.UNSET
             and not (key in _LEFT_OUT and value == _LEFT_OUT[key])
         }
+        _check_times(given)
         self.calls.append(Call(name=name, arguments=arguments, options=given))
 
     def _find_answer(self, name: str) -> Any:  # noqa: ANN401
@@ -179,14 +234,19 @@ class FakeRESTClient:
                 command that catches `PhobosError` must not hide that.
             Exception: The answer itself is an error.
         """
+        known = _list_calls(self._kind)
         for written in self.answers:
-            if written not in _CALLS:
+            if written not in known:
                 raise ValueError(
-                    f"`answers` has {written!r}, but no method of a model "
-                    f"makes such a call. The one right now is {name!r}."
-                    f"{errors.did_you_mean(written, _CALLS)}"
+                    f"`answers` has {written!r}, but there is no such call. "
+                    f"The one right now is {name!r}."
+                    f"{errors.did_you_mean(written, known)}"
                 )
-        if name in _QUESTIONS and name not in self.answers:
+        # What an `async for` uses is always a question.
+        is_question = name.startswith(_QUESTIONS) or (
+            self._find_kind(name) == self._answer_often
+        )
+        if is_question and name not in self.answers:
             raise ValueError(
                 f"{name} asks Discord for something, and the test gives no "
                 f"answer. {_advise(name)}"
@@ -195,6 +255,15 @@ class FakeRESTClient:
         if isinstance(answer, Exception):
             raise answer
         return self.connect(answer)
+
+
+def is_client(kind: type[object]) -> bool:
+    """Whether a class can make the calls of Discord.
+
+    It is `restful.RESTClient`, or extends it. An import of that one
+    would load `aiohttp`, which no test of a command needs.
+    """
+    return _list_calls(models.ModelCalls) <= _list_calls(kind)
 
 
 def explain(error: Exception, rest: FakeRESTClient) -> None:
@@ -213,15 +282,49 @@ def explain(error: Exception, rest: FakeRESTClient) -> None:
         )
 
 
-def _check(message: Any, options: dict[str, Any]) -> None:  # noqa: ANN401
+def _check(name: str, given: dict[str, Any]) -> None:
     """Refuses a message as the real client does, before it is sent.
 
     Raises:
         errors.InvalidMessageError: Discord would refuse it.
+        ValueError: The call has no argument with such a name.
     """
-    if isinstance(message, str):
-        message = layouts.Message(content=message)
-    layouts.check(message, stickers=options.get("stickers", ()))
+    message = given.get("message", "")
+    own = _WITH_A_MESSAGE[name]
+    about = {*_PLACES[name], *own}
+    parts = {key: value for key, value in given.items() if key not in about}
+    layouts.check_words(name, parts, *sorted(own))
+    layouts.check(
+        layouts.join(message, **parts),
+        stickers=given.get("stickers", ()),
+        edits="message" if name == "edit_message" else None,
+    )
+
+
+def _check_times(options: dict[str, object]) -> None:
+    """Refuses a time as the real client does, with the same words.
+
+    An import of `restful` would load `aiohttp`. See `is_client`.
+
+    Raises:
+        ValueError: A time has no time zone.
+    """
+    for name, value in options.items():
+        parts: tuple[object, ...] = (value,)
+        if isinstance(value, msgspec.Struct):  # Such as a rule for events.
+            parts = msgspec.structs.astuple(value)
+        for part in parts:
+            if isinstance(part, datetime.datetime) and part.tzinfo is None:
+                raise ValueError(
+                    f"The time in `{name}` has no time zone, so nobody knows "
+                    "which moment it means. "
+                    "`datetime.datetime.now(datetime.UTC)` has one."
+                )
+
+
+def _list_calls(kind: type[object]) -> frozenset[str]:
+    """Returns the names of all that a client of this class can do."""
+    return frozenset(name for name in dir(kind) if name[0] != "_")
 
 
 def _advise(name: str) -> str:
@@ -229,6 +332,6 @@ def _advise(name: str) -> str:
     return f'Write context.rest.answers["{name}"] = ... in the test.'
 
 
-def _is_list(value: object) -> TypeGuard[list[Any] | tuple[Any, ...]]:
+def is_list(value: object) -> TypeGuard[list[Any] | tuple[Any, ...]]:
     """Whether it holds several objects, for all type checkers."""
     return isinstance(value, list | tuple)

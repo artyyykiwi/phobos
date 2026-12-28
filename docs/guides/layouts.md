@@ -12,19 +12,37 @@ await channel.send("Hello!")
 await message.reply("Hello!")
 ```
 
-For more than text, build a [`layouts.Message`][phobos.layouts.Message]. All of these calls take it in the place of the text:
+Everything else has a name. An embed can also stand in the place of the text, or you leave the text out:
 
 ```python
-hello = layouts.Message(
-    content="**Hello** from Mars!",
-    embeds=[layouts.Embed(title="Weather", description="Dusty")],
-)
-await context.respond(hello)
+weather = layouts.Embed("Weather", "Dusty")
+await channel.send("**Hello** from Mars!", embeds=[weather])
+await channel.send(weather)
 ```
 
-The names in front of the values are needed: `content="Hello"`, not only `"Hello"`. A message has so many parts that nobody would know the right order.
+| You write | It adds |
+| --- | --- |
+| `embeds=[...]` | [frames with a colored bar](#an-embed) |
+| `files=[...]` | [files and pictures](#files-and-pictures) |
+| `components=[...]` | [buttons and menus](components.md) |
+| `poll=...` | [a poll](#a-poll) |
+| `mentions=...` | [whom it pings](#whom-a-message-pings) |
+| `silent=True`, `previews=False` | [less noise](#no-sound-and-no-preview) |
+
+Answers, channels, people and [webhooks](webhooks.md) all take the same words. So do the calls that change a message. To build a message in one place and send it in another, make a [`layouts.Message`][phobos.layouts.Message] with these words. It stands in the place of the text, as [below](#change-a-message).
 
 There are two kinds of messages. A classic one has text, embeds, files, a poll and rows of buttons, always in the same order. A [layout](#a-layout) is built of parts, and you choose the order.
+
+### No sound and no preview
+
+```python
+await channel.send("Good night.", silent=True)
+await channel.send("https://example.com", previews=False)
+```
+
+With `silent=True`, the message arrives, but no phone rings. Only a new message can be silent, and not a change. If a command took more than two seconds, it comes too late: "thinking" is a message already.
+
+With `previews=False`, Discord shows no preview of the links. It would hide your own embeds too, so the two do not go together. `await sent.edit("...", previews=True)` shows the previews again, and an edit that brings an embed does so by itself.
 
 ## An embed
 
@@ -32,66 +50,57 @@ An embed is a frame with a colored bar at the side. It stands below the text of 
 
 ```python
 report = layouts.Embed(
-    title="Curiosity",
+    "Curiosity",
+    "The rover is on its way.",
     url="https://example.com/curiosity",
-    description="The rover is on its way.",
-    color=0xDD88CC,
+    color=layouts.Color.GREEN,
     fields=[
-        layouts.Field(name="Speed", value="4 cm/s", inline=True),
-        layouts.Field(name="Battery", value="80 %", inline=True),
+        layouts.Field("Speed", "4 cm/s", inline=True),
+        layouts.Field("Battery", "80 %", inline=True),
     ],
     thumbnail="https://example.com/rover.png",
-    footer=layouts.Footer(text="Seen from orbit"),
+    footer="Seen from orbit",
     timestamp=datetime.datetime.now(datetime.UTC),
 )
-await channel.send(layouts.Message(embeds=[report]))
+await channel.send(report)
 ```
 
 You need none of these parts, but an embed without any text or picture is nothing that Discord can show. Two fields with `inline=True` stand next to each other. `thumbnail` is the small picture in the corner, and `image` is the large one below. [`layouts.Embed`][phobos.layouts.Embed] lists everything.
 
-A color is a number. Take the code from any color picker, and write `0x` in the place of the `#`.
+A color is a number. [`layouts.Color`][phobos.layouts.Color] has some with a name. For any other, take the code from a color picker, and write `0x` in the place of the `#`: `color=0xDD88CC`.
 
 ## Files and pictures
 
-A picture on the web needs only its address. To send a file of your own, read it and give it a name:
+A picture on the web needs only its address. To send a file of your own, take it from the disk:
 
 ```python
-data = pathlib.Path("map.png").read_bytes()
-file = layouts.File(name="map.png", data=data, description="A map")
-await channel.send(layouts.Message(content="Here.", files=[file]))
+file = layouts.File.from_path("map.png", description="A map")
+await channel.send("Here.", files=[file])
 ```
 
-The `description` is read aloud to people who cannot see the picture. A message takes up to 10 files. [How large they can be](../how-it-works/rest.md#files) depends on the server.
-
-A file does not have to exist on your disk. `data` takes any `bytes`, for example a picture that your code has just drawn.
+The `description` is read aloud to people who cannot see the picture. With `spoiler=True`, the file stays hidden until someone clicks on it. `layouts.File("map.png", data)` takes any `bytes`, for example a picture that your code has just drawn. A message takes up to 10 files, and [how large they can be](../how-it-works/rest.md#files) depends on the server.
 
 To show your own file inside an embed or a layout, write `attachment://` and its name:
 
 ```python
-file = layouts.File(name="map.png", data=data)
-embed = layouts.Embed(title="The map", image="attachment://map.png")
-await channel.send(layouts.Message(embeds=[embed], files=[file]))
+file = layouts.File.from_path("map.png")
+embed = layouts.Embed("The map", image="attachment://map.png")
+await channel.send(embed, files=[file])
 ```
 
 ## A layout
 
-A layout has no text and no embeds. You stack parts, and buttons can stand in the middle. In the drawing, everything has the name of the function that makes it:
+A layout has no embeds. You stack parts, and buttons can stand in the middle. In the drawing, everything has the name of the function that makes it:
 
 <figure class="diagram">
 --8<-- "docs/assets/diagrams/layout-parts.svg"
 </figure>
 
-And this is the code for such a message:
+And this is the code for such a message. A text needs no function:
 
 ```python
-website = models.Button(
-    label="More",
-    url="https://example.com",
-    style=models.ButtonStyle.LINK,
-)
-
-base = layouts.layout(
-    layouts.text("# News from Mars"),
+news = layouts.layout(
+    "# News from Mars",
     layouts.box(
         layouts.section(
             "**Curiosity** has found water.",
@@ -100,11 +109,11 @@ base = layouts.layout(
         ),
         layouts.separator(),
         layouts.picture("https://example.com/lake.png"),
-        color=0x55DD99,
+        color=layouts.Color.GREEN,
     ),
-    layouts.row(website),
+    layouts.row(layouts.link("More", "https://example.com")),
 )
-await channel.send(base)
+await channel.send(news)
 ```
 
 | Function | What it makes |
@@ -116,6 +125,7 @@ await channel.send(base)
 | [`layouts.picture`][phobos.layouts.picture] | A picture: small beside a section, and large in a layout or a box. |
 | [`layouts.separator`][phobos.layouts.separator] | Space between two parts, with a line or without. |
 | [`layouts.row`][phobos.layouts.row] | Up to five buttons, or one menu. |
+| [`layouts.link`][phobos.layouts.link] | A button that opens a website. |
 
 With `spoiler=True`, a box or a picture stays hidden until someone clicks on it.
 
@@ -127,7 +137,7 @@ class Rover(models.Model, frozen=True, kw_only=True):
 
 
 @app.button("call", "Call home", Rover)
-async def call(context: interactions.Context, state: Rover) -> None:
+async def call(context: bot.Context, state: Rover) -> None:
     await context.respond(f"Rover {state.number} comes home.")
 
 
@@ -154,23 +164,19 @@ overview = layouts.layout(
 
 The last line matters when you change messages. Discord turns a classic message into a layout, but not back.
 
-Stickers do not stand in the `layouts.Message` but in the call: `await channel.send("", stickers=[sticker_id])`. It takes up to three from the same server. Webhooks and answers to commands cannot send any.
+Stickers stand in the call and not in a `layouts.Message`: `await channel.send(stickers=[sticker_id])`. It takes up to three from the same server. Webhooks and answers to commands cannot send any.
 
 ### Parts without a function
 
-Discord has more parts than the seven functions. Take them from `models`, and put them between the others. This shows two pictures next to each other, a file to download, and a text that people open with a click:
+Discord has more parts than these functions. Take them from `models`, and put them between the others. This shows two pictures next to each other, a file to download, and a text that people open with a click:
 
 ```python
-def show(url: str) -> models.MediaGalleryItem:
-    """Makes one picture of a gallery."""
-    return models.MediaGalleryItem(media=models.Media(url=url))
-
-
+urls = ["https://example.com/north.png", "https://example.com/south.png"]
 more = layouts.layout(
     models.MediaGallery(
-        items=(
-            show("https://example.com/north.png"),
-            show("https://example.com/south.png"),
+        items=tuple(
+            models.MediaGalleryItem(media=models.Media(url=url))
+            for url in urls
         )
     ),
     models.File(file=models.Media(url="attachment://log.txt")),
@@ -182,45 +188,62 @@ more = layouts.layout(
             ),
         )
     ),
-    files=[layouts.File(name="log.txt", data=b"Sol 1: dust")],
+    files=[layouts.File("log.txt", b"Sol 1: dust")],
 )
 ```
 
-A `models.CollapsibleItem` holds the same parts as a box, but no other `models.Collapsible`. `layouts.picture` does not work there either, so use a `models.MediaGallery`, as above.
+A `models.CollapsibleItem` holds the same parts as a box, but no other `models.Collapsible`. Here a text needs `layouts.text`. `layouts.picture` does not work there, so use a `models.MediaGallery`, as above.
 
 ## A poll
 
 ```python
 poll = layouts.Poll(
-    question="Where do we land?",
-    answers=["Jezero", "Gale", "Somewhere flat"],
-    hours=48,
+    "Where do we land?", ["Jezero", "Gale", "Somewhere flat"], hours=48
 )
-sent = await channel.send(layouts.Message(poll=poll))
+sent = await channel.send(poll=poll)
 ```
 
 A poll has up to 10 answers and lasts up to 32 days. With `multiple=True`, people can pick several. Nobody can change a poll after it was sent, but `await sent.end_poll()` ends it early.
 
 ## Names, times and Markdown
 
-In a text, Discord reads the same signs as when you write yourself: `**bold**`, `*slanted*`, `||hidden||`, and `- ` in front of each line of a list. This is called Markdown. If you want to see the sign itself, put a `\` in front of it.
+In a text, Discord reads the same signs as when you write yourself: `**bold**`, `*slanted*`, `||hidden||`, and `- ` in front of each line of a list. This is called Markdown.
 
-People, channels and roles have a text that Discord shows as a name to click on. It is called `mention`, and an emoji of a server has one too:
-
-```python
-await context.respond(
-    f"{context.user.mention}, go to {channel.mention} and ask for "
-    f"{role.mention}."
-)
-```
-
-For a time, write the seconds since 1970 between `<t:` and `>`. Everybody then sees it in their own time zone and language. With `:R` at the end, it reads like "in 2 hours". `:t` shows only the time, and `:D` only the date:
+People, channels, roles and the emojis of a server write themselves into a text. Discord shows a name to click on:
 
 ```python
-start = datetime.datetime.now(datetime.UTC) + datetime.timedelta(hours=2)
-seconds = int(start.timestamp())
-await channel.send(f"We start <t:{seconds}:R>, at <t:{seconds}:t>.")
+await context.respond(f"{context.user}, go to {channel} and ask for {role}.")
 ```
+
+A person in the text gets a ping. For the name alone, write `context.user.display_name`.
+
+The part [`markdown`](../reference/markdown.md) does what is easy to get wrong by hand:
+
+| You write | People see |
+| --- | --- |
+| `markdown.time(start, "relative")` | "in 2 hours". It changes by itself |
+| `markdown.time(start)` | the date and the time, in their own language and time zone |
+| `markdown.escape(name)` | the text as it is, also with a `*` or a `_` in it |
+| `markdown.link("Website", url)` | a word that leads to a page. With `preview=False`, this link has no preview |
+| `markdown.code_block(text, "python")` | code in a frame, whatever signs are in it |
+
+```python
+name = markdown.escape(context.user.display_name)
+start = datetime.timedelta(hours=2)
+await channel.send(f"{name} starts {markdown.time(start, 'relative')}.")
+```
+
+`start` is a time with a time zone, or how long it is from now. Use `markdown.escape` for every name and text that comes from people. Otherwise, a name such as `_ada_` looks wrong, and somebody can hide a link behind other words. It does not decide who gets a ping. The next part does.
+
+A message has space for 2,000 characters. `markdown.split` cuts a longer text into pieces, at the end of a line if it can:
+
+```python
+story = "Once upon a time, there was a rover.\n" * 100
+for part in markdown.split(story):
+    await channel.send(part)
+```
+
+For a very long text, a file is kinder than twenty messages.
 
 ## Whom a message pings
 
@@ -229,11 +252,9 @@ A bot often repeats what somebody has written. What if that is `@everyone`? With
 If you do want to ping a role, say which one:
 
 ```python
-news = layouts.Message(
-    content=f"{role.mention} There is news!",
-    mentions=layouts.Mentions(roles=[role.id]),
+await channel.send(
+    f"{role} There is news!", mentions=layouts.Mentions(roles=[role.id])
 )
-await channel.send(news)
 ```
 
 [`layouts.Mentions`][phobos.layouts.Mentions] has two more: `everyone=True` for `@everyone` and `@here`, and `users=False` for a message that pings nobody. With `users=[...]`, only these IDs get a ping. For `@everyone` and most roles, the bot also needs the permission to mention everyone. In code, it is `MENTION_EVERYONE`.
@@ -247,15 +268,16 @@ sent = await channel.send("Loading ...")
 await sent.edit("Done.")
 ```
 
-After a click on a button, `context.update` does the same with its message.
+After a click on a button, `context.update` does the same with its message. What `context.respond` returns has an [`edit`](commands.md#change-an-answer-or-take-it-back) too.
 
 A changed message looks exactly like the new one. Everything that you leave out goes away: embeds, buttons and files too. So build the whole message again and not only the new part. A function that returns a `layouts.Message` is good for this:
 
 ```python
 def build_score(points: int) -> layouts.Message:
     """Builds the whole message for a score."""
-    embed = layouts.Embed(title="Score", description=str(points))
-    return layouts.Message(embeds=[embed])
+    score = layouts.Embed("Score", str(points))
+    rules = layouts.link("Rules", "https://example.com/rules")
+    return layouts.Message(embeds=[score], components=[rules])
 
 
 sent = await channel.send(build_score(0))
@@ -285,37 +307,29 @@ def test_the_score_fits() -> None:
 
 ## What goes wrong
 
+### `There is no argument 'embed' here. Did you mean embeds?`
+
+All these words are plural, also for one thing: `embeds=[card]`, `files=[file]`.
+
 ### `content: 2001 characters, the limit is 2000`
 
-The whole error starts with `Discord would refuse this message.` Nothing was sent. Make the text shorter, send it as a file, or show it in [pages that people can turn](components.md#pages-to-turn).
+The whole error starts with `Discord would refuse this message.` Nothing was sent. Make the text shorter, [split it](#names-times-and-markdown), send it as a file, or show it in [pages that people can turn](components.md#pages-to-turn).
 
 ### `it is empty, so give it some content`
 
 The text is empty or has only spaces. This often happens when the text comes from a variable. Print it first.
 
-### `a layout cannot hold content too, so use layouts.text, layouts.box and layouts.row for them`
+### `a layout cannot hold embeds too, so use layouts.text, layouts.box and layouts.row for them`
 
-A message is classic or a layout, but never both. Put the text into `layouts.text`.
+A message is classic or a layout, but never both. Put everything into the layout. `layouts.box cannot stand in components, only in layouts.layout` means the same: there is a box beside a normal text.
 
-### `TypeError: Extra positional arguments provided`
+### `Extra positional arguments provided`
 
-A name is missing. Write `layouts.Message(content="Hello")` and `layouts.Embed(title="Hello")`.
+A name is missing. Write `layouts.Message("Hello", embeds=[report])`. Only the first values can stand without one: the text of a message, and the title and the description of an embed.
 
-### `AttributeError: 'int' object has no attribute 'strip'`
+### `this Embed came from Discord, and nobody can send it again as it is`
 
-A part of your message is a number, but it has to be a text. Write `value=str(points)`.
-
-### `embed timestamp: it has no time zone`
-
-Write `datetime.datetime.now(datetime.UTC)` and not `datetime.datetime.now()`.
-
-### `a button cannot stand in layouts.layout, only in layouts.row or layouts.section(beside=...)`
-
-Every part has its places. The error names the right ones.
-
-### `layouts.layout cannot hold str. Use parts such as layouts.text(...)`
-
-A text alone is no part. Write `layouts.text("Hello")`. A list is no part either, so write `layouts.row(yes, no)` and not `layouts.row([yes, no])`. If you already have a list, put a `*` in front of it: `layouts.layout(*parts)`.
+The embeds in `message.embeds` are only for reading. Build a `layouts.Embed` with the parts that you need.
 
 ### `400, code 50035. Invalid Form Body`
 
@@ -323,11 +337,11 @@ Here, Phobos saw no problem, but Discord did. The text behind it names the part.
 
 - You tried to change a layout into a classic message. Send a new message, or build the change as a layout too.
 - An embed is empty, or one of its fields has an empty name or value.
-- The address of a picture does not start with `https://` or `attachment://`.
+- The address of a picture in a layout does not start with `https://` or `attachment://`. In an embed, Phobos finds that itself.
 
 ### The picture does not show
 
-Is the name behind `attachment://` exactly the name of the file? A path such as `images/map.png` does not work. In a layout, a file also needs a part that names it.
+Is the name behind `attachment://` exactly the name of the file? A path such as `images/map.png` does not work. For an embed, Phobos looks at the name before it sends anything. In a layout, a file also needs a part that names it.
 
 ### The role gets no ping
 

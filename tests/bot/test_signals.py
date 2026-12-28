@@ -440,12 +440,13 @@ async def leave() -> None:
 def test_leaving_the_program_in_a_task_still_ends_the_bot_completely() -> None:
     app = bot.Bot(bot_room.TOKEN)
     notes: list[str] = []
+    tasks: list[asyncio.Task[None]] = []
 
     async def prepare() -> None:
         await app.plugins.load(bot_room.Noted("first", notes))
-        task = asyncio.create_task(leave())
+        tasks.append(asyncio.create_task(leave()))
         try:
-            await fake_discord.until(task.done)
+            await fake_discord.until(tasks[0].done)
             await fake_discord.until(lambda: False)
         except asyncio.CancelledError:
             notes.append("stops")
@@ -456,6 +457,9 @@ def test_leaving_the_program_in_a_task_still_ends_the_bot_completely() -> None:
 
     assert info.value.code == 3
     assert notes == ["first loads", "stops", "first unloads"]
+    # Nobody else asks for it. Without this, Python would complain much
+    # later, in the log of another test.
+    assert isinstance(tasks[0].exception(), SystemExit)
 
 
 async def cancel_all() -> None:

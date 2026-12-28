@@ -10,11 +10,13 @@ from typing import Final
 import urllib.parse
 
 import aiohttp
+import msgspec
 
 import phobos
 from phobos import errors
 from phobos import models
 from phobos.restful import calls
+from phobos.restful import downloads
 from phobos.restful import gates
 from phobos.restful import limits
 from phobos.restful import responses
@@ -30,6 +32,9 @@ PAUSES: Final = (0.5, 1.0, 2.0)
 
 LONGEST_READ: Final = 30.0
 """How many seconds Discord may be silent."""
+
+_LONGEST_REASON: Final = 512
+"""How many characters the reason in an audit log can have."""
 
 _NEVER_SENT: Final = (
     aiohttp.ClientConnectorError,
@@ -197,6 +202,7 @@ class Transport:
             errors.UnreachableError: The connection failed.
             errors.NotConnectedError: The client is not open.
         """
+        call = _shorten_reason(call)
         pauses = iter(PAUSES)
         may_be_done = False  # Whether an earlier try may have arrived.
         if deadline is None:
@@ -248,6 +254,20 @@ class Transport:
             _log.warning("%s Trying again in %.1f s.", problem, pause)
             await asyncio.sleep(pause)
             may_be_done = may_be_done or may_have_arrived
+
+    async def download(self, url: str, *, most: int) -> bytes:
+        """Loads a file from Discord, without saying who asks.
+
+        The limits are only for the API, so it waits for none of them.
+
+        Raises:
+            errors.HTTPError: The file is not there.
+            errors.PayloadTooLargeError: It is larger than `most`.
+            errors.UnreachableError: The connection failed.
+            errors.NotConnectedError: The client is not open.
+            ValueError: This is no address of a file on Discord.
+        """
+        return await downloads.load(self._connections.session, url, most=most)
 
     async def _try(
         self, call: calls.Call, deadline: float
@@ -335,7 +355,7 @@ class Transport:
 
     def _write_headers(self, call: calls.Call) -> dict[str, str]:
         headers: dict[str, str] = {}
-        if call.reason is not None:
+        if call.reason:
             headers["X-Audit-Log-Reason"] = urllib.parse.quote(call.reason)
         # The token comes last, because broken text can raise above, and
         # some tools print the variables of a function that failed. A
@@ -353,6 +373,26 @@ def authorize(kind: str, token: models.Secret) -> models.Secret:
         token: The token.
     """
     return models.Secret(f"{kind} {token.reveal()}")
+
+
+def _shorten_reason(call: calls.Call) -> calls.Call:
+    """Cuts a reason that is too long for Discord.
+
+    It often comes from a person who used a command. A ban must not fail
+    because somebody wrote too much. An empty reason is none.
+    """
+    reason = call.reason or ""
+    if not reason.strip():
+        reason = ""
+    if len(reason) > _LONGEST_REASON:
+        _log.warning(
+            "%s: the reason has %d characters. The audit log takes %d, so "
+            "the rest is cut off.",
+            call.route,
+            len(reason),
+            _LONGEST_REASON,
+        )
+    return msgspec.structs.replace(call, reason=reason[:_LONGEST_REASON])
 
 
 def _write_again(error: errors.HTTPError, call: str) -> errors.HTTPError:

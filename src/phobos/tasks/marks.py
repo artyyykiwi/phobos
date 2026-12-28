@@ -3,44 +3,57 @@
 from collections.abc import Callable, Coroutine
 import datetime
 import inspect
-from typing import Any, Protocol, overload
+from typing import Any, Protocol, Unpack
 
 from phobos.tasks import schedules
 from phobos.tasks import timers
 
 _MARK = "__phobos_schedules__"
 
+type _MakeTimer = Callable[
+    [schedules.Schedule, Callable[..., Coroutine[Any, Any, object]]],
+    timers.Timer,
+]
+
 
 class Marker(Protocol):
-    """Marks an `async def` that needs nothing, or only `self`."""
+    """Marks an `async def` that needs nothing, or only `self`.
 
-    @overload
-    def __call__[R](
-        self, function: Callable[[], Coroutine[Any, Any, R]], /
-    ) -> Callable[[], Coroutine[Any, Any, R]]: ...
-    @overload
-    def __call__[S, R](
-        self, method: Callable[[S], Coroutine[Any, Any, R]], /
-    ) -> Callable[[S], Coroutine[Any, Any, R]]: ...
-    def __call__(self, function: Any, /) -> Any:
+    In a plugin, it can also ask for shared values. A type checker sees
+    no difference between those and other parameters, so a wrong one
+    shows up only when the plugin loads.
+    """
+
+    def __call__[**P, R](
+        self, function: Callable[P, Coroutine[Any, Any, R]], /
+    ) -> Callable[P, Coroutine[Any, Any, R]]:
         """Returns the same function."""
         ...
 
 
-def every(interval: datetime.timedelta) -> Marker:
+def every(
+    interval: datetime.timedelta | None = None,
+    **settings: Unpack[schedules.EverySettings],
+) -> Marker:
     """Marks a method or a function that runs again and again.
 
     Nothing runs until a plugin loads it, or until you start what
     `find_timers` returns.
 
+    Example:
+        @tasks.every(minutes=10)
+        async def save(self) -> None: ...
+
     Args:
-        interval: The time from one start to the next one. The first run
-            comes after one interval.
+        interval: The time from one start to the next one. Or write it
+            in words, such as `minutes=10`.
+        **settings: The words, and `now=True` for a first run at once.
+            See `EverySettings`.
 
     Raises:
-        ValueError: The interval is impossible.
+        ValueError: The interval is impossible, or it is missing.
     """
-    return _mark(schedules.Every(interval))
+    return _mark(schedules.Every(interval, **settings))
 
 
 def daily(time: datetime.time) -> Marker:
@@ -59,7 +72,9 @@ def daily(time: datetime.time) -> Marker:
     return _mark(schedules.Daily(time))
 
 
-def find_timers(owner: object) -> list[timers.Timer]:
+def find_timers(
+    owner: object, *, make: _MakeTimer = timers.Timer
+) -> list[timers.Timer]:
     """Returns a new timer for each mark. None of them runs yet.
 
     A method that replaces a marked one keeps its marks, unless it has
@@ -67,6 +82,8 @@ def find_timers(owner: object) -> list[timers.Timer]:
 
     Args:
         owner: An object with marked methods, or one marked function.
+        make: Makes a timer of a schedule and a function, if it should
+            not be a `Timer`. A plugin fills in shared values this way.
 
     Raises:
         ValueError: This is a class, or a method needs an argument.
@@ -78,7 +95,7 @@ def find_timers(owner: object) -> list[timers.Timer]:
         )
     if inspect.iscoroutinefunction(owner):
         found = getattr(owner, _MARK, ())
-        return [timers.Timer(schedule, owner) for schedule in found]
+        return [make(schedule, owner) for schedule in found]
     marks = {
         name: found
         for kind in reversed(type(owner).__mro__)
@@ -86,7 +103,7 @@ def find_timers(owner: object) -> list[timers.Timer]:
         if (found := getattr(value, _MARK, ()))
     }
     return [
-        timers.Timer(schedule, getattr(owner, name))
+        make(schedule, getattr(owner, name))
         for name, found in marks.items()
         for schedule in found
     ]

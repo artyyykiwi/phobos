@@ -6,6 +6,8 @@ Every command, button, menu and form gets a `context`. It knows who did somethin
 
 ## ::: phobos.interactions.InteractionContext
 
+## ::: phobos.interactions.Answer
+
 ## For type hints and tools
 
 ### ::: phobos.interactions.AnswerCalls

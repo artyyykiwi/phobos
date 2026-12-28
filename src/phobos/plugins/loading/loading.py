@@ -2,12 +2,14 @@
 
 import asyncio
 import logging
+from typing import Any
 
 from phobos import hooks as hooks_lib
 from phobos import interactions
 from phobos import tasks
 from phobos.plugins import base
 from phobos.plugins import scopes
+from phobos.plugins import timers
 from phobos.plugins.loading import mistakes
 from phobos.plugins.running import cleaning
 from phobos.plugins.running import turns as turns_lib
@@ -68,6 +70,10 @@ class LoadedPlugin:
     def has_ended(self) -> bool:
         """Whether its task is over, for example with its event loop."""
         return self._home is not None and self._home.done()
+
+    def lives_in(self, task: asyncio.Task[Any]) -> bool:
+        """Whether this task opens everything, and closes it again."""
+        return task is self._home
 
     async def start(self) -> None:
         """Loads the plugin. After an error, nothing of it is left.
@@ -194,7 +200,7 @@ class LoadedPlugin:
         for command in commands:
             scope.add(command)
         plugin.collected_parts.start(scope)
-        for timer in tasks.find_timers(plugin):
+        for timer in tasks.find_timers(plugin, make=timers.make_timer):
             scope.add_timer(timer)
 
     async def _finish_uses(self, _: BaseException | None) -> None:

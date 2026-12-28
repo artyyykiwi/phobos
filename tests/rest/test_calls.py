@@ -53,7 +53,9 @@ WRITTEN_DIFFERENTLY = {
     "start_forum_thread",
     "start_thread",
 }
-"""They take a message or answer a person, so they are in `client`."""
+"""They take a message or answer a person, so they are in `client` and
+in `sending`.
+"""
 
 OPTIONS_ONLY_IN_DOCUMENTATION = {
     ("create_channel_invite", "target_users_file"),
@@ -83,6 +85,14 @@ BOXES = {
 TEXTS = {("edit_current_application", "description")}
 """The API description wants an object here. The documentation wants
 text, which is also what comes back.
+"""
+
+SHORT = {
+    ("create_guild_role", "color"),
+    ("modify_guild_role", "color"),
+}
+"""Discord has replaced these fields. Here they are a short way to fill in
+the new one, and `test_values.py` has their tests.
 """
 
 GROUPS = [
@@ -234,7 +244,10 @@ async def test_a_call_is_what_discord_describes(
         for problem in discord_schemas.problems(body, form):
             field = problem.partition(":")[0].removeprefix(".")
             assert (name, field) in TEXTS, problem
-    assert result == read_answer(answer, annotation)
+    expected = read_answer(answer, annotation)
+    assert result == expected
+    # A person is equal to the same person. Here, every field counts.
+    assert models.encode(result) == models.encode(expected)
 
 
 @pytest.mark.parametrize("name", sorted(LISTS))
@@ -391,7 +404,8 @@ class Wanted:
     def _add(self, place: dict[str, Any], field: str, schema: Any) -> None:
         name = self._names.get(field, field)
         if field in self._skipped:
-            assert name not in self._hints
+            is_short = (self._method, field) in SHORT
+            assert name not in self._hints or is_short
             return
         # Here the method must have the option, or this raises.
         annotation = self._hints[name]

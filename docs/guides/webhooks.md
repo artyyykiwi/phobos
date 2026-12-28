@@ -49,16 +49,16 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-That is the whole program. [`restful.WebhookClient`][phobos.restful.WebhookClient] needs only the URL. `name=` is the name that stands above the message. Without it, Discord shows the name of the webhook.
+That is the whole program. [`restful.WebhookClient`][phobos.restful.WebhookClient] needs only the URL. `name=` is the name that stands above the messages. Without it, Discord shows the name of the webhook.
 
 `send` takes the same messages as a bot does, with embeds, files, layouts and polls:
 
 ```python
 async def report(webhook: restful.WebhookClient, log: bytes) -> None:
     """Posts the end of a backup, with its log."""
-    embed = layouts.Embed(title="Backup", color=0x55DD99)
-    file = layouts.File(name="backup.log", data=log)
-    await webhook.send(layouts.Message(embeds=[embed], files=[file]))
+    card = layouts.Embed("Backup", color=layouts.Color.GREEN)
+    file = layouts.File("backup.log", log)
+    await webhook.send(embeds=[card], files=[file])
 ```
 
 [Messages and layouts](layouts.md) shows everything that you can build. One thing is different: the buttons. A click is an event for an app. A webhook that a person made in the settings has no app behind it, so only buttons with a link work there. Discord allows other buttons only in webhooks that belong to an app: those that [your bot has made](#a-webhook-from-your-bot), and those that [somebody gives you with a login](people.md#a-webhook-that-somebody-gives-you).
@@ -100,20 +100,34 @@ There are four more methods. `get_message` reads one of its own messages, `get_w
 
 ## A webhook from your bot
 
-A bot can make webhooks too. It needs the permission Manage Webhooks:
+A bot with the permission Manage Webhooks can make webhooks too. With one, it can write each message under another name and with another picture:
 
 ```python
-hook = await channel.create_webhook(name="News")
-if hook.token is not None:
-    url = "https://discord.com/api/webhooks"
-    url = f"{url}/{hook.id}/{hook.token.reveal()}"
+hook = await channel.create_webhook(name="Bridge")
+async with restful.WebhookClient(hook) as webhook:
+    await webhook.send(
+        "Hello from the other side!",
+        name=user.display_name,
+        avatar_url=user.avatar_url,
+    )
 ```
 
-Discord does not send the URL here, only the token in it. So the code puts the two together. `reveal()` is a warning sign: from here on, the secret is normal text. Never print it. Give it to a `WebhookClient`, or keep it where you keep your other secrets.
+Discord refuses some names, such as those with "Discord" in them.
 
-Usually your bot does not need this, because it can post into the channel by itself. It is useful in two cases: when a message should stand there under another name than your bot, and when another program should post something without getting the token of your bot.
+!!! warning "Say who really speaks"
 
-`channel.fetch_webhooks()` lists the webhooks of a channel, and `hook.delete()` removes one.
+    People trust a name and a picture. Write in someone's name only what they have written themselves, and only if they know about it.
+
+A channel can have only 15 webhooks. So look first if your own one is still there. `hook.delete()` removes one:
+
+```python
+found = await channel.fetch_webhooks()
+hook = models.find(found, name="Bridge", user=app.me)
+if hook is None:
+    hook = await channel.create_webhook(name="Bridge")
+```
+
+`user=app.me` finds only those that your bot has made itself. Should another program post into the channel? Then make a webhook [in the settings](#get-the-address), and give it that address and not the token of your bot.
 
 ## The other direction
 
@@ -124,6 +138,10 @@ Discord uses the same word for something else. With webhook *events*, Discord ca
 ### `This is not a webhook URL. It looks like https://discord.com/api/webhooks/<number>/<token>.`
 
 The URL is not complete, or it is the address of a channel. Copy it again from the settings.
+
+### `This webhook came without its token.`
+
+Discord does not show your bot the token of every webhook. Make [one of your own](#a-webhook-from-your-bot).
 
 ### `404, code 10015. Unknown Webhook`
 

@@ -1,21 +1,23 @@
 """The whole bot."""
 
-import asyncio
 from collections.abc import Callable, Sequence
+import contextlib
 import functools
-from typing import override
+from typing import TYPE_CHECKING, override
 
+import msgspec
+
+from phobos import cache as cache_lib
 from phobos import chat
 from phobos import commands as commands_lib
 from phobos import components as components_lib
 from phobos import errors
 from phobos import events
-from phobos import gateway
+from phobos import gateway as gateway_lib
 from phobos import hooks as hooks_lib
 from phobos import intents as intents_lib
 from phobos import interactions
 from phobos import listeners
-from phobos import logs as logs_lib
 from phobos import models
 from phobos import plugins as plugins_lib
 from phobos import restful
@@ -23,25 +25,37 @@ from phobos import sharding
 from phobos import shared as shared_lib
 from phobos import tasks
 from phobos.bot import accounts
-from phobos.bot import banners
+from phobos.bot import calls
 from phobos.bot import checking
+from phobos.bot import contents
+from phobos.bot import jobs
 from phobos.bot import lifetimes
-from phobos.bot import signals
+from phobos.bot import mistakes
+from phobos.bot import people
+from phobos.bot import programs
+from phobos.bot import starting
 from phobos.bot import timers
 from phobos.bot import uploading
 
+if TYPE_CHECKING:
+    pass
 
-class Bot(plugins_lib.FeatureHolder):
+
+class Bot(plugins_lib.FeatureHolder, programs.Program):
     """Puts all parts together, so that you write only your features.
 
     It has the same decorators as a plugin: `listen`, `command`,
     `button`, `every` and more. Each part of it works alone too.
 
+    Every function can ask for the bot with `shared.Shared[bot.Bot]`,
+    for its REST client with `shared.Shared[restful.RESTClient]`, and
+    for its cache with `shared.Shared[cache.Cache]`.
+
     Example:
-        app = bot.Bot(os.environ["DISCORD_TOKEN"])
+        app = bot.Bot()
 
         @app.command(description="Check that the bot is awake")
-        async def ping(context: interactions.Context) -> None:
+        async def ping(context: bot.Context) -> None:
             await context.respond("Pong!")
 
         app.run()
@@ -49,9 +63,11 @@ class Bot(plugins_lib.FeatureHolder):
 
     def __init__(
         self,
-        token: str | models.Secret,
+        token: str | models.Secret | msgspec.UnsetType = msgspec.UNSET,
         *,
         intents: intents_lib.Intents | None = None,
+        presence: gateway_lib.Presence | None = None,
+        cache: cache_lib.Cache | None = None,
         prefix: chat.Prefix | None = None,
         checks: Sequence[hooks_lib.Check] = (),
         hooks: Sequence[hooks_lib.Hook] = (),
@@ -64,10 +80,19 @@ class Bot(plugins_lib.FeatureHolder):
         """Puts the parts together. Nothing connects yet.
 
         Args:
-            token: The token of the bot. Never write it into a file that
-                others can read.
+            token: The token of the bot. Without it, the bot reads the
+                environment variable `DISCORD_TOKEN`. Never write a
+                token into a file that others can read.
             intents: Which events Discord should send. Without it, all
                 that need no permission: `intents.UNPRIVILEGED`.
+            presence: What people see of the bot, such as
+                `gateway.playing("chess")`. Change it later with
+                `app.gateway.update_presence`.
+            cache: What the bot remembers, such as
+                `cache.Cache(messages=1000)`. It hears every event
+                before your handlers. If it keeps members, the bot asks
+                for everybody in each server. Without it, the bot
+                remembers nothing.
             prefix: What people write before a command in chat, such as
                 `!`. With `()`, they have to mention the bot. Without
                 it, commands do not work in chat at all.
@@ -90,22 +115,36 @@ class Bot(plugins_lib.FeatureHolder):
         Raises:
             errors.CommandError: A check or a hook could not work, or
                 it stands in the class of the bot.
-            ValueError: The token is missing, or `gateway_client` has
-                other intents.
+            ValueError: The token is missing, `cache` is none, or
+                `gateway_client` has other intents or needs the presence
+                itself.
         """
         # First hidden, then checked: some tools print the variables of
         # a function that failed.
-        token = models.Secret(token) if isinstance(token, str) else token
-        _check_class(type(self))
+        if token is not msgspec.UNSET and not isinstance(token, models.Secret):
+            token = models.Secret(token)
+        mistakes.check_class(type(self))
+        # Only what is left out. A wrong variable, which is None, must
+        # not start another bot.
+        if token is msgspec.UNSET:
+            token = mistakes.read_token()
         token = models.Secret.from_token(token)
         if gateway_client is None:
             if intents is None:
                 intents = intents_lib.UNPRIVILEGED
-            gateway_client = gateway.GatewayClient(token, intents=intents)
+            gateway_client = gateway_lib.GatewayClient(
+                token, intents=intents, presence=presence
+            )
         elif intents is not None and intents != gateway_client.intents:
             raise ValueError(
                 "The bot and its gateway_client have different intents. "
                 "Leave out the `intents` of the bot."
+            )
+        elif presence is not None:
+            raise ValueError(
+                "A gateway_client of your own has its own presence. Write "
+                f"{type(gateway_client).__name__}(..., presence=...), and "
+                "leave out the `presence` of the bot."
             )
         if rest_client is None:
             rest_client = restful.RESTClient(token)
@@ -119,14 +158,20 @@ class Bot(plugins_lib.FeatureHolder):
         if gateway_client.rest is None:
             gateway_client.rest = rest_client
 
+        values = shared_lib.Values()
         settings: hooks_lib.RegistrySettings = {
-            "shared": shared_lib.Values(),
+            "shared": values,
             "checks": checks,
             "hooks": hooks,
             "supervisor": interactions.Supervisor(),
         }
-        self.dispatcher = listeners.Dispatcher(shared=settings["shared"])
+        self._share_the_first(values)
+        self.dispatcher = listeners.Dispatcher(shared=values)
         """Gives each event to its handlers."""
+
+        # `_cache` may be the one that an older subclass adds itself.
+        self._given_cache = cache
+        self._hear_given_cache(values)
 
         self.commands = commands_lib.CommandRegistry(self.rest, **settings)
         """Every command, also those of the plugins."""
@@ -142,43 +187,65 @@ class Bot(plugins_lib.FeatureHolder):
             commands=self.commands,
             components=self.components,
             on_change=self._look_at_all,
+            hold_timers=True,
         )
         """Loads, reloads and unloads plugins."""
 
-        self._logs = logs
-        self._has_banner = banner
-        self._timers = timers.Timers()
-        self._account = accounts.Account(
-            connections=len(gateway_client.numbers)
-            if isinstance(gateway_client, sharding.ShardedGateway)
-            else 1
-        )
+        self._timers = timers.Timers(values)
+        # Without a type checker, somebody may write a number.
+        intents = intents_lib.Intents(gateway_client.intents)
+        connections = _count_connections(gateway_client)
+        self._account = accounts.Account(connections=connections)
         self._uploader = uploading.CommandUploader(self.commands, self.rest)
-        self._check = checking.StartCheck(
+        check = checking.StartCheck(
             dispatcher=self.dispatcher,
             commands=self.commands,
             components=self.components,
-            # Without a type checker, somebody may write a number.
-            intents=intents_lib.Intents(gateway_client.intents),
-            has_prefix=bool(prefix),
-        )
-        self._lifetime = lifetimes.Lifetime(
-            rest=self.rest,
-            gateway=gateway_client,
-            dispatcher=self.dispatcher,
-            plugins=self.plugins,
             timers=self._timers,
-            uploader=self._uploader if upload_commands else None,
-            check=self._check,
+            plugins=self.plugins,
+            intents=intents,
+            has_prefix=bool(prefix),
+            cache=cache,
         )
-        self.dispatcher.add_listener(self._account)
-        self.dispatcher.add_listener(self._uploader)
-        for handle in (self.commands.handle, self.components.handle):
-            self.dispatcher.subscribe(events.InteractionCreate, handle)
-        if prefix is not None:
-            self.dispatcher.add_listener(
-                chat.ChatReader(self.commands, self.rest, prefix=prefix)
-            )
+        voices = calls.Calls(
+            gateway=gateway_client,
+            intents=intents,
+            dispatcher=self.dispatcher,
+            account=self._account,
+            plugins=self.plugins,
+        )
+        running = jobs.Jobs()
+        watch = contents.ContentWatch(self.dispatcher, intents=intents)
+        programs.Program.__init__(
+            self,
+            lifetime=lifetimes.Lifetime(
+                rest=self.rest,
+                gateway=gateway_client,
+                dispatcher=self.dispatcher,
+                plugins=self.plugins,
+                timers=self._timers,
+                jobs=running,
+                calls=voices,
+                uploader=self._uploader if upload_commands else None,
+                check=check,
+                arrivals=starting.Arrivals(
+                    self.dispatcher,
+                    connections=connections,
+                    hears_servers=intents_lib.Intents.GUILDS in intents,
+                ),
+                loader=people.MemberLoader(
+                    _find_lines(gateway_client), cache, running
+                ),
+                contents=watch,
+            ),
+            jobs=running,
+            calls=voices,
+            check=check,
+            logs=logs,
+            has_banner=banner,
+        )
+        self._add_own_listeners(prefix)
+        watch.leave_out(self.dispatcher.handlers)
 
     @property
     def me(self) -> models.User:
@@ -190,67 +257,85 @@ class Bot(plugins_lib.FeatureHolder):
         """
         return self._account.user
 
-    def run(self, prepare: lifetimes.PrepareFunction | None = None) -> None:
-        """Runs the bot until somebody stops it. It is the last line.
-
-        It also shows the log and a banner in the terminal. See `logs`
-        and `banner` in `Bot`.
-
-        Ctrl+C and SIGTERM end it calmly: plugins unload, running work
-        gets some seconds, and the bot goes offline. Windows has no
-        SIGTERM, so Ctrl+Break does the same there. If the end takes too
-        long, press Ctrl+C again after a second. Then it ends at once,
-        but Python still waits for threads such as `asyncio.to_thread`.
-
-        Args:
-            prepare: See `start`.
+    # No property, because that would refuse a value. A bot from before
+    # `cache=` may have a `self.cache = ...` of its own.
+    @functools.cached_property
+    def cache(self) -> cache_lib.Cache:
+        """What the bot remembers, from `bot.Bot(cache=...)`.
 
         Raises:
-            errors.PhobosError: See `start`.
-            ValueError: `logs` is no level.
+            errors.NotCachedError: The bot has none.
         """
-        if _is_in_loop():
-            raise errors.StartError(
-                [
-                    "app.run() starts an event loop, but one runs already. "
-                    "Write `await app.start()` instead."
-                ]
+        if self._given_cache is None:
+            raise errors.NotCachedError(
+                "This bot has no cache. Write bot.Bot(cache=cache.Cache())."
             )
-        if self._logs is not None:
-            logs_lib.setup(self._logs)
-        # The banner comes after the first check. So if the bot cannot
-        # start, its mistakes have the screen for themselves.
-        if self._has_banner and self._check.passes(
-            is_prepared=prepare is None
-        ):
-            banners.show()
-        signals.run(functools.partial(self.start, prepare))
+        return self._given_cache
 
-    async def start(
-        self, prepare: lifetimes.PrepareFunction | None = None
-    ) -> None:
-        """Runs the bot in a loop that runs already.
+    async def wait_for[E: events.Event](
+        self,
+        event_type: type[E],
+        check: Callable[[E], bool] | None = None,
+        *,
+        seconds: float,
+        **fields: object,
+    ) -> E:
+        """Waits for one event.
 
-        It sets up no log, because the program is yours. Call
-        `logs.setup()` before it, or nobody sees what goes wrong later.
+        It waits in memory, so a restart ends it. For a click, a button
+        with a state is better.
 
-        To stop it, cancel the task. It then ends as calmly as after
-        Ctrl+C in `run`. Only `run` listens to SIGTERM, which Docker and
-        systemd send. Every start needs a new `Bot`.
+        Example:
+            answer = await app.wait_for(
+                events.MessageCreate,
+                seconds=30,
+                author=context.user,
+                channel_id=context.channel_id,
+            )
 
         Args:
-            prepare: An `async def` that runs before the bot connects,
-                for example to load plugins or to open a database.
+            event_type: The event, or a group such as `MessageEvent`.
+            check: Says whether an event is the right one.
+            seconds: How long to wait.
+            **fields: What the event must have, by the names of its
+                fields. See `models.find`.
 
         Raises:
-            errors.AlreadyUsedError: The bot was started before.
-            errors.GatewayClosedError: Discord refused the bot.
-            errors.StartError: Something is wrong with the bot, so it
-                did not connect. The error names every mistake.
-            errors.TaskCancelledError: `prepare` waited for a task that
-                somebody cancelled.
+            TimeoutError: The event did not come in time.
+            ValueError: The event has no such field, the check could not
+                work, or the bot lacks the intent for this event.
         """
-        await self._lifetime.run(prepare)
+        self._check.check_waiting("wait_for", event_type)
+        return await self.dispatcher.wait_for(
+            event_type, check, seconds=seconds, **fields
+        )
+
+    def stream[E: events.Event](
+        self,
+        event_type: type[E],
+        check: Callable[[E], bool] | None = None,
+        **fields: object,
+    ) -> contextlib.AbstractContextManager[listeners.Stream[E]]:
+        """Collects events for an `async for`, until the block ends.
+
+        Example:
+            with app.stream(
+                events.MessageCreate, channel_id=context.channel_id
+            ) as messages:
+                async for event in messages: ...
+
+        Args:
+            event_type: The event, or a group such as `MessageEvent`.
+            check: Says whether an event is a right one.
+            **fields: What each event must have, by the names of its
+                fields. See `models.find`.
+
+        Raises:
+            ValueError: The event has no such field, the check could not
+                work, or the bot lacks the intent for this event.
+        """
+        self._check.check_waiting("stream", event_type)
+        return self.dispatcher.stream(event_type, check, **fields)
 
     async def upload_commands(self) -> None:
         """Tells Discord which commands the bot has.
@@ -270,6 +355,9 @@ class Bot(plugins_lib.FeatureHolder):
 
     def share[T](self, kind: type[T], value: T) -> None:
         """Gives a value to every function that asks for its type.
+
+        The bot has shared itself and its REST client already. A value
+        of yours for one of them wins.
 
         Args:
             kind: The type that people write behind the parameter.
@@ -292,6 +380,14 @@ class Bot(plugins_lib.FeatureHolder):
             errors.SignatureError: Phobos could not call the function.
         """
         return self.commands.handles_errors(function)
+
+    @override
+    def add_listener(self, listener: listeners.Listener) -> Callable[[], None]:
+        if listener is self._given_cache is not None:
+            return lambda: None  # It has heard everything from the start.
+        if isinstance(listener, cache_lib.Cache):
+            self._check.add_cache(listener)
+        return super().add_listener(listener)
 
     @override
     def subscribe[E: events.Event](
@@ -322,8 +418,48 @@ class Bot(plugins_lib.FeatureHolder):
 
     @override
     def add_timer(self, timer: tasks.Timer) -> Callable[[], None]:
+        remove = self._timers.add(timer)
         self._check.look()
-        return self._timers.add(timer)
+        return remove
+
+    def _share_the_first(self, values: shared_lib.Values) -> None:
+        """Lets every function ask for the bot and its REST client.
+
+        What somebody shares later takes the place of these.
+        """
+        values.put(Bot, self)
+        values.put(type(self), self)
+        values.put(restful.RESTClient, self.rest)
+        values.put(type(self.rest), self.rest)
+
+    def _hear_given_cache(self, values: shared_lib.Values) -> None:
+        """Lets the cache hear all events first, and shares it.
+
+        Raises:
+            ValueError: It is no cache.
+        """
+        if self._given_cache is None:
+            values.explain(
+                cache_lib.Cache,
+                "the bot has no cache. Write bot.Bot(cache=cache.Cache(...)).",
+            )
+            return
+        mistakes.check_cache(self._given_cache)
+        values.put(cache_lib.Cache, self._given_cache)
+        values.put(type(self._given_cache), self._given_cache)
+        # The dispatcher is new, so nobody else can be in it.
+        self.dispatcher.add_listener(self._given_cache)
+
+    def _add_own_listeners(self, prefix: chat.Prefix | None) -> None:
+        """Lets the parts of the bot hear what they need."""
+        self.dispatcher.add_listener(self._account)
+        self.dispatcher.add_listener(self._uploader)
+        for handle in (self.commands.handle, self.components.handle):
+            self.dispatcher.subscribe(events.InteractionCreate, handle)
+        if prefix is not None:
+            self.dispatcher.add_listener(
+                chat.ChatReader(self.commands, self.rest, prefix=prefix)
+            )
 
     def _look_at_all(self) -> None:
         """Looks for news after commands or plugins have changed."""
@@ -331,33 +467,17 @@ class Bot(plugins_lib.FeatureHolder):
         self._check.look()
 
 
-def _is_in_loop() -> bool:
-    """Whether this code already runs inside `asyncio`."""
-    try:
-        asyncio.get_running_loop()
-    except RuntimeError:
-        return False
-    return True
+def _count_connections(gateway_client: object) -> int:
+    """Returns how many times the bot connects to Discord."""
+    if isinstance(gateway_client, sharding.ShardedGateway):
+        return len(gateway_client.numbers)
+    return 1
 
 
-def _check_class(kind: type[Bot]) -> None:
-    """Refuses settings in a class, because `Bot` would ignore them.
-
-    A plugin and a group read them there. So a bot that should be only
-    for its owner would be open for everybody.
-
-    Raises:
-        errors.CommandError: There is one.
-    """
-    for setting in ("checks", "hooks"):
-        if hasattr(kind, setting):
-            raise errors.CommandError(
-                f"{kind.__name__}: a bot does not read {setting} from its "
-                f"class. Pass them on with super().__init__(token, {setting}="
-                "[...])."
-            )
-    if hasattr(kind, "ephemeral"):
-        raise errors.CommandError(
-            f"{kind.__name__}: a bot has no ephemeral, so it would change "
-            "nothing. Write it into each command."
-        )
+def _find_lines(
+    gateway_client: lifetimes.Gateway,
+) -> Callable[[int], people.Line]:
+    """Returns what knows the connection of each server."""
+    if isinstance(gateway_client, sharding.ShardedGateway):
+        return gateway_client.find_shard
+    return lambda _: gateway_client

@@ -124,6 +124,7 @@ nav:
           - guides/rest.md
       - When it grows:
           - guides/permissions-and-checks.md
+          - guides/moderation.md
           - guides/shared-values.md
           - guides/plugins.md
           - guides/timers.md
@@ -190,6 +191,7 @@ nav:
           - reference/logs.md
           - reference/hooks.md
           - reference/shared.md
+          - reference/markdown.md
           - reference/options.md
           - reference/signatures.md
           - reference/callables.md
@@ -219,6 +221,8 @@ nav:
       - glossary.md
       - coming-from-discordpy.md
       - coming-from-hikari.md
+      - coming-from-discordjs.md
+      - coming-from-jda.md
   - Project:
       - contributing.md
       - changelog.md

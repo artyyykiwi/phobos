@@ -1,6 +1,7 @@
 """People and bots, and what they show on their profile."""
 
 import enum
+from typing import Any, override
 
 import msgspec
 
@@ -8,6 +9,7 @@ from phobos.models.basics import base
 from phobos.models.basics import enums
 from phobos.models.basics import images
 from phobos.models.basics import locales
+from phobos.models.basics import mentions
 from phobos.models.basics import snowflakes
 from phobos.models.basics import unique
 from phobos.models.users import user_actions
@@ -151,7 +153,31 @@ class UserPrimaryGuild(base.Model, frozen=True, kw_only=True):
         return images.find_image(folder, self.badge)
 
 
-class User(user_actions.UserActions, unique.Unique, frozen=True, kw_only=True):
+class _WithEmail(base.Model, frozen=True, kw_only=True):
+    """The base of a person whose email address may be known.
+
+    `repr` leaves the address out, so that it is in no log by accident.
+    """
+
+    @override
+    def __repr__(self) -> str:
+        fields = [f"{name}={value!r}" for name, value in self.__rich_repr__()]
+        return f"{type(self).__name__}({', '.join(fields)})"
+
+    @override
+    def __rich_repr__(self) -> list[tuple[str, Any]]:
+        fields = msgspec.structs.asdict(self).items()
+        return [(name, value) for name, value in fields if name != "email"]
+
+
+class User(
+    user_actions.UserActions,
+    mentions.Mentionable,
+    _WithEmail,
+    unique.Unique,
+    frozen=True,
+    kw_only=True,
+):
     """A person or a bot.
 
     Discord tells the last five fields only about the bot itself, and
@@ -203,7 +229,7 @@ class User(user_actions.UserActions, unique.Unique, frozen=True, kw_only=True):
     """
 
     email: str | None = None
-    """Needs the scope `email`, like `verified`."""
+    """Needs the scope `email`, like `verified`. `repr` hides it."""
 
     verified: bool | None = None
     """Whether the email address was confirmed."""
@@ -214,6 +240,7 @@ class User(user_actions.UserActions, unique.Unique, frozen=True, kw_only=True):
         return self.global_name or self.username
 
     @property
+    @override
     def mention(self) -> str:
         """Text that becomes a link to this person in a message."""
         return f"<@{int(self.id)}>"
@@ -246,7 +273,7 @@ class User(user_actions.UserActions, unique.Unique, frozen=True, kw_only=True):
         return images.find_image(f"banners/{int(self.id)}", self.banner)
 
 
-class OpenIDUserInformation(base.Model, frozen=True, kw_only=True):
+class OpenIDUserInformation(_WithEmail, frozen=True, kw_only=True):
     """Someone who signed in, in the words of OpenID Connect.
 
     Other websites use this standard too. `User` says more.
@@ -262,7 +289,7 @@ class OpenIDUserInformation(base.Model, frozen=True, kw_only=True):
 
     locale: locales.Locale | None = None
     email: str | None = None
-    """Needs the scope `email`."""
+    """Needs the scope `email`. `repr` hides it."""
 
     email_verified: bool | None = None
     """Whether the email address was confirmed."""

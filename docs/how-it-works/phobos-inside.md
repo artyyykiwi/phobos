@@ -6,7 +6,7 @@ Everything here can be checked. The code is [on GitHub](https://github.com/artyy
 
 ## The parts
 
-Phobos is one package with thirty parts. Each part has one job, and you can use each one without the parts above it. The drawing shows them in ten layers. A part may use what is below it, and nothing else. One small part is missing there: `callables` lies below all others and looks at functions for them. In the table, the names lead to the guides.
+Phobos is one package with thirty-one parts. Each part has one job, and you can use each one without the parts above it. The drawing shows them in eleven layers. A part may use what is below it, and nothing else. In the table, the names lead to the guides.
 
 <figure class="diagram">
 --8<-- "docs/assets/diagrams/parts-layers.svg"
@@ -31,10 +31,12 @@ Phobos is one package with thirty parts. Each part has one job, and you can use 
 | `interactions` | answers commands and clicks |
 | [`endpoint`](../guides/http-endpoint.md) | gets commands over HTTP instead of the gateway |
 | `signatures` | reads the parameters of your functions |
+| `callables` | answers small questions about a function, such as whether it is `async` |
 | [`layouts`](../guides/layouts.md) | what you send: messages, embeds, files |
 | [`events`](../guides/events.md), [`options`](../guides/commands.md#options) | the classes for events, and for the options of commands |
 | [`models`](../guides/models.md) | the classes for users, servers, messages and so on |
 | [`shared`](../guides/shared-values.md) | gives your functions a database, or any other value |
+| [`markdown`](../guides/layouts.md#names-times-and-markdown) | writes links, times and code into a text |
 | [`errors`](../guides/errors-and-logging.md) | the exceptions of Phobos |
 | [`logs`](../guides/errors-and-logging.md#the-log) | makes the log easy to read in a terminal |
 | [`intents`](../guides/intents.md) | which kinds of events you want |
@@ -56,7 +58,7 @@ A new part that is not in the list is an error too. Another test loads each sing
 
 ### How parts meet
 
-A command has to answer, and answers go over REST. Yet `commands` never imports `restful`, although the rule would allow it. It only says what it needs: "give me an object with these four calls." In Python this is a `Protocol`, a class that describes other classes. [`interactions.AnswerCalls`][phobos.interactions.AnswerCalls] is such a description. [`restful.RESTClient`][phobos.restful.RESTClient] fits, and so does a small class of your own in a test.
+A command has to answer, and answers go over REST. Yet `commands` never imports `restful`, although the rule would allow it. It only says what it needs: "give me an object with these five calls." In Python this is a `Protocol`, a class that describes other classes. [`interactions.AnswerCalls`][phobos.interactions.AnswerCalls] is such a description. [`restful.RESTClient`][phobos.restful.RESTClient] fits, and so does a small class of your own in a test.
 
 Someone must bring the pieces together, and that is all that `bot` does. It uses only what you can use too. This is a whole bot without `bot`. Start it, and `/ping` answers:
 
@@ -232,10 +234,10 @@ A mistake in one function must not stop the bot. It must not disappear either. S
 | Where it happens | Who hears about it |
 | --- | --- |
 | A handler of an event | the log, with the place in your code. All other handlers go on |
-| A command, a button, a form | first its own error handler, then the one of the bot, then the log. The person reads "Something went wrong." |
+| A command, a button, a form | first its own error handler, then the one of the bot, then the log. The person reads "Something went wrong.", or that the bot lacks a permission |
 | A check, or a wrong input | the person reads the text of the error. It is an answer and not a crash |
 | A timer | the log. The timer runs again the next time |
-| A job of a plugin | the log |
+| A job in the background, of a plugin or of `app.spawn` | the log |
 | A call to Discord | your code, as an exception, where you wrote the `await` |
 | A mistake before the start, such as a missing intent | [`errors.StartError`][phobos.errors.StartError] with a list of all mistakes. The bot does not connect |
 | Discord refuses the bot for good, for example because of a wrong token | [`errors.GatewayClosedError`][phobos.errors.GatewayClosedError], and the bot ends |
@@ -255,17 +257,19 @@ The order in which a bot starts is chosen so that a mistake shows up early. It s
 1. The REST client opens. It makes no call yet. Phobos looks for mistakes that it can see already.
 2. Your `prepare` function runs, if there is one. Most bots load their plugins here.
 3. Phobos looks again, because a plugin may have brought something new: a value that nobody shares, an event that can never arrive, a command that Discord would refuse. After a mistake, it ends here. Nobody has seen the bot online.
-4. The timers start.
+4. The timers start, also those of the plugins.
 5. The gateway connects, and events come in.
 6. After Discord has said Ready, the commands are uploaded. Later, this happens again only when they have changed.
+7. When all servers have come, the event [`bot.Started`][phobos.bot.Started] tells everybody, once.
 
-And when somebody presses Ctrl+C:
+And when somebody presses Ctrl+C or calls `app.stop()`:
 
 1. No new events come in.
 2. The timers stop, and the plugins unload.
 3. Handlers that still run get 5 seconds to finish. The bot is online during this time, so they can still answer. After that they are cancelled, and get 5 seconds again to clean up.
-4. The gateway says goodbye, and Discord shows the bot as offline at once.
-5. The REST client closes last, because everything before it may need it.
+4. The jobs of `app.spawn` are cancelled. A handler may have started one until now, so they come after the handlers.
+5. The gateway says goodbye, and Discord shows the bot as offline at once.
+6. The REST client closes last, because everything before it may need it.
 
 ## What a plugin leaves behind
 

@@ -35,6 +35,7 @@ class RoleActions(connected.Connected):
         permissions: inputs.Maybe[
             permissions_lib.Permissions | None
         ] = msgspec.UNSET,
+        color: inputs.Maybe[int | None] = msgspec.UNSET,
         colors: inputs.Maybe[roles_lib.RoleColors | None] = msgspec.UNSET,
         hoist: inputs.Maybe[bool | None] = msgspec.UNSET,
         mentionable: inputs.Maybe[bool | None] = msgspec.UNSET,
@@ -52,7 +53,8 @@ class RoleActions(connected.Connected):
             name: Up to 100 characters.
             permissions: Everything that it allows from now on, also the
                 old ones.
-            colors: The color of the names, or several.
+            color: The color of the names, such as `0xE74C3C`.
+            colors: The same for two colors or three.
             hoist: Whether its people have a group of their own in the
                 list.
             mentionable: Whether everyone can mention it.
@@ -61,12 +63,17 @@ class RoleActions(connected.Connected):
             unicode_emoji: A normal emoji instead of a picture. None
                 removes it.
             reason: The text for the server's audit log.
+
+        Raises:
+            ValueError: `color` and `colors` are both there, or one of
+                them is no color.
         """
         return await self._client.modify_guild_role(
             self._server,
             self.id,
             name=name,
             permissions=permissions,
+            color=color,
             colors=colors,
             hoist=hoist,
             mentionable=mentionable,

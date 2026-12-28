@@ -86,7 +86,7 @@ Save it in the folder of your bot, because Phobos is installed there. If you hav
 ```text
 POST /api/v10/channels/2/messages HTTP/1.1
 Host: 127.0.0.1:32769
-User-Agent: DiscordBot (https://github.com/artyyykiwi/phobos, 0.0.3)
+User-Agent: DiscordBot (https://github.com/artyyykiwi/phobos, 0.0.4)
 Authorization: Bot my-token
 Accept: */*
 Accept-Encoding: gzip, deflate
@@ -405,7 +405,7 @@ Nothing like it exists for a new message through a webhook, or for a new message
 
 ## Watch the calls of your bot
 
-Make your bot with `bot.Bot(token, logs="DEBUG")`, and the log has a line for each call, with its status and its time:
+Make your bot with `bot.Bot(logs="DEBUG")`, and the log has a line for each call, with its status and its time:
 
 ```text
 2026-12-27 01:58:07 DEBUG   phobos.restful   POST /channels/{}/messages has the limit 9d3e1c07.

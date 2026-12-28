@@ -35,7 +35,7 @@ class WebhookMethods(base.Caller):
         return await self._ask(
             models.Webhook,
             "POST",
-            f"/channels/{channel_id:d}/webhooks",
+            f"/channels/{values.number(channel_id)}/webhooks",
             json=values.given(name=name, avatar=values.picture(avatar)),
             reason=reason,
         )
@@ -48,7 +48,9 @@ class WebhookMethods(base.Caller):
         The bot needs the permission MANAGE_WEBHOOKS.
         """
         return await self._ask(
-            list[models.Webhook], "GET", f"/channels/{channel_id:d}/webhooks"
+            list[models.Webhook],
+            "GET",
+            f"/channels/{values.number(channel_id)}/webhooks",
         )
 
     async def get_guild_webhooks(self, guild_id: int) -> list[models.Webhook]:
@@ -57,7 +59,9 @@ class WebhookMethods(base.Caller):
         The bot needs the permission MANAGE_WEBHOOKS.
         """
         return await self._ask(
-            list[models.Webhook], "GET", f"/guilds/{guild_id:d}/webhooks"
+            list[models.Webhook],
+            "GET",
+            f"/guilds/{values.number(guild_id)}/webhooks",
         )
 
     async def get_webhook(self, webhook_id: int) -> models.Webhook:
@@ -67,7 +71,7 @@ class WebhookMethods(base.Caller):
         webhook.
         """
         return await self._ask(
-            models.Webhook, "GET", f"/webhooks/{webhook_id:d}"
+            models.Webhook, "GET", f"/webhooks/{values.number(webhook_id)}"
         )
 
     async def modify_webhook(
@@ -94,7 +98,7 @@ class WebhookMethods(base.Caller):
         return await self._ask(
             models.Webhook,
             "PATCH",
-            f"/webhooks/{webhook_id:d}",
+            f"/webhooks/{values.number(webhook_id)}",
             json=values.given(
                 name=name,
                 avatar=values.picture(avatar),
@@ -113,5 +117,5 @@ class WebhookMethods(base.Caller):
         The bot needs the permission MANAGE_WEBHOOKS.
         """
         await self.request(
-            "DELETE", f"/webhooks/{webhook_id:d}", reason=reason
+            "DELETE", f"/webhooks/{values.number(webhook_id)}", reason=reason
         )

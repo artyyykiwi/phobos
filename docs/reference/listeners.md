@@ -23,3 +23,5 @@ Functions and classes that hear events. The guide is [Events](../guides/events.m
 ### ::: phobos.listeners.Handler
 
 ### ::: phobos.listeners.HandlerFunction
+
+### ::: phobos.listeners.guess_event

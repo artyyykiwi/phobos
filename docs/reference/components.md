@@ -12,6 +12,8 @@ Buttons, menus, forms and pages that still work after a restart. The guide is [B
 
 ## Menus
 
+### ::: phobos.components.menu
+
 ### ::: phobos.components.Menu
 
 ### ::: phobos.components.MenuKind
@@ -34,6 +36,8 @@ Buttons, menus, forms and pages that still work after a restart. The guide is [B
 
 ### ::: phobos.components.Pages
 
+### ::: phobos.components.StatefulPages
+
 ## The registry
 
 ### ::: phobos.components.ComponentRegistry
@@ -50,6 +54,16 @@ Buttons, menus, forms and pages that still work after a restart. The guide is [B
 
 ### ::: phobos.components.FunctionButton
 
+### ::: phobos.components.FunctionMenu
+
 ### ::: phobos.components.FunctionForm
 
+### ::: phobos.components.ContextFunction
+
 ### ::: phobos.components.StateFunction
+
+### ::: phobos.components.PickFunction
+
+### ::: phobos.components.StatePickFunction
+
+### ::: phobos.components.MenuChoices

@@ -198,6 +198,8 @@ def _unwrap(function: Function) -> types.FunctionType:
         return _unwrap(inside.__func__)
     if isinstance(inside, types.FunctionType):
         return inside
+    shown = repr(function) if callable(function) else ""
     raise errors.SignatureError(
-        f"{function!r} is not a function. Write it with async def."
+        f"{shown or callables.describe(function)} is not a function. Write it "
+        "with async def."
     )

@@ -120,9 +120,6 @@ def test_a_wrong_name_is_refused(registry, kind, name) -> None:
     [
         *((kind, "name", "'' cannot be its name") for kind in GOOD),
         (Good, "label", "it needs a label"),
-        (Good, "state_type", "it has no state_type"),
-        (GoodMenu, "state_type", "it has no state_type"),
-        (GoodForm, "state_type", "it has no state_type"),
         (GoodForm, "title", "The title is empty"),
         (GoodForm, "why", "it has 0 fields"),
     ],

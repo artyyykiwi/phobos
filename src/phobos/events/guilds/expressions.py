@@ -7,7 +7,9 @@ from phobos import models
 from phobos.events import base
 
 
-class GuildEmojisUpdate(models.Model, base.Event, frozen=True, kw_only=True):
+class GuildEmojisUpdate(
+    models.Model, base.Event, frozen=True, kw_only=True, weakref=True
+):
     """The emojis of a server changed.
 
     Discord does not say which one. Compare the list with an older one.
@@ -19,7 +21,9 @@ class GuildEmojisUpdate(models.Model, base.Event, frozen=True, kw_only=True):
     """All that the server has now."""
 
 
-class GuildStickersUpdate(models.Model, base.Event, frozen=True, kw_only=True):
+class GuildStickersUpdate(
+    models.Model, base.Event, frozen=True, kw_only=True, weakref=True
+):
     """The stickers of a server changed.
 
     Discord does not say which one. Compare the list with an older one.

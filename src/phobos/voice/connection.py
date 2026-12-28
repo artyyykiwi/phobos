@@ -187,7 +187,7 @@ class Connection:
         async def speak(is_on: bool) -> None:
             await self._send(frames.Speaking(speaking=int(is_on), ssrc=ssrc))
 
-        player = players.Player(
+        player = players.TrackPlayer(
             self._tracks, keys=self._keys, send=send, speak=speak
         )
         await player.run()

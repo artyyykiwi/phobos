@@ -11,6 +11,7 @@ import pytest
 import fake_discord
 from phobos import commands
 from phobos import components
+from phobos import errors
 from phobos import events
 from phobos import hooks
 from phobos import interactions
@@ -445,3 +446,97 @@ def test_a_manager_works_in_one_event_loop_after_the_other(caplog) -> None:
 
         assert notes == ["handler starts", "handler ends", "database closes"]
     assert caplog.records == []
+
+
+async def test_the_manager_knows_the_task_in_which_a_plugin_lives(
+    room,
+) -> None:
+    answers: list[bool] = []
+
+    class Home(plugins.Plugin):
+        name = "home"
+
+        async def on_load(self, scope: plugins.Scope) -> None:
+            self.task = asyncio.current_task()
+            answers.append(room.plugins.owns_task(self.task))
+            await scope.enter(self.close_late())
+
+        @contextlib.asynccontextmanager
+        async def close_late(self) -> AsyncGenerator[None]:
+            yield
+            answers.append(room.plugins.owns_task(self.task))
+
+    home = Home()
+    await room.plugins.load(home)
+    assert room.plugins.owns_task(home.task)
+    assert not room.plugins.owns_task(asyncio.current_task())
+    await room.plugins.unload("home")
+    # Also while it loads, and while it closes everything.
+    assert answers == [True, True]
+    assert not room.plugins.owns_task(home.task)
+
+
+async def test_a_cancel_in_line_still_unloads_everything(room) -> None:
+    notes: list[str] = []
+
+    class Slow(plugins.Plugin):
+        name = "slow"
+
+        async def on_load(self, scope: plugins.Scope) -> None:
+            notes.append("slow loads")
+            try:
+                await asyncio.Event().wait()
+            finally:
+                notes.append("slow cleans up")
+                await asyncio.sleep(0.05)
+
+    await room.plugins.load(Notebook(notes))
+    loading = asyncio.create_task(room.plugins.load(Slow()))
+    await fake_discord.until(lambda: notes == ["slow loads"])
+
+    ending = asyncio.create_task(room.plugins.unload_all())
+    await fake_discord.until(lambda: "slow cleans up" in notes)
+    ending.cancel()  # It is not its turn yet.
+    await asyncio.wait([ending], timeout=5)
+    assert ending.cancelled()
+    assert not room.plugins.loaded
+    assert notes[2:] == ["database closes"]
+    with pytest.raises(errors.PluginError, match="all plugins unload now"):
+        await loading
+
+
+async def test_a_cancel_in_line_does_not_wait_for_what_hangs() -> None:
+    manager = plugins.PluginManager(patience=60)
+    notes: list[str] = []
+
+    class Closing(plugins.Plugin):
+        def __init__(self, name: str, wait: asyncio.Event) -> None:
+            super().__init__(name)
+            self.wait = wait
+
+        async def on_load(self, scope: plugins.Scope) -> None:
+            await scope.enter(self.close())
+
+        @contextlib.asynccontextmanager
+        async def close(self) -> AsyncGenerator[None]:
+            yield
+            notes.append(f"{self.name} closes")
+            await self.wait.wait()
+
+    ready = asyncio.Event()
+    ready.set()
+    await manager.load(Closing("fine", ready))
+    await manager.load(Closing("stuck", asyncio.Event()))
+    unloading = asyncio.create_task(manager.unload("stuck"))
+    await fake_discord.until(lambda: notes == ["stuck closes"])
+
+    ending = asyncio.create_task(manager.unload_all())
+    for _ in range(5):
+        await asyncio.sleep(0)
+    ending.cancel()
+    await asyncio.wait([ending], timeout=5)
+    assert ending.cancelled()
+    assert notes == ["stuck closes", "fine closes"]
+    assert not manager.loaded
+    with pytest.raises(errors.PluginError, match="all plugins unload now"):
+        await unloading

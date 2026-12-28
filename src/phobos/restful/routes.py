@@ -3,6 +3,7 @@
 from typing import Final, override
 
 from phobos import models
+from phobos.restful import values
 
 _OWNERS: Final = frozenset({"channels", "guilds", "webhooks"})
 """Discord counts separately for each of these."""
@@ -94,7 +95,9 @@ def to_interaction(interaction_id: int, token: models.Secret) -> Route:
     tools print the variables of a function that failed.
     """
     return Route(
-        "POST", f"/interactions/{interaction_id:d}/{token.reveal()}/callback"
+        "POST",
+        f"/interactions/{values.number(interaction_id)}/{token.reveal()}"
+        "/callback",
     )
 
 
@@ -111,7 +114,7 @@ def to_answer(
     """
     return Route(
         method,
-        f"/webhooks/{application_id:d}/{token.reveal()}{rest}",
+        f"/webhooks/{values.number(application_id)}/{token.reveal()}{rest}",
         is_answer=True,
     )
 

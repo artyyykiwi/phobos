@@ -9,7 +9,6 @@ from phobos import commands
 from phobos import errors
 from phobos import events
 from phobos import intents
-from phobos import interactions
 from phobos import models
 from phobos import settings
 
@@ -28,7 +27,6 @@ class Reminder(models.Model, frozen=True, kw_only=True):
 class Config(models.Model, frozen=True, kw_only=True):
     """What is in `bot.toml`."""
 
-    token: models.Secret
     database: str = "films.db"
     reminder: Reminder
 
@@ -37,10 +35,7 @@ config = settings.load("bot.toml", Config)
 zone = zoneinfo.ZoneInfo(config.reminder.zone)
 films = storage.Films(config.database)
 
-app = bot.Bot(
-    config.token,
-    intents=intents.UNPRIVILEGED | intents.Intents.GUILD_MEMBERS,
-)
+app = bot.Bot(intents=intents.UNPRIVILEGED | intents.Intents.GUILD_MEMBERS)
 app.share(storage.Films, films)
 
 
@@ -64,21 +59,20 @@ async def greet(event: events.MessageCreate) -> None:
 
 
 @app.command()
-async def ping(context: interactions.Context) -> None:
+async def ping(context: bot.Context) -> None:
     """Check that the bot is awake."""
     await context.respond("Pong!")
 
 
-async def is_owner(context: interactions.Context) -> None:
-    """Refuses everybody who does not own the bot."""
+async def is_owner(context: bot.Context) -> bool:
+    """Lets only the person through who owns the bot."""
     application = await app.rest.get_current_application()
-    if context.user.id != application.owner_id:
-        raise errors.CheckFailedError("Only the owner of the bot may do this.")
+    return context.user.id == application.owner_id
 
 
 @app.command(checks=[is_owner], ephemeral=True)
 async def reload(
-    context: interactions.Context,
+    context: bot.Context,
     plugin: Annotated[
         str, commands.string("Which one", choices=("films", "night"))
     ],

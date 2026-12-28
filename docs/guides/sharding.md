@@ -51,7 +51,7 @@ from phobos import sharding
 
 token = os.environ["DISCORD_TOKEN"]
 shards = sharding.ShardedGateway(token, intents=intents.UNPRIVILEGED, count=2)
-app = bot.Bot(token, gateway_client=shards)
+app = bot.Bot(gateway_client=shards)
 
 
 @app.listen()
@@ -62,7 +62,7 @@ async def show_shard(event: events.Ready) -> None:
 app.run()
 ```
 
-The [intents](intents.md) belong to the connection. So they move from `bot.Bot` to `ShardedGateway`. The token is in both, because one uses it for the connection and the other one for the calls.
+The [intents](intents.md) belong to the connection. So they move from `bot.Bot` to `ShardedGateway`, and so does `presence=`. A `ShardedGateway` does not look for the token itself, so you pass it on.
 
 After some seconds, you see something like this:
 
@@ -105,7 +105,7 @@ shards = sharding.ShardedGateway(
     count=information.shards or 1,
     max_concurrency=limit.max_concurrency if limit else 1,
 )
-app = bot.Bot(token, gateway_client=shards)
+app = bot.Bot(gateway_client=shards)
 
 # Your commands and handlers stand here.
 
@@ -120,20 +120,12 @@ app.run()
 
 Not much, but look for these things:
 
-- **`events.Ready` comes once for each shard.** If you do something in it that should happen only once, move it into a function for [`app.run`](bot.md). It runs once, before the shards connect:
-
-    ```python
-    async def prepare() -> None:
-        print("This happens once.")
-
-
-    app.run(prepare)
-    ```
-
+- **`events.Ready` comes once for each shard.** For something that should happen only once, take [`bot.Started`](bot.md#do-something-before-it-connects). It comes when all shards of the program are online.
 - **Direct messages** come to shard 0. If all shards run in one program, you notice nothing.
 - **`app.gateway`** finds the right shard by itself. `app.gateway.request_guild_members(guild_id)` and `app.gateway.update_voice_state(guild_id, channel_id)` work as before.
-- **Which shard has a server?** `(guild_id >> 22) % count` says it. [Shards](../how-it-works/sharding.md#the-formula) explains this calculation.
-- **What the bot is doing** is the same on all shards. `app.gateway.update_presence(...)` changes it on each of them. For the start, give `presence=` to the `ShardedGateway`.
+- **Which shard has a server?** `shards.find_shard(guild_id)` gives you its connection. The number of the shard is `(guild_id >> 22) % count`, and [Shards](../how-it-works/sharding.md#the-formula) explains this calculation.
+- **What the bot is doing** is the same on all shards. `app.gateway.update_presence(...)` changes it on each of them.
+- **`app.is_connected`** is true when all shards of this program are connected, and `app.latency` is their average. For one server, ask `shards.find_shard(guild_id).is_connected`.
 - **The [cache](cache.md)** and the [timers](timers.md) work as before. There is one cache for all shards of the program, and every timer runs once.
 
 ## Several programs
@@ -155,11 +147,7 @@ shards = sharding.ShardedGateway(
     count=16,
     numbers=range(first, first + 8),
 )
-app = bot.Bot(
-    token,
-    gateway_client=shards,
-    upload_commands=0 in shards.numbers,
-)
+app = bot.Bot(gateway_client=shards, upload_commands=0 in shards.numbers)
 
 app.run()
 ```
@@ -184,7 +172,7 @@ The programs do not know each other. Each has its own cache, its own timers and 
         token, intents=intents.UNPRIVILEGED, count=16, numbers=range(0, 8)
     )
     if 0 in shards.numbers:
-        app.every(datetime.timedelta(hours=1))(post_news)
+        app.every(hours=1)(post_news)
     ```
 
 - 50 REST calls in a second is the limit for the whole bot, not for one program. If all of them write a lot, Discord refuses some calls, and Phobos waits and tries again.

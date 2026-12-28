@@ -3,8 +3,9 @@
 import asyncio
 from collections.abc import Awaitable, Callable, Iterable
 import logging
+import math
 import types
-from typing import Final, Self
+from typing import Final, Never, Self
 
 from phobos import errors
 from phobos import events
@@ -69,10 +70,12 @@ class GatewayClient:
                 events can act, as in `event.respond("Hi")`.
 
         Raises:
-            ValueError: The token, the shard or the URL is impossible.
+            ValueError: The token, the intents, the shard or the URL is
+                impossible.
         """
         # Some tools print the variables of a function that failed.
-        token = models.Secret(token) if isinstance(token, str) else token
+        if not isinstance(token, models.Secret):
+            token = models.Secret(token)
         if not url.startswith(("ws://", "wss://")) or "?" in url or "#" in url:
             raise ValueError(
                 "url must start with wss:// or ws:// and have no ? or #, but "
@@ -83,6 +86,7 @@ class GatewayClient:
                 f"shard is {shard}, but the first number must be at least 0 "
                 "and smaller than the second one."
             )
+        _check_intents(intents)
         identify = frames.Identify(
             token=models.Secret.from_token(token),
             intents=intents,
@@ -103,6 +107,7 @@ class GatewayClient:
         self._backoff = limits.Backoff()
         self._inbox = queues.Inbox(_MOST_EVENTS, label=self._session.label)
         self._outbox = queues.Outbox()
+        self._connection: connection.Connection | None = None
         self._task: asyncio.Task[None] | None = None
         self._is_open = False
 
@@ -110,6 +115,56 @@ class GatewayClient:
     def intents(self) -> intents_lib.Intents:
         """Which events Discord sends."""
         return self._intents
+
+    @property
+    def is_connected(self) -> bool:
+        """Whether Discord listens to the bot right now.
+
+        A lost connection comes back by itself. Until then, requests are
+        kept and sent later.
+        """
+        if "is_connected" in vars(self):
+            own: bool = vars(self)["is_connected"]
+            return own
+        line = self._connection
+        return line is not None and line.is_accepted
+
+    @is_connected.setter
+    def is_connected(self, value: Never) -> None:
+        self._keep_own("is_connected", value)
+
+    @property
+    def latency(self) -> float:
+        """The seconds that Discord took to answer the last heartbeat.
+
+        It is `math.nan` while nobody knows it: until the first answer
+        of each connection, which can take 45 seconds, and while there
+        is none. `math.isnan(client.latency)` finds that out.
+        """
+        if "latency" in vars(self):
+            own: float = vars(self)["latency"]
+            return own
+        line = self._connection
+        if line is None or not line.is_accepted:
+            return math.nan
+        return line.latency
+
+    @latency.setter
+    def latency(self, value: Never) -> None:
+        self._keep_own("latency", value)
+
+    def _keep_own(self, name: str, value: object) -> None:
+        """Lets a subclass from before 0.0.4 have its own attribute.
+
+        Raises:
+            AttributeError: This is no subclass, so somebody wants to
+                change what only Phobos knows.
+        """
+        if type(self) is GatewayClient:
+            raise AttributeError(
+                f"{name} only tells you something, so it cannot change."
+            )
+        vars(self)[name] = value
 
     @property
     def dropped(self) -> int:
@@ -190,20 +245,24 @@ class GatewayClient:
             errors.NotConnectedError: There is no `async with` around.
         """
         channel = None if channel_id is None else models.Snowflake(channel_id)
-        self._ask(
-            frames.UpdateVoiceState(
-                guild_id=models.Snowflake(guild_id),
-                channel_id=channel,
-                self_mute=self_mute,
-                self_deaf=self_deaf,
-            )
+        command = frames.UpdateVoiceState(
+            guild_id=models.Snowflake(guild_id),
+            channel_id=channel,
+            self_mute=self_mute,
+            self_deaf=self_deaf,
         )
+        self._ask(command)
+        self._session.move(command)
 
     async def update_presence(self, presence: presences_lib.Presence) -> None:
         """Changes what people see of the bot.
 
         It stays that way, also after a lost connection. Discord allows
-        5 changes in 20 seconds.
+        5 changes in 20 seconds. A sixth one waits, and only the newest
+        one that waits goes out.
+
+        Example:
+            await client.update_presence(gateway.watching("the stars"))
 
         Args:
             presence: The new status and activity. An empty `Presence()`
@@ -212,9 +271,10 @@ class GatewayClient:
         Raises:
             errors.GatewayClosedError: Discord refused for good.
             errors.NotConnectedError: There is no `async with` around.
+            ValueError: This is no `Presence`.
         """
         command = presences_lib.describe(presence)
-        self._ask(command, topic=command.opcode)
+        self._ask(command)
         self._session.show(command)
 
     async def request_guild_members(
@@ -307,9 +367,7 @@ class GatewayClient:
             )
         )
 
-    def _ask(
-        self, command: frames.Command, *, topic: int | None = None
-    ) -> None:
+    def _ask(self, command: frames.Command) -> None:
         """Sends a command as soon as Discord listens.
 
         What is wrong with the command comes up first. A sharded gateway
@@ -318,7 +376,7 @@ class GatewayClient:
         raw = frames.encode(command)
         if not self._is_open:
             raise _not_connected()
-        self._outbox.put(raw, topic=topic)
+        self._outbox.put(raw, opcode=command.opcode)
 
     async def _run(self) -> None:
         """Hands an error that ends everything to the user's code."""
@@ -367,16 +425,31 @@ class GatewayClient:
             async with sockets.connect(
                 self._session.url, compress=self._compress
             ) as socket:
-                return await connection.Connection(
+                self._connection = connection.Connection(
                     socket,
                     self._session,
                     inbox=self._inbox,
                     outbox=self._outbox,
                     before_identify=self._before_identify,
                     rest=self.rest,
-                ).run()
+                )
+                return await self._connection.run()
         except sockets.LostError as lost:
             return lost
+
+
+def _check_intents(intents: object) -> None:
+    """Refuses a list, which many write first.
+
+    Raises:
+        ValueError: The text says how to join them.
+    """
+    if not isinstance(intents, int):
+        raise ValueError(
+            f"intents must be one value, but it is {intents!r}. Join several "
+            "with |, such as intents.UNPRIVILEGED | "
+            "intents.Intents.MESSAGE_CONTENT."
+        )
 
 
 def _not_connected() -> errors.NotConnectedError:

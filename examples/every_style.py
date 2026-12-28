@@ -9,17 +9,15 @@ messages and commands in a server where the bot is.
 """
 
 import asyncio
-import os
 import random
 from typing import Annotated, override
 
 from phobos import bot
 from phobos import commands
 from phobos import events
-from phobos import interactions
 from phobos import listeners
 
-app = bot.Bot(os.environ["DISCORD_TOKEN"], prefix="!")
+app = bot.Bot(prefix="!")
 
 
 @app.listen(events.MessageCreate)
@@ -78,14 +76,12 @@ app.subscribe(events.MessageCreate, plain)
 
 
 @app.command()
-async def wait(context: interactions.Context) -> None:
+async def wait(context: bot.Context) -> None:
     """Wait for your next message."""
     await context.respond("Write something!")
     try:
-        event = await app.dispatcher.wait_for(
-            events.MessageCreate,
-            lambda event: event.author.id == context.user.id,
-            seconds=60,
+        event = await app.wait_for(
+            events.MessageCreate, seconds=60, author=context.user
         )
     except TimeoutError:
         await context.respond("That took too long.")
@@ -94,9 +90,9 @@ async def wait(context: interactions.Context) -> None:
 
 
 @app.command()
-async def collect(context: interactions.Context) -> None:
+async def collect(context: bot.Context) -> None:
     """Wait for the next messages of everybody."""
-    with app.dispatcher.stream(events.MessageCreate) as messages:
+    with app.stream(events.MessageCreate) as messages:
         await context.respond("I listen for a minute.")
         try:
             async with asyncio.timeout(60):
@@ -114,7 +110,7 @@ class Roll(commands.Command):
     sides = commands.integer("How many sides", default=6)
 
     @override
-    async def run(self, context: interactions.Context) -> None:
+    async def run(self, context: bot.Context) -> None:
         await context.respond(str(random.randint(1, self.sides)))
 
 
@@ -122,7 +118,7 @@ app.add(Roll())
 
 
 @app.command()
-async def throw(context: interactions.Context, sides: int = 6) -> None:
+async def throw(context: bot.Context, sides: int = 6) -> None:
     """Roll a die.
 
     This is command style 2: a function with a docstring.
@@ -136,14 +132,13 @@ async def throw(context: interactions.Context, sides: int = 6) -> None:
 
 @app.command("toss", "Roll a die")
 async def with_annotated(
-    context: interactions.Context,
-    sides: Annotated[int, commands.integer("How many sides")] = 6,
+    context: bot.Context, sides: Annotated[int, "How many sides"] = 6
 ) -> None:
     """Command style 3: a function whose annotations say everything."""
     await context.respond(str(random.randint(1, sides)))
 
 
-async def old_function(context: interactions.Context, sides: int) -> None:
+async def old_function(context: bot.Context, sides: int) -> None:
     """Command style 4: a function that knows nothing about commands."""
     await context.respond(str(random.randint(1, sides)))
 

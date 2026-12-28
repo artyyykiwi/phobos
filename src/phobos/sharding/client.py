@@ -5,8 +5,10 @@ import collections
 from collections.abc import Awaitable, Callable, Iterable
 import functools
 import logging
+import math
+import statistics
 import types
-from typing import Self
+from typing import Never, Self
 
 from phobos import errors
 from phobos import events
@@ -65,10 +67,12 @@ class ShardedGateway:
                 events can act, as in `event.respond("Hi")`.
 
         Raises:
-            ValueError: The token, a number or the URL is impossible.
+            ValueError: The token, the intents, a number or the URL is
+                impossible.
         """
         # Some tools print the variables of a function that failed.
-        token = models.Secret(token) if isinstance(token, str) else token
+        if not isinstance(token, models.Secret):
+            token = models.Secret(token)
         if count < 1 or max_concurrency < 1:
             raise ValueError(
                 "count and max_concurrency must be at least 1, but they are "
@@ -131,9 +135,67 @@ class ShardedGateway:
             shard.rest = rest
 
     @property
+    def is_connected(self) -> bool:
+        """Whether Discord listens to all shards that run here."""
+        if "is_connected" in vars(self):
+            own: bool = vars(self)["is_connected"]
+            return own
+        return all(shard.is_connected for shard in self._shards.values())
+
+    @is_connected.setter
+    def is_connected(self, value: Never) -> None:
+        self._keep_own("is_connected", value)
+
+    @property
+    def latency(self) -> float:
+        """The seconds that Discord took to answer the last heartbeats.
+
+        This is the average of all shards that know it, and `math.nan`
+        while none of them does. See `GatewayClient.latency`.
+        """
+        if "latency" in vars(self):
+            own: float = vars(self)["latency"]
+            return own
+        known = [
+            shard.latency
+            for shard in self._shards.values()
+            if not math.isnan(shard.latency)
+        ]
+        return statistics.fmean(known) if known else math.nan
+
+    @latency.setter
+    def latency(self, value: Never) -> None:
+        self._keep_own("latency", value)
+
+    def _keep_own(self, name: str, value: object) -> None:
+        """Lets a subclass from before 0.0.4 have its own attribute.
+
+        Raises:
+            AttributeError: This is no subclass, so somebody wants to
+                change what only Phobos knows.
+        """
+        if type(self) is ShardedGateway:
+            raise AttributeError(
+                f"{name} only tells you something, so it cannot change."
+            )
+        vars(self)[name] = value
+
+    @property
     def dropped(self) -> int:
         """How many events were lost because the loop was too slow."""
         return sum(shard.dropped for shard in self._shards.values())
+
+    def find_shard(self, guild_id: int) -> gateway.GatewayClient:
+        """Returns the connection that has a server.
+
+        `is_connected` and `latency` are then those of this one shard.
+        Do not open it and do not read its events, because this object
+        does both.
+
+        Raises:
+            ValueError: The shard of that server does not run here.
+        """
+        return self._shards[self._find_number(guild_id)]
 
     async def __aenter__(self) -> Self:
         """Starts to connect in the background.
@@ -212,7 +274,7 @@ class ShardedGateway:
             errors.NotConnectedError: There is no `async with` around.
             ValueError: The shard of that server does not run here.
         """
-        number = self._find_shard(guild_id)
+        number = self._find_number(guild_id)
         await self._ask(
             number,
             functools.partial(
@@ -251,7 +313,7 @@ class ShardedGateway:
         raises the same errors. It is a `ValueError` too if the shard of
         that server does not run here.
         """
-        number = self._find_shard(guild_id)
+        number = self._find_number(guild_id)
         await self._ask(
             number,
             functools.partial(
@@ -277,7 +339,7 @@ class ShardedGateway:
         """
         by_shard = collections.defaultdict[int, list[int]](list)
         for guild_id in guild_ids:
-            by_shard[self._find_shard(guild_id)].append(guild_id)
+            by_shard[self._find_number(guild_id)].append(guild_id)
         for number, chosen in by_shard.items():
             request = self._shards[number].request_soundboard_sounds
             await self._ask(number, functools.partial(request, chosen))
@@ -289,11 +351,11 @@ class ShardedGateway:
         raises the same errors. It is a `ValueError` if the shard of
         that server does not run here.
         """
-        number = self._find_shard(guild_id)
+        number = self._find_number(guild_id)
         request = self._shards[number].request_channel_info
         await self._ask(number, functools.partial(request, guild_id))
 
-    def _find_shard(self, guild_id: int) -> int:
+    def _find_number(self, guild_id: int) -> int:
         """Returns the number of the shard that has a server.
 
         Raises:
@@ -338,6 +400,7 @@ class ShardedGateway:
                     await request()
                 async for event in shard:
                     await self._stream.put(event)
+                    del event  # Or a quiet shard would hold it for long.
         except Exception as error:
             _log.error(
                 "Shard %d of %d has ended, so the others close too. %s",

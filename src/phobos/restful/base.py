@@ -8,6 +8,7 @@ from phobos import errors
 from phobos import layouts
 from phobos import models
 from phobos.restful import calls
+from phobos.restful import downloads
 from phobos.restful import responses
 from phobos.restful import routes
 from phobos.restful import transport
@@ -19,8 +20,9 @@ URL: Final = f"https://discord.com/api/{transport.VERSION}"
 class Caller(abc.ABC):
     """Makes calls, and reads what comes back.
 
-    The methods write each ID with `:d` into the path. An ID that is
-    text raises there, because `5/messages` would reach another call.
+    The methods write each ID with `values.number` into the path. An ID
+    that is text raises there, because `5/messages` would reach another
+    call.
     """
 
     async def request(
@@ -153,7 +155,8 @@ class BotCaller(Caller):
             ValueError: This cannot be a token.
         """
         # Some tools print the variables of a function that failed.
-        token = models.Secret(token) if isinstance(token, str) else token
+        if not isinstance(token, models.Secret):
+            token = models.Secret(token)
         self._transport = transport.Transport(
             url.rstrip("/"),
             authorization=transport.authorize(
@@ -169,6 +172,34 @@ class BotCaller(Caller):
     async def __aexit__(self, *_: object) -> None:
         """Closes every connection."""
         await self._transport.close()
+
+    async def download(self, url: str, *, most: int = downloads.MOST) -> bytes:
+        """Loads a file that is on Discord, such as a picture.
+
+            picture = await rest.download(user.avatar_url)
+
+        `attachment.read()` and `emoji.read()` are shorter.
+
+        It never sends the token. It only loads from the two places
+        where Discord keeps files, so a person who writes an address
+        cannot send the bot anywhere else.
+
+        Args:
+            url: The address. It starts with
+                `https://cdn.discordapp.com/` or with
+                `https://media.discordapp.net/`.
+            most: How many bytes the file may have. It is 25 MiB without
+                this.
+
+        Raises:
+            errors.NotFoundError: The file is gone, or this is an old
+                address of an attachment.
+            errors.PayloadTooLargeError: It is larger than `most`.
+            errors.UnreachableError: The connection failed.
+            ValueError: This is another address, or `most` is not above
+                0.
+        """
+        return await self._transport.download(url, most=most)
 
     @override
     async def _call(self, call: calls.Call) -> bytes:

@@ -32,6 +32,13 @@ KINDS = {
     "object": dict,
     "null": type(None),
 }
+PERMISSIONS = {"allow", "deny", "permissions", "default_member_permissions"}
+"""Fields with a number that Discord wants as text.
+
+This is the one place where the description of 26 December 2026 says
+something else than the pages: "All permissions are serialized as
+strings, including the `allow` and `deny` fields in overwrites."
+"""
 
 
 def resolve(schema: Schema) -> Schema:
@@ -56,6 +63,11 @@ def fields(schema: Schema) -> dict[str, Schema]:
     found = dict(schema.get("properties", {}))
     for base in schema.get("allOf", ()):
         found |= fields(base)
+    for name in PERMISSIONS & found.keys():
+        types = kinds(found[name])
+        if "integer" in types:
+            types[types.index("integer")] = "string"
+            found[name] = {"type": types, "format": "permissions"}
     return found
 
 
@@ -127,8 +139,11 @@ class Samples:
         texts = {
             "snowflake": str(123456789012345678 + number),
             "date-time": MOMENT,
+            "permissions": str(1024 + number),
             "uri": f"https://example.com/{number}",
         }
+        if schema.get("contentEncoding") == "binary":
+            return f'{{"v": "{number}"}}'  # It can be a Lottie sticker.
         letters = f"x{number}".ljust(schema.get("minLength", 1), "x")
         return texts.get(schema.get("format", ""), letters)
 
@@ -209,6 +224,8 @@ def _find_limits(value: Any, schema: Schema, where: str) -> Iterator[str]:
     if isinstance(value, str):
         if not re.search(schema.get("pattern", ""), value):
             yield f"{where}: {value!r} does not fit the pattern"
+        if schema.get("format") == "permissions" and not value.isdecimal():
+            yield f"{where}: {value!r} are no permissions"
         if schema.get("format") == "date-time":
             moment = datetime.datetime.fromisoformat(value)
             if moment.tzinfo is None:

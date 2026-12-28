@@ -2,10 +2,12 @@
 
 import datetime
 import enum
+from typing import override
 
 from phobos import permissions as permissions_lib
 from phobos.models.basics import base
 from phobos.models.basics import images
+from phobos.models.basics import mentions
 from phobos.models.basics import snowflakes
 from phobos.models.guilds import member_actions
 from phobos.models.users import users
@@ -49,9 +51,20 @@ class GuildMemberFlags(enum.IntFlag):
 
 
 class Member(
-    member_actions.MemberActions, base.Model, frozen=True, kw_only=True
+    member_actions.MemberActions,
+    mentions.Mentionable,
+    base.Model,
+    frozen=True,
+    kw_only=True,
 ):
-    """What one server knows about a person."""
+    """What one server knows about a person.
+
+    It is equal to the `User`, and to every other `Member` of the same
+    person, whatever their names and roles. So `who == context.user`
+    works, and so does `message.author == who`. To see what changed,
+    compare the fields. If `user` is None, nobody knows who it is. Then
+    all fields must be the same.
+    """
 
     user: users.User | None = None
     """None if Discord only sent an ID for this person."""
@@ -99,6 +112,23 @@ class Member(
     avatar_decoration_data: users.AvatarDecorationData | None = None
     collectibles: users.Collectibles | None = None
 
+    # msgspec has a `!=` of its own, which would not ask `__eq__`.
+    __ne__ = object.__ne__
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, users.User):
+            return self.user == other
+        if not isinstance(other, Member):
+            return NotImplemented
+        if self.user is None or other.user is None:
+            return super().__eq__(other)
+        return self.user == other.user
+
+    @override
+    def __hash__(self) -> int:
+        return hash(self.user)
+
     @property
     def display_name(self) -> str:
         """The name that this server shows.
@@ -110,12 +140,17 @@ class Member(
         return self.user.display_name
 
     @property
+    @override
     def mention(self) -> str:
         """Text that becomes a link to this person in a message.
 
         Empty if `user` is None.
         """
         return self.user.mention if self.user else ""
+
+    @override
+    def _describe(self) -> str:
+        return self.nick or super()._describe()
 
     @property
     def is_timed_out(self) -> bool:

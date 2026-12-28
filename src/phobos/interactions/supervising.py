@@ -21,6 +21,14 @@ _REFUSALS: Final = (errors.CheckFailedError, errors.BadValueError)
 
 _FAILED: Final = "Something went wrong."
 
+_NOT_ALLOWED: Final = (
+    "I am not allowed to do this. I need a permission or a higher role."
+)
+"""Nobody reads which permission. The log says what Discord refused."""
+
+_MISSING_RIGHTS: Final = (50_001, 50_013)
+"""Discord's codes for a bot without access or without a permission."""
+
 
 class Supervisor:
     """Does the work for people, and tells them when it fails.
@@ -32,6 +40,7 @@ class Supervisor:
     2. The command's own handler comes next, if there is one.
     3. `error_handler` gets the rest. Without one, or if it fails too,
        the log gets the error, and the person reads one short sentence.
+       It says if the bot lacks a permission, and else nothing.
     """
 
     def __init__(self) -> None:
@@ -89,6 +98,7 @@ class Supervisor:
     ) -> None:
         """Finds the place that wants this error."""
         first = error
+        sentence = _find_sentence(error)
         for handler in (on_error, self.error_handler):
             if handler is None or isinstance(error, _REFUSALS):
                 continue
@@ -98,7 +108,7 @@ class Supervisor:
                 error = passed_on
                 continue
             if not context.is_answered:
-                await self.tell(context, _FAILED)
+                await self.tell(context, sentence)
             return
         if isinstance(error, _REFUSALS):
             await self.tell(context, str(error))
@@ -109,7 +119,14 @@ class Supervisor:
             _log.error(
                 "A handler for the errors of %s failed", name, exc_info=error
             )
-        await self.tell(context, _FAILED)
+        await self.tell(context, sentence)
+
+
+def _find_sentence(error: Exception) -> str:
+    """Returns what a person may read about an error that is no text."""
+    if isinstance(error, errors.HTTPError) and error.code in _MISSING_RIGHTS:
+        return _NOT_ALLOWED
+    return _FAILED
 
 
 async def perform[T](work: Awaitable[T]) -> T:

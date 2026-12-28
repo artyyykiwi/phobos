@@ -229,7 +229,7 @@ async def test_run_uses_only_the_command_but_say_its_group_too() -> None:
 
     assert answer.content == "renamed"
     assert await testing.say("!admin rename x", admin) == [
-        "You need these permissions: Manage Guild."
+        "You need these permissions: Manage Server."
     ]
 
 
@@ -306,6 +306,46 @@ async def test_an_update_changes_the_first_answer() -> None:
         testing.Answer(message=layouts.Message(content="ready")),
     ]
     assert await testing.say("!only", only) == ["1"]
+
+
+async def test_an_answer_shows_all_its_parts() -> None:
+    card = layouts.Embed("Six")
+    again = models.Button(custom_id="again", label="Again")
+
+    @commands.command()
+    async def roll(context: interactions.Context) -> None:
+        """Roll."""
+        await context.respond("Ready", embeds=[card], components=[again])
+        await context.respond(card, silent=True)
+
+    first, second = await testing.run(roll)
+
+    assert first.content == "Ready"
+    assert first.message.embeds == (card,)
+    assert first.message.components == (layouts.row(again),)
+    assert second.message == layouts.Message(embeds=[card], silent=True)
+
+
+@pytest.mark.parametrize(
+    ("has_answer", "part", "problem"),
+    [
+        (False, {"silent": True}, "silent: only"),
+        (True, {"silent": True}, "silent: only"),
+        (True, {"poll": layouts.Poll("Why?", ["So"])}, "poll: an old"),
+    ],
+)
+async def test_an_update_has_the_limits_of_an_edit(
+    has_answer, part, problem
+) -> None:
+    @commands.command()
+    async def correct(context: interactions.Context) -> None:
+        """Change it."""
+        if has_answer:
+            await context.respond("1")
+        await context.update("2", **part)
+
+    with pytest.raises(errors.InvalidMessageError, match=problem):
+        await testing.run(correct)
 
 
 async def test_a_message_that_discord_would_refuse_is_an_error() -> None:

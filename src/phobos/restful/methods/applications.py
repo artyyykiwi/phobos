@@ -85,8 +85,10 @@ class ApplicationMethods(base.Caller):
                 cover_image=values.picture(cover_image),
                 tags=tags,
                 flags=flags,
-                install_params=install_parameters,
-                integration_types_config=integration_types_configuration,
+                install_params=values.permissions(install_parameters),
+                integration_types_config=values.permissions(
+                    integration_types_configuration
+                ),
                 custom_install_url=custom_install_url,
                 interactions_endpoint_url=interactions_endpoint_url,
                 role_connections_verification_url=role_connections_verification_url,
@@ -118,7 +120,7 @@ class ApplicationMethods(base.Caller):
         return await self._ask(
             models.ActivityInstance,
             "GET",
-            f"/applications/{application_id:d}/activity-instances"
+            f"/applications/{values.number(application_id)}/activity-instances"
             f"/{values.part(instance_id)}",
         )
 
@@ -136,7 +138,7 @@ class ApplicationMethods(base.Caller):
         return await self._ask(
             models.ActivityAttachment,
             "POST",
-            f"/applications/{application_id:d}/attachment",
+            f"/applications/{values.number(application_id)}/attachment",
             files=values.given(file=file),
         )
 
@@ -148,7 +150,7 @@ class ApplicationMethods(base.Caller):
             await self._ask(
                 replies.Items[models.Emoji],
                 "GET",
-                f"/applications/{application_id:d}/emojis",
+                f"/applications/{values.number(application_id)}/emojis",
             )
         ).items
 
@@ -159,7 +161,8 @@ class ApplicationMethods(base.Caller):
         return await self._ask(
             models.Emoji,
             "GET",
-            f"/applications/{application_id:d}/emojis/{emoji_id:d}",
+            f"/applications/{values.number(application_id)}"
+            f"/emojis/{values.number(emoji_id)}",
         )
 
     async def create_application_emoji(
@@ -176,7 +179,7 @@ class ApplicationMethods(base.Caller):
         return await self._ask(
             models.Emoji,
             "POST",
-            f"/applications/{application_id:d}/emojis",
+            f"/applications/{values.number(application_id)}/emojis",
             json=values.given(name=name, image=values.picture(image)),
         )
 
@@ -193,7 +196,8 @@ class ApplicationMethods(base.Caller):
         return await self._ask(
             models.Emoji,
             "PATCH",
-            f"/applications/{application_id:d}/emojis/{emoji_id:d}",
+            f"/applications/{values.number(application_id)}"
+            f"/emojis/{values.number(emoji_id)}",
             json=values.given(name=name),
         )
 
@@ -202,7 +206,9 @@ class ApplicationMethods(base.Caller):
     ) -> None:
         """Deletes one of the bot's own emojis for good."""
         await self.request(
-            "DELETE", f"/applications/{application_id:d}/emojis/{emoji_id:d}"
+            "DELETE",
+            f"/applications/{values.number(application_id)}"
+            f"/emojis/{values.number(emoji_id)}",
         )
 
     async def get_application_role_connection_metadata_records(
@@ -212,7 +218,8 @@ class ApplicationMethods(base.Caller):
         return await self._ask(
             list[models.ApplicationRoleConnectionMetadata],
             "GET",
-            f"/applications/{application_id:d}/role-connections/metadata",
+            f"/applications/{values.number(application_id)}/role-connections"
+            "/metadata",
         )
 
     async def update_application_role_connection_metadata_records(
@@ -231,7 +238,8 @@ class ApplicationMethods(base.Caller):
         return await self._ask(
             list[models.ApplicationRoleConnectionMetadata],
             "PUT",
-            f"/applications/{application_id:d}/role-connections/metadata",
+            f"/applications/{values.number(application_id)}/role-connections"
+            "/metadata",
             json=records,
         )
 
@@ -269,7 +277,8 @@ class ApplicationMethods(base.Caller):
         return await self._ask(
             models.ApplicationIdentities,
             "GET",
-            f"/users/{user_id:d}/application-identities/{application_id:d}",
+            f"/users/{values.number(user_id)}"
+            f"/application-identities/{values.number(application_id)}",
         )
 
     async def get_application_identities_by_external_id(
@@ -294,7 +303,7 @@ class ApplicationMethods(base.Caller):
         return await self._ask(
             models.ApplicationIdentities,
             "GET",
-            f"/applications/{application_id:d}"
+            f"/applications/{values.number(application_id)}"
             f"/application-identities/{values.part(provider_type)}"
             f"/{values.part(provider_issued_user_id)}",
             query=values.given(provider_id=provider_id),
@@ -316,7 +325,8 @@ class ApplicationMethods(base.Caller):
         return await self._ask(
             models.ApplicationIdentityProfile,
             "GET",
-            f"/applications/{application_id:d}/users/{user_id:d}"
+            f"/applications/{values.number(application_id)}"
+            f"/users/{values.number(user_id)}"
             f"/identities/{values.part(provider_issued_user_id)}"
             "/profile",
         )
@@ -345,7 +355,8 @@ class ApplicationMethods(base.Caller):
         """
         await self.request(
             "PATCH",
-            f"/applications/{application_id:d}/users/{user_id:d}"
+            f"/applications/{values.number(application_id)}"
+            f"/users/{values.number(user_id)}"
             f"/identities/{values.part(provider_issued_user_id)}"
             "/profile",
             json=values.given(username=username, data=data),
@@ -374,8 +385,8 @@ class ApplicationMethods(base.Caller):
         """
         await self.request(
             "POST",
-            f"/users/{user_id:d}/application-identities"
-            f"/{application_id:d}/{values.part(provider_type)}"
+            f"/users/{values.number(user_id)}/application-identities"
+            f"/{values.number(application_id)}/{values.part(provider_type)}"
             f"/{values.part(provider_issued_user_id)}/delete",
             json=values.given(provider_id=provider_id),
         )

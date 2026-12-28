@@ -12,6 +12,7 @@ import pytest
 
 from phobos import models
 from phobos import permissions
+from phobos.models.basics import unique
 
 # What a class cannot work without, besides its own ID.
 NEEDED = {
@@ -82,20 +83,33 @@ def kinds_in(annotation: object) -> Iterator[object]:
 def test_every_public_name_of_every_file_is_exported() -> None:
     # How things work inside, for the files of this part.
     kept_inside = {
+        "Identified",
+        "Mentionable",
         "Origin",
         "Server",
         "ServerID",
+        "check_number",
+        "check_place",
+        "collect",
+        "delete",
+        "find_border",
         "find_guild_id",
         "find_id",
         "find_ids",
         "find_image",
         "find_invite",
         "find_message",
+        "find_optional_id",
         "find_origin",
         "find_server",
+        "find_target",
         "find_user_id",
+        "fits",
+        "later",
         "move",
         "read_from",
+        "show",
+        "write",
     }
     found = set[str]()
     for file in pkgutil.walk_packages(models.__path__, "phobos.models."):
@@ -206,4 +220,18 @@ def test_what_has_an_id_of_its_own_is_compared_by_it(
         for field in msgspec.structs.fields(kind)
     )
 
-    assert issubclass(kind, models.Unique) == (own and kind not in BORROWED)
+    assert issubclass(kind, unique.Identified) == (
+        own and kind not in BORROWED
+    )
+
+
+@pytest.mark.parametrize("kind", STRUCTS)
+def test_what_has_an_id_knows_when_it_was_made(
+    kind: type[msgspec.Struct],
+) -> None:
+    has_field = "created_at" in kind.__struct_fields__
+
+    # Discord sends a time of its own for some of them.
+    if issubclass(kind, unique.Identified) and not has_field:
+        assert issubclass(kind, models.Unique)
+        assert isinstance(vars(models.Unique)["created_at"], property)

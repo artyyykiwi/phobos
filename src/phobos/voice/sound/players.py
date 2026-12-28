@@ -83,7 +83,7 @@ class Metronome:
         return self._due - now
 
 
-class Player:
+class TrackPlayer:
     """Plays one track after another. It lives in the call's thread."""
 
     def __init__(
@@ -116,7 +116,7 @@ class Player:
             track.finish()
 
     async def _play(self, track: tracks_lib.Track) -> None:
-        """Plays one track until it is complete.
+        """Plays one track until it is over.
 
         A few silent frames follow each break. Without them, the others
         would hear a click.
@@ -133,8 +133,14 @@ class Player:
             elif silent_frames:
                 silent_frames -= 1
                 frame = packets.SILENCE
-            elif track.is_complete:
+            elif track.is_over:
                 break
+            elif track.is_paused and is_speaking:
+                # A pause can be long. The next sound says it again, and
+                # then its beat starts anew.
+                await self._speak(False)
+                is_speaking = False
+                continue
             else:
                 # The source may want a break. But as long as something
                 # blocks the user's loop, the next frame is only late.

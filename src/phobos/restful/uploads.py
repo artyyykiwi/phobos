@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 import io
-from typing import Self
+from typing import Literal, Self
 import urllib.parse
 
 import aiohttp
@@ -10,20 +10,36 @@ import msgspec
 
 from phobos import layouts
 from phobos import models
+from phobos.restful import values
 
 
 def prepare(
-    message: str | layouts.Message, *, stickers: Sequence[int] = ()
+    message: str | layouts.Embed | layouts.Message,
+    parts: models.MessageParts,
+    *own: str,
+    call: str,
+    stickers: Sequence[int] = (),
+    edits: Literal["message", "answer"] | None = None,
 ) -> layouts.Message:
-    """Makes a message of plain text, and checks every message.
+    """Joins all parts to one message, and checks it.
+
+    Args:
+        message: What somebody gave to a call.
+        parts: What else belongs to it, and maybe a wrong word. So these
+            are not `**parts`, where `stickers` would get lost.
+        *own: See `layouts.check_words`.
+        call: The name of the call, for the same.
+        stickers: See `layouts.check`.
+        edits: See `layouts.check`.
 
     Raises:
         errors.InvalidMessageError: Discord would refuse it.
+        ValueError: A word is none of `models.MessageParts`.
     """
-    if isinstance(message, str):
-        message = layouts.Message(content=message)
-    layouts.check(message, stickers=stickers)
-    return message
+    layouts.check_words(call, parts, *own)
+    whole = layouts.join(message, **parts)
+    layouts.check(whole, stickers=stickers, edits=edits)
+    return whole
 
 
 class Body(msgspec.Struct, frozen=True, kw_only=True):
@@ -73,7 +89,12 @@ class Body(msgspec.Struct, frozen=True, kw_only=True):
         for field, text in self.fields.items():
             form.add_field(field, text)
         for field, file in self.files.items():
-            form.add_field(field, io.BytesIO(file.data), filename=file.name)
+            form.add_field(
+                field,
+                io.BytesIO(file.data),
+                filename=file.name,
+                content_type=values.kind_of_file(file.data),
+            )
         return form
 
 

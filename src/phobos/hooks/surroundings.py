@@ -2,15 +2,26 @@
 
 from collections.abc import Callable, Coroutine, Sequence
 import contextlib
-from typing import Any, Protocol
+import inspect
+import logging
+from typing import Any, Final, Protocol
 
 import msgspec
 
+from phobos import callables
 from phobos import errors
 from phobos import interactions
 from phobos.hooks import around
 from phobos.hooks import checks as checks_lib
 from phobos.hooks import limits
+
+_log = logging.getLogger(__name__)
+
+_REFUSAL: Final = "You may not use this."
+"""What people read when a check only returned `False`."""
+
+_noted: Final[set[str]] = set()
+"""The names of the checks about which the log has its line."""
 
 
 class Tracker(Protocol):
@@ -58,7 +69,10 @@ class Surroundings(msgspec.Struct, frozen=True, kw_only=True, eq=False):
     def track_suggestions(
         self, context: interactions.Context
     ) -> contextlib.AbstractAsyncContextManager[object]:
-        """Goes around suggestions, because hooks do not.
+        """Goes around checks before a use, because hooks do not.
+
+        They run for suggestions, and before somebody reads in chat how
+        to write a command.
 
         Args:
             context: Who types something.
@@ -85,14 +99,22 @@ class Surroundings(msgspec.Struct, frozen=True, kw_only=True, eq=False):
         Args:
             context: Who wants to use it.
             is_use: Whether someone uses it now. Suggestions are no use,
-                so they do not start a cooldown.
+                and neither is a mistake in chat, so they do not start a
+                cooldown.
 
         Raises:
             errors.CheckFailedError: The person may not use it.
         """
         for check in self.checks:
             if is_use or not isinstance(check, limits.Cooldown):
-                await check(context)
+                result = await check(context)
+                if _is_no_answer(result):
+                    _log_mistake(callables.get_name(check), result)
+                    raise errors.CheckFailedError(_REFUSAL)
+                # A check without `return` gives `None`. That is a yes.
+                if result is not None and not result:
+                    _note_once(callables.get_name(check))
+                    raise errors.CheckFailedError(_REFUSAL)
 
     async def surround(
         self,
@@ -120,3 +142,54 @@ class Surroundings(msgspec.Struct, frozen=True, kw_only=True, eq=False):
         if failure is not None:
             # A hook that catches the error would hide the failed work.
             raise failure
+
+
+def _is_no_answer(result: object) -> bool:
+    """Whether a check forgot to wait for its answer, or to ask for it.
+
+    Python counts all such objects as true, so they would let everybody
+    in.
+    """
+    return inspect.isawaitable(result) or callable(result)
+
+
+def _log_mistake(name: str, result: object) -> None:
+    """Says what a check has to write instead.
+
+    Args:
+        name: The name of the check.
+        result: What it returned. Nobody waits for it any more.
+    """
+    if callable(result):
+        _log.error(
+            "The check %s refused somebody, because it returned %s and did "
+            "not call it. Return the answer of the call, or put it into "
+            "checks=[...] beside this one.",
+            name,
+            callables.get_name(result),
+        )
+        return
+    forgotten = getattr(result, "__name__", "")
+    _log.error(
+        "The check %s refused somebody, because it did not wait for its "
+        "answer. Write await, such as return await %s.",
+        name,
+        f"{forgotten}(...)" if forgotten else "...",
+    )
+    if inspect.iscoroutine(result):
+        result.close()  # Or Python complains that nobody waited for it.
+
+
+def _note_once(name: str) -> None:
+    """Says once that a check refuses by what it returns.
+
+    Before 0.0.4, such a check let everybody in, so an old bot can
+    suddenly refuse people. One line for each check says why.
+    """
+    if name not in _noted:
+        _noted.add(name)
+        _log.info(
+            "The check %s returned a false value, so it refused somebody. "
+            "To say why, let it raise errors.CheckFailedError(...).",
+            name,
+        )

@@ -109,9 +109,22 @@ class FakePerson:
             TYPING, self._fill(path, values | {option: text}, typing=option)
         )
 
-    def right_click(self, name: str, kind: int, target: Json) -> Json:
-        """Uses a command from the menu of a person or a message."""
+    def right_click(
+        self, name: str, kind: int, target: Json, *, member: Json | None = None
+    ) -> Json:
+        """Uses a command from the menu of a person or a message.
+
+        Args:
+            name: What the person sees in the menu.
+            kind: 2 for a person, 3 for a message.
+            target: The data of what they click on.
+            member: What the server knows about a person. Without it,
+                they are not there.
+        """
         command = self._find(self._discord.commands, name, kind)
+        resolved = {_TARGETS[kind]: {target["id"]: target}}
+        if member is not None:
+            resolved["members"] = {target["id"]: member}
         return self._send(
             COMMAND,
             {
@@ -119,21 +132,30 @@ class FakePerson:
                 "name": command["name"],
                 "type": kind,
                 "target_id": target["id"],
-                "resolved": {_TARGETS[kind]: {target["id"]: target}},
+                "resolved": resolved,
             },
         )
 
-    def click(self, custom_id: str, message: Json) -> Json:
+    def click(
+        self,
+        custom_id: str,
+        message: Json,
+        kind: int = components_lib.BUTTON,
+    ) -> Json:
         """Clicks a button on a message."""
-        data = {"custom_id": custom_id, "component_type": 2}
+        data = {"custom_id": custom_id, "component_type": kind}
         return self._send(COMPONENT, data, message=message)
 
     def press(self, label: str, message: Json) -> Json:
-        """Clicks the button with this text, if it is not grey."""
+        """Clicks the button with this text, if it is not grey.
+
+        It can also be a line in an overflow menu.
+        """
+        kinds = {components_lib.BUTTON, components_lib.MENU_LINE}
         for part in components_lib.list_parts(message["components"]):
-            if part["type"] == 2 and part.get("label") == label:
+            if part["type"] in kinds and part.get("label") == label:
                 assert not part.get("disabled"), f"{label!r} is grey"
-                return self.click(part["custom_id"], message)
+                return self.click(part["custom_id"], message, part["type"])
         raise AssertionError(f"The message has no button {label!r}")
 
     def pick(self, message: Json, *picked: object) -> Json:
@@ -161,7 +183,8 @@ class FakePerson:
 
         Args:
             **values: What the person enters, by the `custom_id` of the
-                field. The app refuses what does not fit.
+                field. The app refuses what does not fit. What stood
+                there from the start stays if the person does nothing.
         """
         form = self.answer
         assert form["type"] == 9, "No form is open"
@@ -171,7 +194,9 @@ class FakePerson:
             sent = {"type": part["type"], "id": number * 2 + 1}
             if field := part.get("component"):
                 name = field["custom_id"]
-                answer, found = _enter(field, values.pop(name, None))
+                answer, found = _enter(
+                    field, values.pop(name, _find_filled(field))
+                )
                 sent["component"] = {
                     "type": field["type"],
                     "id": number * 2 + 2,
@@ -293,7 +318,28 @@ class FakePerson:
                     if self.guild_id is not None
                 },
             }
+        for one in place["options"]:
+            if one["type"] in (7, 8) and not typing:
+                kind = "channels" if one["type"] == 7 else "roles"
+                found = data.setdefault("resolved", {}).setdefault(kind, {})
+                key = str(one["value"])
+                found[key] = self._resolve(kind, int(key))
         return data
+
+    def _resolve(self, kind: str, number: int) -> Json:
+        """Returns a channel or a role, as Discord sends it."""
+        if kind == "roles":
+            known = self._discord.roles
+            assert self.guild_id is not None, "There are no roles here"
+            return known.get(
+                (self.guild_id, number), {"id": str(number), "name": "role"}
+            )
+        # Discord sends only some fields, and what this person may do.
+        place = self._discord.places.get(
+            number, {"id": str(number), "type": 0, "name": "a"}
+        )
+        allowed = self._discord.permissions.get((number, self.id), 1 << 10)
+        return place | {"permissions": str(allowed)}
 
     @staticmethod
     def _find(commands: list[Json], name: str, *kinds: int) -> Json:
@@ -318,6 +364,13 @@ def _choose(menu: Json, picked: Iterable[object]) -> tuple[Json, Json]:
             kind = "users" if "username" in one else "roles"
         resolved.setdefault(kind, {})[one["id"]] = one
     return {"values": [one["id"] for one in picked]}, resolved
+
+
+def _find_filled(field: Json) -> object:
+    """Returns what stands in a field from the start."""
+    if field["type"] == components_lib.TEXT_MENU:
+        return [one["label"] for one in field["options"] if one.get("default")]
+    return field.get("value", field.get("default"))
 
 
 def _enter(field: Json, value: Any) -> tuple[Json, Json]:
@@ -426,8 +479,19 @@ def _check_input(place: str, option: Json) -> Iterator[tuple[str, str]]:
     yield from _check_choices(place, choices)
     if {"min_value", "max_value"} & set(option) and kind not in {4, 10}:
         yield place, "Only numbers have a smallest and a largest value"
-    if "max_length" in option and kind != 3:
+    if {"min_length", "max_length"} & set(option) and kind != 3:
         yield place, "Only text has a length"
+    low, high = option.get("min_length", 0), option.get("max_length", 6000)
+    if not (0 <= low <= 6000 and 1 <= high <= 6000 and low <= high):
+        yield place, "The length must be between 0 and 6000"
+    if "channel_types" in option and kind != 7:
+        yield place, "Only a channel has channel_types"
+    if "file_types" in option:
+        if kind != 11 or len(option["file_types"]) > 10:
+            yield place, "Only a file has up to 10 file_types"
+        for each in option["file_types"]:
+            if not re.fullmatch(r"image|video|audio|\..{1,15}", each):
+                yield place, "This is no type of file"
 
 
 def _check_choices(

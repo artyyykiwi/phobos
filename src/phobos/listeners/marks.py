@@ -5,6 +5,7 @@ from typing import Any, Concatenate, Protocol, overload
 
 from phobos import errors
 from phobos import events
+from phobos.listeners import names
 
 _MARK = "__phobos_events__"
 
@@ -50,10 +51,13 @@ def listen(target: Any = None, /) -> Any:
             the same.
 
     Raises:
-        errors.ListenerError: This is not a method.
+        errors.ListenerError: This is not a method, or it is the name of
+            an event.
     """
     if target is None:
         return listen
+    if isinstance(target, str):
+        raise errors.ListenerError(explain_name(target))
     if not isinstance(target, type):
         return _add_mark(target, None)
 
@@ -77,6 +81,14 @@ def find_marks(
         for name, value in vars(kind).items()
         if (marks := getattr(value, _MARK, ()))
     }
+
+
+def explain_name(name: str) -> str:
+    """Says what `listen` wants in the place of a name."""
+    return (
+        f"listen takes the class of an event, but {name!r} is a text. Write "
+        f"listen({names.write_event(name)})."
+    )
 
 
 def _add_mark(method: Any, event_type: type[events.Event] | None) -> Any:  # noqa: ANN401

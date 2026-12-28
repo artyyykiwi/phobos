@@ -5,5 +5,5 @@ so an import here would load for everyone. Import the part you need:
 `from phobos import gateway`.
 """
 
-__version__ = "0.0.3"
+__version__ = "0.0.4"
 """The same as in `pyproject.toml`. A test compares them."""

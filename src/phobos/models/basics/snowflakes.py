@@ -54,3 +54,23 @@ class Snowflake(int, base.Custom):
     @override
     def to_json(self) -> str:
         return str(int(self))
+
+
+def check_id(value: object) -> int:
+    """Returns the number itself, if it can be an ID.
+
+    A text such as `5/messages` could reach another call, and an object
+    would go out with all its fields.
+
+    Raises:
+        ValueError: This is no number. The error says what to write.
+    """
+    if isinstance(value, int):
+        return value
+    name = type(value).__name__
+    text = f"An ID must be a number, but this is {name}."
+    if isinstance(value, str):
+        text = "An ID must be a number, but this is a text. Write int(...)."
+    elif hasattr(type(value), "id"):
+        text += f" Write {name.lower()}.id."
+    raise ValueError(text)

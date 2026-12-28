@@ -6,6 +6,7 @@ It speaks the real protocol over real sockets. It shares no code with
 
 from fake_discord.callers import FakeCaller
 from fake_discord.callers import Opcode as VoiceOpcode
+from fake_discord.channels import FakeChannels
 from fake_discord.gateway import FakeConnection
 from fake_discord.gateway import FakeGateway
 from fake_discord.gateway import FakeSession
@@ -27,6 +28,7 @@ __all__ = [
     "SILENCE",
     "TICK",
     "FakeCaller",
+    "FakeChannels",
     "FakeConnection",
     "FakeGateway",
     "FakeInteraction",

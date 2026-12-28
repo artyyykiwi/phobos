@@ -1,10 +1,14 @@
 # Glossary
 
-This page explains the special words that you meet here, in one or two sentences each. The link behind a word leads to the page that says more. The words of Python itself are here only if a bot cannot do without them.
+This page explains the special words that you meet here, in one or two sentences each. It also has words from other libraries, and says what they are called in Phobos. The link behind a word leads to the page that says more. The words of Python itself are here only if a bot cannot do without them.
 
 [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · [F](#f) · [G](#g) · [H](#h) · [I](#i) · [J](#j) · [L](#l) · [M](#m) · [N](#n) · [O](#o) · [P](#p) · [R](#r) · [S](#s) · [T](#t) · [U](#u) · [V](#v) · [W](#w)
 
 ## A
+
+### Action row
+
+Discord's name for a [row](#row) of buttons. `components=[yes.build(), no.build()]` makes the rows by itself. See [A button](guides/components.md#a-button).
 
 ### API
 
@@ -48,7 +52,7 @@ A part of a message that people can press. It does something in your bot, or it 
 
 ### Cache
 
-What your bot remembers about servers, channels, members and messages, so that it does not have to ask Discord again. A bot has none until you add one. See [Cache](guides/cache.md#do-you-need-one).
+What your bot remembers about servers, channels, members and messages, so that it does not have to ask Discord again. A bot has none until you give it one. See [Cache](guides/cache.md#do-you-need-one).
 
 ### Category
 
@@ -74,6 +78,18 @@ The password of your app, for a [login with Discord](#oauth2). It is on the page
 
 The number that says why a connection was closed. After some of them, Phobos connects again. After others, such as 4004 for a wrong token, trying again would not help. See [All close codes](how-it-works/sessions.md#all-close-codes).
 
+### Cog
+
+The word of discord.py for a [plugin](#plugin). See [Coming from discord.py](coming-from-discordpy.md#cogs-and-extensions).
+
+### Collection
+
+The kind of list that discord.js uses for a cache. In Phobos, it is a dictionary, such as `app.cache.guilds`. See [Cache](guides/cache.md#the-smallest-cache).
+
+### Collector
+
+What waits for clicks or messages in discord.js. For clicks, take a [button](#button), which needs nobody to wait. For messages, there is `app.wait_for(...)`. See [Wait for the next event](guides/events.md#wait-for-the-next-event).
+
 ### Component
 
 Discord's name for the parts from which you build a [layout](#layout) or a [form](#form): buttons, menus, texts, boxes, pictures and fields. A normal message can have buttons and menus too. See [Buttons, menus and forms](guides/components.md) and [A layout](guides/layouts.md#a-layout).
@@ -81,6 +97,14 @@ Discord's name for the parts from which you build a [layout](#layout) or a [form
 ### Context
 
 The object that a command, a button or a form gets as its first parameter. It knows who asked and where, and `context.respond` answers. See [Answer](guides/commands.md#answer).
+
+### Context menu
+
+Discord's name for the commands after a right click: `@app.user_command(...)` and `@app.message_command(...)`. See [A right click](guides/commands.md#a-right-click).
+
+### Converter
+
+What turns a text into something else in other libraries. In Phobos, the type of the [option](#option) does it, such as `models.Member` or `datetime.timedelta`. See [Options](guides/commands.md#options).
 
 ### Cookie
 
@@ -120,11 +144,19 @@ A message between one person and the bot, outside of every server. Many people w
 
 The part of a bot that gives each event to the functions that want it. Every bot has one, as `app.dispatcher`. See [The way of an event](how-it-works/phobos-inside.md#the-way-of-an-event).
 
+### Dropdown
+
+Another word for a [menu](#menu): `@app.menu(...)`.
+
 ## E
 
 ### Embed
 
 A card in a message, with a title, a text, a colored line at the side, and small fields. See [An embed](guides/layouts.md#an-embed).
+
+### Embed builder
+
+What makes an [embed](#embed) step by step in other libraries. In Phobos, it is one call: `layouts.Embed("Title", "Text")`. See [An embed](guides/layouts.md#an-embed).
 
 ### End-to-end encryption
 
@@ -150,11 +182,19 @@ The news that something has happened, such as a new message or a new member. Eve
 
 The part of Python that runs all `async` code. It does one thing at a time and changes to the next one at an `await`, so code that never waits stops the whole bot. See [Do not block the loop](guides/gateway-alone.md#do-not-block-the-loop).
 
+### Extension
+
+In other libraries, a file that the bot can load. In Phobos, it is the file of a [plugin](#plugin). See [Three ways to load](guides/plugins.md#three-ways-to-load).
+
 ### Extra
 
 A word in square brackets behind the name of a package, as in `phobos-discord[voice]`. It installs more packages for one feature. See [What comes from others](how-it-works/phobos-inside.md#what-comes-from-others).
 
 ## F
+
+### Follow-up
+
+Discord's name for every answer after the first one. In Phobos, you call `context.respond` again. See [Answer](guides/commands.md#answer).
 
 ### Form
 
@@ -196,6 +236,10 @@ A short message that the bot sends to Discord again and again, to show that the 
 
 Code that runs around a command: something before it, and something after it. See [Do something before and after](guides/permissions-and-checks.md#do-something-before-and-after).
 
+### Hybrid command
+
+The word of discord.py for a command that works as `/ping` and as `!ping`. In Phobos, every command does, as soon as the bot has a [prefix](#prefix). See [Chat commands](guides/chat-commands.md).
+
 ## I
 
 ### ID
@@ -214,6 +258,10 @@ A switch that says which kind of events your bot wants. Three of them are privil
 
 What Discord sends when somebody uses a command, presses a button, chooses from a menu or sends a form. The bot has 3 seconds for a first answer. See [Interactions](how-it-works/interactions.md).
 
+### Interaction reply
+
+The first answer to an [interaction](#interaction), such as <code>interaction.reply</code> in discord.js. In Phobos, it is `context.respond(...)`. See [Answer](guides/commands.md#answer).
+
 ## J
 
 ### JSON
@@ -224,7 +272,7 @@ A way to write data as text. Nearly everything between a bot and Discord is JSON
 
 ### Latency
 
-What other libraries call the time between a [heartbeat](#heartbeat) and Discord's answer to it. With `logs="DEBUG"`, the log of Phobos shows it. See [Watch the real thing](how-it-works/gateway.md#watch-the-real-thing).
+The time between a [heartbeat](#heartbeat) and Discord's answer to it. `app.latency` has it in seconds, and with `logs="DEBUG"`, the log shows it. See [Watch the real thing](how-it-works/gateway.md#watch-the-real-thing).
 
 ### Layout
 
@@ -237,6 +285,10 @@ A role that nobody gives by hand. Members get it when an app says the right thin
 ### Listener
 
 An object that has [handlers](#handler), such as the cache. Other libraries often use this word for the handler itself. See [Choose your style](guides/events.md#choose-your-style).
+
+### Listener adapter
+
+The class of JDA with one method for each event. In Phobos, it is [`listeners.NamedListener`][phobos.listeners.NamedListener]. See [Choose your style](guides/events.md#choose-your-style).
 
 ### Log
 
@@ -254,7 +306,7 @@ Signs that change how a text looks: `**bold**` becomes bold. Discord understands
 
 ### Member
 
-A person in one server, with the roles and the name that they have there. The same person is a different member in each server. See also [User](#user), and [The people of a server](guides/cache.md#the-people-of-a-server).
+A person in one server, with the roles and the name that they have there. The same person has another name and other roles in each server, but Phobos knows that it is the same person: `member == user`. See also [User](#user), and [The people of a server](guides/cache.md#the-people-of-a-server).
 
 ### Mention
 
@@ -326,6 +378,10 @@ What travels over the internet in a call: one [piece](#piece) of sound, with a n
 
 One piece of Phobos with one job, such as `gateway`, `restful` or `voice`. Each one also works alone. See [The parts](how-it-works/phobos-inside.md#the-parts).
 
+### Partial
+
+In discord.js, an object of which only a part is known. You have to turn them on there to hear about old messages. In Phobos, these [events](#event) always come. See [What is in an event](guides/events.md#what-is-in-an-event).
+
 ### Permission
 
 The right to do one thing in a server, such as writing messages or banning people. Roles bring them, and channels can have exceptions. See [Permissions are switches](how-it-works/ids-and-permissions.md#permissions-are-switches).
@@ -366,6 +422,10 @@ An answer that only the person who asked can see. You get it with `private=True`
 
 A key of your app that everybody may know. A web server uses it to see that a request really comes from Discord. See [How to know that it is really Discord](how-it-works/interactions.md#how-to-know-that-it-is-really-discord).
 
+### Purge
+
+To delete many messages at once: `await channel.purge(50)`. Discord calls it bulk delete. See [Delete many messages](guides/moderation.md#delete-many-messages).
+
 ## R
 
 ### Rate limit
@@ -388,6 +448,10 @@ The part of a bot that knows all its commands, or all its buttons, menus and for
 
 The way in which a bot asks Discord to do something: one question, one answer, as with a website. See [A question and an answer](how-it-works/rest.md#a-question-and-an-answer).
 
+### RestAction
+
+A call to Discord in JDA, which <code>queue()</code> or <code>complete()</code> starts. In Phobos, `await` does both. See [Coming from JDA](coming-from-jda.md#rest-actions).
+
 ### Resume
 
 Going on with the old [session](#session) after the line was broken. Discord then sends the events that the bot has missed. See [Resume](how-it-works/sessions.md#resume-going-on-after-a-break).
@@ -405,6 +469,10 @@ A line in a message with up to five buttons, or with one menu. See [A layout](gu
 ### Scope
 
 This word has two meanings. In Phobos, it is the object that a [plugin](#plugin) gets when it starts. It writes down everything that the plugin opens, so that nothing is left when the plugin goes. See [What a plugin leaves behind](how-it-works/phobos-inside.md#what-a-plugin-leaves-behind). For Discord, scopes say what an app gets when somebody adds it: `bot` brings the bot into the server, and `applications.commands` brings the commands. When somebody logs in to a website, scopes say what the website may do for them. See [Bring the bot into your server](tutorial/first-bot.md#5-bring-the-bot-into-your-server) and [Ask for it](guides/people.md#ask-for-it).
+
+### Select menu
+
+Discord's name for a [menu](#menu).
 
 ### Server
 
@@ -426,6 +494,14 @@ An object that your commands and handlers can ask for by its type, such as a dat
 
 A command that people find when they write `/`. See [The smallest command](guides/commands.md#the-smallest-command).
 
+### Slash command builder
+
+What describes a command in discord.js. In Phobos, the function itself does it, with `@app.command()` above it. See [The smallest command](guides/commands.md#the-smallest-command).
+
+### Slow mode
+
+How long people have to wait between two messages in a channel. `await channel.edit(rate_limit_per_user=10)` sets it to 10 seconds, and 0 turns it off. See [Models](guides/models.md).
+
 ### Snowflake
 
 Discord's kind of [ID](#id). The time when the thing was made is a part of the number. In Phobos it is [`models.Snowflake`][phobos.models.Snowflake]. See [An ID is a time and a counter](how-it-works/ids-and-permissions.md#an-id-is-a-time-and-a-counter).
@@ -441,6 +517,14 @@ A voice channel in which a few people speak and all others listen. Phobos cannot
 ### State
 
 The data that a button, a menu or a form carries, such as the ID of a film. It stands in the [custom_id](#custom_id), so it still works after a restart. See [A button that remembers](guides/components.md#a-button-that-remembers). In a login, the state is a random text that shows that the same browser comes back. See [Somebody else's login](how-it-works/login.md#somebody-elses-login).
+
+### Subcommand
+
+One command of a [group](#group), such as `list` in `/film list`. See [Put commands into a group](guides/commands.md#put-commands-into-a-group).
+
+### Sync
+
+What discord.py calls the upload of the commands. Phobos does it by itself after each start. See [When Discord gets your commands](guides/commands.md#when-discord-gets-your-commands).
 
 ## T
 
@@ -463,6 +547,10 @@ A second line of work in the same program. Slow code without `await` belongs the
 ### Ticket
 
 On the pages about voice, the two things that let a bot into one call: the name of a session, and a password. See [Why does the ticket come in two halves?](how-it-works/voice/joining.md#why-does-the-ticket-come-in-two-halves)
+
+### Timeout
+
+A member with a timeout can read, but not write or speak. `await member.timeout(...)` gives one, for up to 28 days. See [Warn, timeout, kick and ban](guides/moderation.md#warn-timeout-kick-and-ban).
 
 ### Timer
 
@@ -495,6 +583,10 @@ A person or a bot on Discord, independent of any server. See also [Member](#memb
 A command that people find after a right click on a person, under **Apps**. See [A right click](guides/commands.md#a-right-click).
 
 ## V
+
+### View
+
+The word of discord.py and Miru for a class that holds the buttons of a message. In Phobos, each [button](#button) has a function of its own, and its [state](#state) keeps the data. See [A button that remembers](guides/components.md#a-button-that-remembers).
 
 ### Voice gateway
 

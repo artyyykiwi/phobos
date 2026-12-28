@@ -14,8 +14,19 @@ from phobos import errors
 from phobos import models
 from phobos import restful
 
-IDENTIFY = {"op": 2, "d": {"token": "fake-token"}}
-SPEAK = {"op": 4, "d": {}}
+GREETING = {
+    "token": "fake-token",
+    "properties": {"os": "linux", "browser": "x", "device": "x"},
+    "intents": 0,
+}
+IDENTIFY = {"op": 2, "d": GREETING}
+JOIN = {
+    "guild_id": "1",
+    "channel_id": "2",
+    "self_mute": False,
+    "self_deaf": False,
+}
+SPEAK = {"op": 4, "d": JOIN}
 
 
 def resume(seq: int) -> dict:
@@ -64,6 +75,8 @@ INFO = {"guild_id": "1", "fields": ["status"]}
     [
         (3, SHOWN),
         (3, SHOWN | {"activities": [{"name": "chess", "type": 0}]}),
+        (4, JOIN),
+        (4, JOIN | {"channel_id": None}),
         (8, SOME),
         (8, {"guild_id": "1", "user_ids": ["1"], "nonce": "a"}),
         (31, {"guild_ids": ["1", "2"]}),
@@ -85,6 +98,11 @@ async def test_the_fake_accepts_good_requests(opcode, payload):
         (3, SHOWN | {"status": "asleep"}),
         (3, SHOWN | {"activities": [{"name": "", "type": 0}]}),
         (3, SHOWN | {"activities": [{"name": "a", "type": 0, "flags": 0}]}),
+        (4, {}),
+        (4, JOIN | {"guild_id": 1}),
+        (4, JOIN | {"channel_id": 2}),
+        (4, JOIN | {"self_mute": None}),
+        (4, JOIN | {"self_video": False}),
         (8, {"guild_id": "1"}),
         (8, SOME | {"guild_id": 1}),
         (8, SOME | {"user_ids": ["1"]}),
@@ -109,10 +127,32 @@ async def test_the_fake_refuses_bad_requests(opcode, payload):
 
 async def test_the_fake_looks_at_the_presence_and_the_intents_of_a_greeting():
     everyone = {"op": 8, "d": MEMBERS}
-    d = IDENTIFY["d"] | {"intents": 1 << 1, "presence": SHOWN}
+    d = GREETING | {"intents": 1 << 1, "presence": SHOWN}
 
     assert await talk({"op": 2, "d": d}, everyone, {"op": 99}) == 4001
     assert await talk({"op": 2, "d": d | {"presence": {}}}) == 4002
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        {"intents": "0"},
+        {"intents": None},
+        {"shard": [0]},
+        {"shard": ["0", "1"]},
+        {"large_threshold": 0},
+        {"properties": {"os": "linux"}},
+        {"guild_subscriptions": True},
+    ],
+)
+async def test_the_fake_refuses_a_wrong_greeting(wrong):
+    assert await talk({"op": 2, "d": GREETING | wrong}) == 4002
+
+
+async def test_the_fake_refuses_a_wrong_return():
+    good = resume(1)["d"]
+    for wrong in ({"seq": None}, {"seq": "1"}, {"session_id": 0}, {"a": 1}):
+        assert await talk({"op": 6, "d": good | wrong}) == 4002
 
 
 @pytest.mark.parametrize(("code", "answer"), [(4000, "RESUMED"), (1000, None)])
@@ -420,9 +460,7 @@ async def greet(url: str, shard: tuple[int, int]) -> dict | int | None:
         http.ws_connect(url) as socket,
     ):
         await socket.receive_json()  # HELLO
-        await socket.send_json(
-            {"op": 2, "d": {"token": "fake-token", "shard": shard}}
-        )
+        await socket.send_json({"op": 2, "d": GREETING | {"shard": shard}})
         answer = await socket.receive()
         if answer.type is aiohttp.WSMsgType.TEXT:
             return json.loads(answer.data)

@@ -12,6 +12,7 @@ from aiohttp import web
 
 from fake_discord import callers
 from fake_discord import mls
+from fake_discord import requests
 
 SILENCE: Final = b"\xf8\xff\xfe"
 
@@ -38,9 +39,14 @@ class FakeVoice(asyncio.DatagramProtocol):
 
     def __init__(self, channel_id: int = 2) -> None:
         """Every attribute can change at any time."""
+        self.channel_id = channel_id
         self.url = ""
         self.token = "fake-voice-token"
         """Any other token is refused with 4004."""
+
+        self.visits: dict[int, str | None] = {}
+        """The session with which a person may come. Any other one is
+        refused with 4006. Who is not in it may come with every one."""
 
         self.heartbeat_interval = 13.75
         """In seconds. A client that beats too late is closed with 4009."""
@@ -298,7 +304,14 @@ class FakeVoice(asyncio.DatagramProtocol):
         self, caller: callers.FakeCaller, frame: callers.Frame
     ) -> None:
         """Does what Discord does with one frame."""
-        if frame.opcode == callers.Opcode.HEARTBEAT:
+        if frame.opcode in callers.Opcode and (
+            mistake := requests.find_mistake_in_call(
+                frame.opcode, frame.payload
+            )
+        ):
+            self.problems.append(f"A wrong frame: {mistake}")
+            await caller.close(4020, "Bad request")
+        elif frame.opcode == callers.Opcode.HEARTBEAT:
             if self.answers_heartbeats:
                 await caller.send(
                     callers.Opcode.HEARTBEAT_ACK, {"t": frame.payload["t"]}
@@ -339,12 +352,15 @@ class FakeVoice(asyncio.DatagramProtocol):
         self, caller: callers.FakeCaller, identify: dict[str, Any]
     ) -> None:
         """Accepts or refuses a client."""
+        visit = identify.get("session_id")
         if caller.identify:
             await caller.close(4005, "Already authenticated")
         elif self.refusal is not None:
             await caller.close(self.refusal)
         elif identify["token"] != self.token:
             await caller.close(4004, "Authentication failed")
+        elif self.visits.get(int(identify["user_id"]), visit) != visit:
+            await caller.close(4006, "Session no longer valid")
         elif not identify.get("max_dave_protocol_version"):
             await caller.close(4017, "E2EE/DAVE protocol required")
         else:

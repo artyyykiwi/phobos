@@ -49,9 +49,17 @@ def list_methods() -> Iterator[tuple[str, Callable[..., Any], type]]:
                     yield f"{name}.{method.__name__}", method, kind
 
 
+# What does more than one call, and the file with its tests.
+WITH_OWN_TESTS = {
+    "Attachment.save": "test_files.py",
+    "Channel.change_permissions": "test_channel_permissions.py",
+    "Channel.purge": "test_cleaning.py",
+}
+
 METHODS = [
     pytest.param(name, method, kind, id=name)
     for name, method, kind in list_methods()
+    if name not in WITH_OWN_TESTS
 ]
 
 # What has another name here than in `RESTClient`, and why.
@@ -74,8 +82,6 @@ IN_PRIVATE: dict[str, str] = {
 # Options of `RESTClient` that the method does not have, and why.
 LEFT_OUT: dict[str, dict[str, str]] = {
     "Message.respond": {"reply_to": "That is `reply`."},
-    "Member.fetch_guild": {"with_counts": "`Guild.fetch` has it."},
-    "Message.fetch_guild": {"with_counts": "`Guild.fetch` has it."},
     "MentionedUser.send": IN_PRIVATE,
     "Member.send": IN_PRIVATE,
     "Member.move_to": dict.fromkeys(
@@ -157,7 +163,24 @@ def read_hints(function: Callable[..., Any]) -> dict[str, Any]:
             for alias in node.names if path.startswith("phobos") else ():
                 found = importlib.import_module(f"{path}.{alias.name}")
                 names[alias.asname or alias.name] = found
-    return typing.get_type_hints(function, names)
+    return spread(typing.get_type_hints(function, names))
+
+
+def spread(hints: dict[str, Any]) -> dict[str, Any]:
+    """Lists the parts of a message one by one, and not as `**parts`."""
+    hint = hints.pop("parts", None)
+    names = typing.get_type_hints(*typing.get_args(hint)) if hint else {}
+    return hints | names
+
+
+def read_defaults(function: Callable[..., Any]) -> dict[str, object]:
+    """Returns each parameter with its default, the parts too."""
+    parameters = dict(inspect.signature(function).parameters)
+    parts = parameters.pop("parts", None)
+    names = models.MessageParts.__optional_keys__ if parts else ()
+    return {
+        name: parameter.default for name, parameter in parameters.items()
+    } | dict.fromkeys(names, "A part has none.")
 
 
 def list_parts(hint: Any) -> list[Any]:
@@ -186,7 +209,7 @@ def simplify(hint: Any) -> set[Any]:
         if typing.get_origin(part) is Sequence:
             (inner,) = typing.get_args(part)
             simple.add((Sequence, *sorted(map(str, simplify(inner)))))
-        elif part is layouts.Message:
+        elif part in (layouts.Message, layouts.Embed):
             simple.add(models.Draft)
         elif part is layouts.File:
             simple.add(models.Upload)
@@ -234,29 +257,32 @@ async def trace(method: Callable[..., Any], kind: type) -> Traced:
     is_one = inspect.iscoroutinefunction(method)
     client.answer = answer if is_one else [wanted]
     values = Values(method)
-    keywords = {
-        name: values.given[name]
+    places = [
+        name
         for name, parameter in inspect.signature(method).parameters.items()
-        if parameter.kind is parameter.KEYWORD_ONLY
-    }
-    positions = [
-        value for name, value in values.given.items() if name not in keywords
+        if parameter.kind is parameter.POSITIONAL_OR_KEYWORD
+        and name in values.given
     ]
+    positions = [values.given[name] for name in places]
+    keywords = {
+        name: value
+        for name, value in values.given.items()
+        if name not in places
+    }
 
     answered = method(samples.build(kind, client), *positions, **keywords)
     result = await answered if is_one else [one async for one in answered]
 
     name, arguments, options = client.calls[-1]
     call = getattr(restful.RESTClient, name)
-    signature = inspect.signature(call)
-    bound = signature.bind(None, *arguments, **options).arguments
+    defaults = read_defaults(call)
+    bound = inspect.signature(call).bind(None, *arguments, **options).arguments
+    bound |= bound.pop("parts", {})
     pairs = dict[str, str]()
-    missing = [
-        name for name in list(signature.parameters)[1:] if name not in bound
-    ]
+    missing = [name for name in list(defaults)[1:] if name not in bound]
     for parameter, value in list(bound.items())[1:]:
         source = values.find(value)
-        default = signature.parameters[parameter].default
+        default = defaults[parameter]
         if source is None and value is default:
             missing.append(parameter)
         elif source is None:
@@ -307,13 +333,13 @@ async def test_an_option_has_the_type_and_the_default_of_the_call(
 ) -> None:
     traced = await trace(method, kind)
 
-    here = inspect.signature(method).parameters
-    there = inspect.signature(traced.call).parameters
+    here = read_defaults(method)
+    there = read_defaults(traced.call)
     hints = read_hints(traced.call)
     for parameter, source in traced.pairs.items():
         if source in DIFFERENT.get(name, {}):
             continue
-        assert here[source].default == there[parameter].default, source
+        assert here[source] == there[parameter], source
         ours = simplify(traced.values.hints[source])
         assert ours == simplify(hints[parameter]), source
 
@@ -321,10 +347,11 @@ async def test_an_option_has_the_type_and_the_default_of_the_call(
 def test_every_call_that_models_know_is_used() -> None:
     # `ModelCalls` is what somebody has to write for a client of his own.
     source = "".join(
-        inspect.getsource(sys.modules[method.__module__])
-        for _, method, _ in list_methods()
+        inspect.getsource(module)
+        for name, module in sys.modules.items()
+        if name.startswith("phobos.models.")
     )
 
     assert [
-        name for name in recorder.NAMES if f"_client.{name}(" not in source
+        name for name in recorder.NAMES if f"client.{name}(" not in source
     ] == []

@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 import enum
-from typing import Final
+from typing import Final, Unpack
 
 import msgspec
 
@@ -10,7 +10,14 @@ from phobos import layouts
 from phobos import models
 from phobos.restful import uploads
 
-type Data = str | layouts.Message | models.Model | Mapping[str, object] | None
+type Data = (
+    str
+    | layouts.Embed
+    | layouts.Message
+    | models.Model
+    | Mapping[str, object]
+    | None
+)
 """A message, or what another kind of answer needs."""
 
 
@@ -36,7 +43,13 @@ class AnswerPayload(
     data: object = None
 
 
-def write(kind: int, data: Data, *, private: bool) -> uploads.Body:
+def write(
+    kind: int,
+    data: Data,
+    *,
+    private: bool,
+    **parts: Unpack[models.MessageParts],
+) -> uploads.Body:
     """Puts an answer together.
 
     It refuses every mix in which a wish would get lost. So a private
@@ -48,16 +61,23 @@ def write(kind: int, data: Data, *, private: bool) -> uploads.Body:
     """
     files: Sequence[layouts.File] = ()
     payload: object = data
-    if isinstance(data, str | layouts.Message):
+    if isinstance(data, str | layouts.Embed | layouts.Message):
         if kind not in _MESSAGES or (private and kind != Kind.MESSAGE):
             raise _refuse(kind)
-        message = uploads.prepare(data)
+        is_new = kind == Kind.MESSAGE
+        message = uploads.prepare(
+            data,
+            parts,
+            "private",
+            call="create_answer",
+            edits=None if is_new else "message",
+        )
         files = message.files
-        if kind == Kind.MESSAGE:
+        if is_new:
             payload = layouts.MessagePayload.new(message, private=private)
         else:
             payload = layouts.MessagePayload.edit(message)
-    elif kind in _MESSAGES:
+    elif kind in _MESSAGES or parts:
         raise _refuse(kind)
     elif private:
         if kind != Kind.THINKING or data is not None:
@@ -71,6 +91,7 @@ def write(kind: int, data: Data, *, private: bool) -> uploads.Body:
 def _refuse(kind: int) -> ValueError:
     return ValueError(
         f"An answer of kind {kind} cannot be like this. Kinds 4 and 7 need "
-        "a message, which is text or a layouts.Message, and no other kind "
-        "can have one. Only 4, and 5 without data, can be private."
+        "a message, which is text, a layouts.Embed or a layouts.Message, and "
+        "no other kind can have one. Only 4, and 5 without data, can be "
+        "private."
     )

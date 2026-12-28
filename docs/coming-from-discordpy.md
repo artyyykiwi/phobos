@@ -57,7 +57,6 @@ This bot answers `/roll`, and it reacts to every message that has the word "dice
 === "Phobos"
 
     ```python title="bot.py"
-    import os
     import random
     from typing import Annotated
 
@@ -65,17 +64,13 @@ This bot answers `/roll`, and it reacts to every message that has the word "dice
     from phobos import commands
     from phobos import events
     from phobos import intents
-    from phobos import interactions
 
-    app = bot.Bot(
-        os.environ["DISCORD_TOKEN"],
-        intents=intents.UNPRIVILEGED | intents.Intents.MESSAGE_CONTENT,
-    )
+    app = bot.Bot(intents=intents.UNPRIVILEGED | intents.Intents.MESSAGE_CONTENT)
 
 
     @app.command()
     async def roll(
-        context: interactions.Context,
+        context: bot.Context,
         sides: Annotated[
             int, commands.integer("How many sides", min_value=2, max_value=100)
         ] = 6,
@@ -93,8 +88,9 @@ This bot answers `/roll`, and it reacts to every message that has the word "dice
     app.run()
     ```
 
-Four things are different:
+Five things are different:
 
+- **There is no token in the program.** `bot.Bot()` reads it from `DISCORD_TOKEN`.
 - **There is no `sync`.** Phobos uploads the commands by itself.
 - **The type says which event it is.** The function can have any name.
 - **There is one way to answer**, `context.respond`, and you can use it again and again.
@@ -108,14 +104,16 @@ In each table, discord.py is on the left. If there is nothing on the right that 
 
 | discord.py | Phobos |
 | --- | --- |
-| <code>commands.Bot(...)</code>, <code>discord.Client(...)</code> | `bot.Bot(token)`. [There is only one kind](guides/bot.md) |
-| <code>bot.run(token)</code> | `app.run()`. The token belongs into `bot.Bot(token)` |
+| <code>commands.Bot(...)</code>, <code>discord.Client(...)</code> | `bot.Bot()`. [There is only one kind](guides/bot.md) |
+| <code>bot.run(token)</code> | `app.run()`. If the token is not in `DISCORD_TOKEN`, write `bot.Bot(token)` |
 | <code>await bot.start(token)</code> | `await app.start()` |
 | <code>setup_hook</code> | a function for [`app.run(prepare)`](guides/bot.md#do-something-before-it-connects) |
-| <code>on_ready</code> | mostly nothing, because the log says when the bot is online. See [below](#ready-comes-early) |
+| <code>on_ready</code> | `bot.Started`, or nothing, because the log says when the bot is online. See [below](#ready-comes-early) |
 | <code>bot.user</code> | `app.me` |
-| <code>bot.change_presence(...)</code> | `app.gateway.update_presence(...)`, and [the presence for the start](guides/bot.md#show-what-the-bot-is-doing) |
-| <code>await bot.close()</code> | [a signal, as with Ctrl+C](guides/bot.md#stop-it) |
+| <code>bot.latency</code> | [`app.latency`](guides/bot.md#what-the-bot-has), also in seconds |
+| <code>activity=</code>, <code>bot.change_presence(...)</code> | [`bot.Bot(presence=gateway.playing("chess"))`](guides/bot.md#show-what-the-bot-is-doing), and later `app.gateway.update_presence(...)` |
+| <code>await bot.close()</code> | [`app.stop()`](guides/bot.md#stop-it), without `await` |
+| <code>bot.loop.create_task(...)</code> | `app.spawn(...)` |
 | <code>bot.db = ...</code> | [`app.share(...)`](#a-database-is-shared-and-not-put-on-the-bot) |
 | <code>discord.utils.setup_logging()</code> | nothing, because `app.run()` does it. Before `app.start()`, call [`logs.setup`][phobos.logs.setup] yourself |
 
@@ -139,7 +137,7 @@ An event has [the name that Discord gives it](guides/events.md):
 | <code>on_voice_state_update</code> | `events.VoiceStateUpdate` |
 | <code>on_typing</code> | `events.TypingStart` |
 | <code>on_interaction</code> | `events.InteractionCreate` |
-| <code>bot.wait_for("message", check=..., timeout=30)</code> | [`await app.dispatcher.wait_for(events.MessageCreate, ..., seconds=30)`](guides/events.md#wait-for-the-next-event). After that time, both raise `TimeoutError` |
+| <code>bot.wait_for("message", check=..., timeout=30)</code> | [`await app.wait_for(events.MessageCreate, author=context.user, seconds=30)`](guides/events.md#wait-for-the-next-event). A function as `check` works too. After that time, both raise `TimeoutError` |
 | <code>bot.dispatch("my_event")</code> | `app.dispatcher.dispatch(...)`, with [a class of your own](guides/events.md#events-of-your-own) |
 
 For one class with many `on_...` methods, extend [`listeners.NamedListener`][phobos.listeners.NamedListener]. The methods have Discord's names too: `on_guild_member_add` and not <code>on_member_join</code>. A name that fits no event is an error, and it often knows what you meant:
@@ -160,25 +158,24 @@ One function answers both `/roll` and `!roll`, as soon as the bot has a [`prefix
 | <code>await bot.tree.sync()</code> | nothing. [Phobos uploads](guides/commands.md#when-discord-gets-your-commands) after each start and each change |
 | <code>command_prefix</code> | `prefix`, and [another one for each server](guides/chat-commands.md#a-prefix-for-each-server) |
 | <code>await bot.process_commands(message)</code> | nothing. A handler for messages does not disturb the commands |
-| <code>app_commands.Group</code>, <code>@commands.group()</code> | [`commands.Group`][phobos.commands.Group]. The group itself runs no code |
+| <code>app_commands.Group</code>, <code>@commands.group()</code> | [`app.group("name", "...")`](guides/commands.md#put-commands-into-a-group), and `@group.command()`. The group itself runs no code |
 | <code>@app_commands.context_menu()</code> | `@app.user_command("...")` or `@app.message_command("...")` |
-| <code>@app_commands.describe(...)</code>, <code>app_commands.Range</code> | [`Annotated[int, commands.integer("...", min_value=2)]`](guides/commands.md#set-limits) |
+| <code>@app_commands.describe(...)</code> | [`Annotated[str, "Which song"]`](guides/commands.md#options) as the type of the option |
+| <code>app_commands.Range</code> | [`Annotated[int, commands.integer("...", min_value=2)]`](guides/commands.md#set-limits) |
 | <code>@app_commands.choices(...)</code> | [`Literal`, or `choices=`](guides/commands.md#offer-choices) |
-| <code>@roll.autocomplete("sides")</code> | [`autocomplete=True` and `@roll.suggests`](guides/commands.md#suggest-while-someone-types) |
-| <code>@app_commands.default_permissions(...)</code>, <code>nsfw</code> | [`to_model` in a class](guides/commands.md#who-may-use-it) |
-| <code>app_commands.Transformer</code>, <code>commands.Converter</code> | take a `str`, read it in the command, and raise [`errors.BadValueError`][phobos.errors.BadValueError] if it does not fit |
+| <code>@roll.autocomplete("sides")</code> | [`@roll.suggests("sides")`](guides/commands.md#suggest-while-someone-types) |
+| <code>@app_commands.default_permissions(...)</code>, <code>nsfw</code> | [`needs=`](guides/commands.md#who-may-use-it), which also checks the person, and `nsfw=True` |
+| <code>app_commands.Transformer</code>, <code>commands.Converter</code> | for a length of time, the type `datetime.timedelta`. People write `10m` or `2h30m`. For all others, take a `str`, read it in the command, and raise [`errors.BadValueError`][phobos.errors.BadValueError] if it does not fit |
 
 The types of the options:
 
 | discord.py | Phobos | What you get |
 | --- | --- | --- |
 | <code>discord.Member</code> | `models.Member` | the member, with the IDs of their roles |
-| <code>discord.User</code> | `commands.UserId` | an ID |
-| <code>discord.TextChannel</code> and other channels | `commands.ChannelId` | an ID |
-| <code>discord.Role</code> | `commands.RoleId` | an ID |
-| <code>discord.Attachment</code> | `models.Attachment` | the address and the size, [but not what is inside](guides/commands.md#take-a-file) |
-
-An ID is enough for most work. [Act with an ID](guides/rest.md#act-with-an-id) shows how.
+| <code>discord.User</code> | `models.User` | the person, also if they are not in the server |
+| <code>discord.TextChannel</code> and other channels | `models.Channel` | the channel. [`channel_types=`](guides/commands.md#set-limits) says which kinds |
+| <code>discord.Role</code> | `models.Role` | the role |
+| <code>discord.Attachment</code> | `models.Attachment` | the name and the size. [`await file.read()`](guides/commands.md#take-a-file) returns what is inside |
 
 In chat, two things are different. If the last option is a text, it gets the rest of the message. In discord.py, that needs a `*` in front of it. And if somebody writes too many words, the command does not run, and the person reads why. discord.py ignores such words.
 
@@ -187,46 +184,51 @@ In chat, two things are different. If the last option is a text, it gets the res
 | discord.py | Phobos |
 | --- | --- |
 | <code>interaction.response.send_message("Hi")</code>, <code>ctx.send("Hi")</code> | `await context.respond("Hi")` |
-| <code>interaction.followup.send("More")</code> | `context.respond` again |
-| <code>message = await ctx.send("Hi")</code>, <code>interaction.original_response()</code> | `context.respond` returns nothing. Change the answer with `context.update`. If you need the message, [send it with `app.rest`](guides/commands.md#answer) |
+| <code>interaction.followup.send("More")</code> | `context.respond` again, as often as you want |
+| <code>message = await ctx.send("Hi")</code>, <code>interaction.original_response()</code> | [`answer = await context.respond("Hi")`](guides/commands.md#answer). It has `answer.edit(...)` and `answer.delete()`. If you need the message, write `await answer.fetch_message()` |
 | <code>ephemeral=True</code> | `private=True`, or `ephemeral=True` for the whole command. After `!roll`, the answer comes [as a direct message](guides/chat-commands.md#what-is-different-in-chat) |
 | <code>interaction.response.defer()</code> | nothing. After 2 seconds, [Phobos tells Discord](guides/commands.md#answer) that the bot is thinking |
 | <code>interaction.response.edit_message(...)</code>, <code>interaction.edit_original_response(...)</code> | `await context.update(...)`. After a click, it always changes the message with the button. In a command, it changes your first answer |
 | <code>interaction.response.send_modal(...)</code> | `await context.open_form(...)` |
 | <code>interaction.user</code>, <code>ctx.author</code> | `context.user`. The roles are in `context.member` |
 | <code>interaction.guild</code> | `context.guild_id`, or `await context.fetch_guild()` |
-| <code>interaction.channel.send("Hi")</code> | `await app.rest.send_message(context.channel_id, "Hi")` |
-| <code>interaction.permissions</code> | `await context.fetch_permissions()` |
-| <code>ctx.message</code> | [`chat.ChatContext.event`](guides/chat-commands.md#what-is-different-in-chat). Only a command in chat has it |
+| <code>interaction.channel.send("Hi")</code> | `channel = await context.fetch_channel()`, then `await channel.send("Hi")` |
+| <code>interaction.permissions</code>, <code>interaction.app_permissions</code> | `await context.fetch_permissions()`, `await context.fetch_own_permissions()` |
+| <code>interaction.locale</code> | `context.locale` |
+| <code>ctx.message</code>, <code>interaction.message</code> | `context.message`. After a slash command, it is `None` |
 
 ### Messages
 
 | discord.py | Phobos |
 | --- | --- |
-| <code>send("Hi", embed=...)</code> | `send(layouts.Message(content="Hi", embeds=[...]))` |
-| <code>discord.Embed</code> with <code>set_footer</code>, <code>add_field</code> | [`layouts.Embed`](guides/layouts.md#an-embed), with everything in one call |
-| <code>discord.Color.red()</code> | a number, here `0xE74C3C` |
-| <code>discord.File("cat.png")</code> | [`layouts.File(name=..., data=...)`](guides/layouts.md#files-and-pictures), with the bytes of the file |
-| <code>discord.Poll</code> | `layouts.Poll` |
+| <code>send("Hi", embed=card)</code> | `send("Hi", embeds=[card])`, or only `send(card)` |
+| <code>silent=True</code>, <code>suppress_embeds=True</code> | `silent=True`, `previews=False` |
+| <code>discord.Embed</code> with <code>set_footer</code>, <code>add_field</code> | [`layouts.Embed("Title", "Text", footer="...", fields=[...])`](guides/layouts.md#an-embed), with everything in one call |
+| <code>discord.Color.red()</code> | `layouts.Color.RED`, or a number such as `0xE74C3C` |
+| <code>discord.File("cat.png")</code> | [`layouts.File.from_path("cat.png")`](guides/layouts.md#files-and-pictures) |
+| <code>discord.Poll</code> | [`layouts.Poll("Where?", ["Here", "There"])`](guides/layouts.md#a-poll) |
 | <code>discord.AllowedMentions</code> | [`layouts.Mentions`](guides/layouts.md#whom-a-message-pings) |
 | <code>message.channel.send("Hi")</code> | `await event.respond("Hi")` |
 | <code>message.reply("Hi")</code> | `await event.reply("Hi")`, without a ping for the author |
 | <code>message.add_reaction(...)</code> | `await event.react(...)` |
-| <code>message.created_at</code> | `message.timestamp` |
+| <code>message.created_at</code> | the same, or `message.timestamp` |
 | <code>channel.history(limit=50)</code> | `channel.history(most=50)` |
-| <code>channel.typing()</code> | `await channel.show_typing()`, for ten seconds |
-| <code>discord.utils.format_dt(...)</code> | [text such as `<t:1798362000:R>`](guides/layouts.md#names-times-and-markdown) |
+| <code>message.attachments[0].read()</code> | the same. `read(most=1_000_000)` refuses a bigger file |
+| <code>channel.purge(limit=50)</code> | `channel.purge(50)`. Pinned messages and those that are older than two weeks stay |
+| <code>channel.typing()</code> | the same, but send the answer after the block |
+| <code>discord.utils.format_dt(...)</code>, <code>discord.utils.escape_markdown(...)</code> | [`markdown.time(...)`][phobos.markdown.time], [`markdown.escape(...)`][phobos.markdown.escape] |
 
 ### Buttons, menus and forms
 
 | discord.py | Phobos |
 | --- | --- |
-| <code>discord.ui.View</code> with <code>@discord.ui.button()</code> | [`@app.button(...)`](guides/components.md#a-button) for each button, and `layouts.row(...)` to put them side by side |
+| <code>discord.ui.View</code> with <code>@discord.ui.button()</code> | [`@app.button("yes", "Yes")`](guides/components.md#a-button) for each button, and `components=[yes.build(), no.build()]` in the message |
+| <code>discord.ui.Button(url=...)</code> | `layouts.link("Our website", "https://example.com")` |
 | <code>discord.ui.DynamicItem</code>, <code>bot.add_view(...)</code> | nothing. Every button [remembers what it is about](guides/components.md#a-button-that-remembers), and works after a restart |
-| <code>discord.ui.Select</code>, <code>discord.ui.UserSelect</code> and others | [`components.Menu`](guides/components.md#a-menu) with a [`components.MenuKind`][phobos.components.MenuKind] |
+| <code>discord.ui.Select</code>, <code>discord.ui.UserSelect</code> and others | [`@app.menu(...)`](guides/components.md#a-menu). The type of the parameter says what people pick |
 | <code>discord.ui.Modal</code> | [`@app.form(...)`](guides/components.md#a-form) |
-| <code>discord.ui.TextInput</code> | `components.TextField` |
-| <code>View.interaction_check</code> | `checks=` of the button, the same ones as for commands |
+| <code>discord.ui.TextInput</code> | `components.TextField`. For a <code>default</code>, write `build(filled={"name": "Ada"})` |
+| <code>View.interaction_check</code> | `build(only_for=person)`, or `checks=` of the button, the same ones as for commands |
 | <code>View.on_timeout</code> | nothing. A button has no timeout, but you can [put an end into its state](guides/components.md#a-button-that-remembers) |
 | <code>discord.ui.LayoutView</code> | [`layouts.layout(...)`](guides/layouts.md#a-layout) |
 | <code>discord.ui.Container</code>, <code>discord.ui.TextDisplay</code> | `layouts.box`, `layouts.text` |
@@ -249,14 +251,16 @@ In chat, two things are different. If the last option is a text, it gets the res
 
 | discord.py | Phobos |
 | --- | --- |
-| <code>app_commands.checks.has_permissions(...)</code> | [`checks=[hooks.Needs(...)]`](guides/permissions-and-checks.md#ask-for-a-permission) |
+| <code>app_commands.checks.has_permissions(...)</code> | [`needs=`](guides/commands.md#who-may-use-it) of the command, the button or the group |
+| <code>app_commands.checks.bot_has_permissions(...)</code> | [`checks=[hooks.BotNeeds(...)]`](guides/permissions-and-checks.md#ready-checks) |
+| <code>app_commands.checks.has_role(...)</code>, <code>commands.is_owner()</code> | `hooks.HasRole(ROLE_ID)`, `hooks.OnlyFor(YOUR_ID)`. Both stand in `checks=` |
 | <code>app_commands.checks.cooldown(2, 60)</code> | [`checks=[hooks.Cooldown(2, seconds=60)]`](guides/permissions-and-checks.md#not-too-often) |
 | <code>commands.max_concurrency(...)</code> | [`hooks=[hooks.Limit(1)]`](guides/permissions-and-checks.md#not-twice-at-the-same-time) |
-| <code>commands.guild_only()</code> | `checks=[hooks.guild_only]`. To hide the command in direct messages too, use [`to_model`](guides/commands.md#who-may-use-it) |
-| <code>commands.check(...)</code>, <code>app_commands.check(...)</code> | [an `async def` that raises an error](#a-check-raises-an-error) |
-| <code>@bot.check</code>, <code>CommandTree.interaction_check</code> | [`bot.Bot(token, checks=[...])`](guides/permissions-and-checks.md#for-many-commands-at-once), also for buttons and forms |
+| <code>commands.guild_only()</code> | [`guild_only=True`](guides/commands.md#who-may-use-it), which also hides the command in direct messages |
+| <code>commands.check(...)</code>, <code>app_commands.check(...)</code> | [an `async def` that raises an error, or returns `False`](#a-check-that-returns-nothing-lets-people-in) |
+| <code>@bot.check</code>, <code>CommandTree.interaction_check</code> | [`bot.Bot(checks=[...])`](guides/permissions-and-checks.md#for-many-commands-at-once), also for buttons and forms |
 | <code>before_invoke</code>, <code>after_invoke</code> | [one hook for both](guides/permissions-and-checks.md#do-something-before-and-after) |
-| <code>@tasks.loop(minutes=5)</code> and <code>start()</code> | `@app.every(datetime.timedelta(minutes=5))`, and nothing to start |
+| <code>@tasks.loop(minutes=5)</code> and <code>start()</code> | `@app.every(minutes=5)`, and nothing to start |
 | <code>@tasks.loop(time=...)</code> | [`@app.daily(...)`](guides/timers.md#every-day-at-nine) |
 
 A cooldown counts for each person. If you do not say anything, <code>commands.cooldown</code> for commands in chat counts for all people together. For that, write `by=hooks.everyone`. It is the same with `hooks.Limit` and <code>commands.max_concurrency</code>.
@@ -265,24 +269,24 @@ A cooldown counts for each person. If you do not say anything, <code>commands.co
 
 | discord.py | Phobos |
 | --- | --- |
-| <code>message.guild</code> | `await event.fetch_guild()`, or [the cache](guides/cache.md) with `event.guild_id` |
-| <code>bot.guilds</code>, <code>bot.get_guild(...)</code>, <code>bot.get_channel(...)</code> | `memory.guilds`, `memory.guilds.get(...)`, `memory.channels.get(...)`, if the bot has a cache called `memory` |
+| <code>message.guild</code>, <code>message.channel</code> | `await event.fetch_guild()`, `await event.fetch_channel()`, or [the cache](guides/cache.md) |
+| <code>bot.guilds</code>, <code>bot.get_guild(...)</code>, <code>bot.get_channel(...)</code> | `app.cache.guilds`, `app.cache.guilds.get(...)`, `app.cache.channels.get(...)`, if the bot has a cache |
 | <code>bot.fetch_guild(...)</code>, <code>bot.fetch_user(...)</code> | `app.rest.get_guild(...)`, `app.rest.get_user(...)` |
 | <code>bot.get_channel(channel_id).send("Hi")</code> | `await app.rest.send_message(channel_id, "Hi")`, without a cache |
 | <code>guild.get_member(...)</code> | `await guild.fetch_member(...)`, or [a cache that has the people](guides/cache.md#the-people-of-a-server) |
 | <code>guild.create_text_channel("news")</code> | `await guild.create_channel(name="news")` |
 | <code>member.add_roles(...)</code> | `await member.add_role(...)`, one at a time |
-| <code>member.kick()</code>, <code>member.timeout(...)</code> | the same |
+| <code>member.kick()</code>, <code>member.timeout(...)</code> | the same. [Moderation](guides/moderation.md) has the whole commands |
 | <code>member.ban()</code> | `await member.ban()`, which [deletes no messages](#a-ban-deletes-no-messages) |
 | <code>user.name</code>, <code>member.name</code> | `user.username`, and `member.user` is the user. `mention` and `display_name` are the same |
 | <code>user.display_avatar.url</code> | `user.avatar_url`, or `member.find_avatar_url()` for the picture in this server |
-| <code>member.id</code> | `member.user_id` |
-| <code>member.created_at</code> | `member.user_id.created_at`. Every ID knows when it was made |
-| <code>member.guild_permissions</code> | `await member.fetch_permissions()` |
+| <code>member.id</code>, <code>member.created_at</code> | the same |
+| <code>member.guild_permissions</code> | `await member.fetch_permissions()`, or `guild.find_permissions(member)` |
 | <code>channel.permissions_for(member)</code> | `await member.fetch_channel_permissions(channel)` |
-| <code>channel.set_permissions(...)</code> | `channel.set_permissions(role, allow=..., deny=...)` |
+| <code>channel.set_permissions(role, send_messages=False)</code> | `channel.change_permissions(role, deny=...)`. In Phobos, `channel.set_permissions` replaces all that was there |
 | <code>discord.Object(role_id)</code> | only the number |
-| <code>discord.utils.get(guild.roles, name="Pilots")</code> | `next((role for role in guild.roles if role.name == "Pilots"), None)`, or a loop |
+| <code>discord.utils.get(guild.roles, name="Pilots")</code> | [`models.find(guild.roles, name="Pilots")`][phobos.models.find] |
+| <code>member.top_role > other.top_role</code> | `guild.outranks(member, other)`, or [`await context.check_rank(other)`](guides/permissions-and-checks.md#who-stands-above-whom) in a command |
 
 ### Everything else
 
@@ -293,8 +297,12 @@ A cooldown counts for each person. If you do not say anything, <code>commands.co
 | <code>intents.message_content = True</code> | [add `intents.Intents.MESSAGE_CONTENT`](guides/intents.md#read-the-text-of-messages), as in [the bot above](#the-same-bot-twice) |
 | <code>discord.Permissions</code> | [`permissions.Permissions`][phobos.permissions.Permissions]. Ask it with `allows(...)` |
 | <code>discord.Webhook.from_url(...)</code> | [`restful.WebhookClient(...)`](guides/webhooks.md) |
+| <code>discord.utils.oauth_url(...)</code> | [`oauth.authorize_url(...)`](guides/people.md#an-invite-link-for-your-bot) |
 | <code>commands.AutoShardedBot</code> | [`sharding.ShardedGateway`](guides/sharding.md), which needs the number of shards |
-| <code>await voice_channel.connect()</code> | [some steps with `voice.Handshake`](guides/voice.md#play-a-song) |
+| <code>await voice_channel.connect()</code> | [`async with app.join_call(voice_channel) as call:`][phobos.bot.Bot.join_call]. At its end, the bot leaves |
+| <code>voice_client.pause()</code>, <code>resume()</code> | [`call.pause()`][phobos.voice.VoiceClient.pause], [`call.resume()`][phobos.voice.VoiceClient.resume] |
+| <code>voice_client.stop()</code>, a queue | [`voice.Player`][phobos.voice.Player], with `skip` and `stop` |
+| <code>discord.PCMVolumeTransformer</code> | `audio.open_file("song.mp3", volume=0.5)` |
 | <code>discord.FFmpegPCMAudio("song.mp3")</code> | `audio.open_file("song.mp3")`, with the [extra](guides/voice.md#what-you-need) `audio`. You do not need the program FFmpeg |
 | <code>discord.Forbidden</code>, <code>discord.NotFound</code>, <code>discord.HTTPException</code> | `errors.ForbiddenError`, `errors.NotFoundError`, `errors.HTTPError` |
 | <code>commands.CheckFailure</code>, <code>app_commands.CheckFailure</code> | `errors.CheckFailedError` |
@@ -304,26 +312,28 @@ A cooldown counts for each person. If you do not say anything, <code>commands.co
 
 ## The differences that bite
 
-The first ones are the worst, because nothing tells you about them. Everything looks fine, but the bot does the wrong thing.
+The first ones are the worst, because no person sees them. Everything looks fine, but the bot does the wrong thing.
 
-### A check raises an error
+### A check that returns nothing lets people in
 
-In discord.py, a check says no with `return False`. Phobos does not look at what a check returns, so this one lets **everybody** in:
+In discord.py, a check says no with `return False`. The same works in Phobos: everything that counts as false refuses. But `None` lets people **in**, because a check without `return` gives that. So this one opens in a direct message, where `context.member` is `None`:
 
 ```python
-OWNER_ID = 1100000000000000000  # Your own user ID.
+STAFF_ID = 1100000000000000000  # The ID of a role.
 
 
-async def wrong(context: interactions.Context) -> bool:
-    return context.user.id == OWNER_ID
+async def wrong(context: bot.Context) -> object:
+    return context.member and context.member.has_role(STAFF_ID)
 
 
-async def right(context: interactions.Context) -> None:
-    if context.user.id != OWNER_ID:
-        raise errors.CheckFailedError("Only my owner may do that.")
+async def right(context: bot.Context) -> None:
+    if context.member is None or not context.member.has_role(STAFF_ID):
+        raise errors.CheckFailedError("Only the staff may do that.")
 ```
 
-Go through all your checks, one by one, and test that they say no. The person reads the text of the error, so you do not need a handler for it.
+The person reads the text of the error, so you do not need a handler for it. For a permission or a role, take [a ready check](guides/permissions-and-checks.md#ready-checks). Go through all your own checks, one by one, and test that they say no.
+
+Do not wait for your type checker here. Mypy and Pyright say nothing about a check that returns `None`. They do find many other mistakes, such as a wrong name behind `event.` or a wrong argument. [Types](guides/typing.md) shows how to use them.
 
 ### The first start replaces your commands
 
@@ -344,27 +354,11 @@ async def remove_old_commands() -> None:
 
 ### Roles are IDs
 
-`member.roles` holds the IDs of the roles, and not the roles themselves. So `role in member.roles` is always false. Look for the ID:
+`member.roles` holds the IDs of the roles, and not the roles themselves. `role in member.roles` works, and so does `member.has_role(role)`. But a loop over `member.roles` gives you numbers without a name. The names are in `guild.roles`:
 
 ```python
-if role.id in member.roles:
-    print("This is a pilot.")
+names = [role.name for role in guild.roles if member.has_role(role)]
 ```
-
-### A member is not equal to a user
-
-discord.py compares only the IDs of people, so <code>member == interaction.user</code> works. In Phobos, a member and a user are two different things. `who == context.user` is always false, and a rule such as "not yourself" does nothing. Compare the IDs:
-
-```python
-@app.command()
-async def gift(context: interactions.Context, who: models.Member) -> None:
-    """Give somebody a coin."""
-    if who.user_id == context.user.id:
-        raise errors.CheckFailedError("Give it to somebody else.")
-    await context.respond(f"One coin for {who.mention}.")
-```
-
-Do not wait for your type checker here. Mypy and Pyright say nothing about `return False` in a check and about `role in member.roles`, and only Pyright in its strict mode finds `who == context.user`. They do find many other mistakes, such as a wrong name behind `event.` or a wrong argument. [Types](guides/typing.md) shows how to use them.
 
 ### An edit replaces the whole message
 
@@ -372,7 +366,7 @@ In discord.py, <code>message.edit(content="Done")</code> changes the text, and t
 
 ### A ban deletes no messages
 
-In discord.py, <code>member.ban()</code> also deletes what the person has written in the last day, if you do not say anything else. In Phobos, their messages stay. To delete them too, write `await member.ban(delete_message_seconds=86_400)`.
+In discord.py, <code>member.ban()</code> also deletes what the person has written in the last day, if you do not say anything else. In Phobos, their messages stay. To delete them too, write `await member.ban(delete_message_seconds=datetime.timedelta(days=1))`.
 
 ### A loop reads everything
 
@@ -389,18 +383,14 @@ In discord.py, a message pings whatever stands in it, as long as you do not set 
 
 ### `Ready` comes early
 
-`events.Ready` is the event as Discord sends it. The servers of the bot are not there yet. <code>on_ready</code> waits for them. Both can come more than once, so take [`prepare`](guides/bot.md#do-something-before-it-connects) for work that must happen only once.
+`events.Ready` is the event as Discord sends it. The servers of the bot are not there yet, and it can come more than once. For work that needs the servers, take [`bot.Started`][phobos.bot.Started]. It waits for them, as <code>on_ready</code> does, but it comes only once.
 
-The servers follow, and each one is an `events.GuildCreate`. So this event is not the same as <code>on_guild_join</code>: it comes for **every** server at each start. If you send a greeting there, all servers get it again after every restart. Look at the time first:
+The servers follow, and each one is an `events.GuildCreate`. So this event is not the same as <code>on_guild_join</code>: it comes for **every** server at each start. If you send a greeting there, all servers get it again after every restart. Look at `event.is_new` first:
 
 ```python
 @app.listen()
 async def say_hello(event: events.GuildCreate) -> None:
-    now = datetime.datetime.now(datetime.UTC)
-    joined = event.joined_at
-    if joined is None or now - joined > datetime.timedelta(minutes=1):
-        return
-    if event.system_channel_id is not None:
+    if event.is_new and event.system_channel_id is not None:
         await app.rest.send_message(event.system_channel_id, "Hello!")
 ```
 
@@ -408,7 +398,7 @@ In the same way, `events.GuildDelete` also comes when Discord has a problem. Loo
 
 ### A timer waits before its first run
 
-<code>tasks.loop(hours=1)</code> runs at once, and then each hour. `@app.every(...)` runs for the first time [after one hour](guides/timers.md#when-the-first-run-comes).
+<code>tasks.loop(hours=1)</code> runs at once, and then each hour. `@app.every(hours=1)` runs for the first time [after one hour](guides/timers.md#when-the-first-run-comes). With `now=True`, it runs at once too.
 
 An error is different too. After an error that it does not know, <code>tasks.loop</code> stops until you start it again. A timer of Phobos writes the error into the log, and comes back the next time.
 
@@ -431,16 +421,15 @@ With an ID, you can do almost everything. `await app.rest.send_message(channel_i
 
 ### Nothing is remembered
 
-discord.py remembers servers, channels, roles and the last 1,000 messages from the start. A bot of Phobos remembers nothing, until you [add a cache](guides/cache.md):
+discord.py remembers servers, channels, roles and the last 1,000 messages from the start. A bot of Phobos remembers nothing, until you [give it a cache](guides/cache.md):
 
 ```python
-memory = cache.Cache(messages=1000)
-app.add_listener(memory)
+app = bot.Bot(cache=cache.Cache(messages=1000, voice_states=True))
 ```
 
-The cache has no states of voice channels, and it does not know who is online. [What it does not know](guides/cache.md#what-it-does-not-know) shows how to remember more.
+The cache does not know who is online. [What it does not know](guides/cache.md#what-it-does-not-know) shows how to remember more.
 
-It has a good side. <code>on_message_delete</code> and <code>on_reaction_add</code> stay silent for messages that are not in the cache of discord.py. The events of Phobos come for every message, like the <code>on_raw_...</code> events. But no event says how something was before, as <code>before</code> does in <code>on_message_edit</code> and <code>on_member_update</code>. For that, you need [the cache and the right order](guides/cache.md#messages-and-what-was-there-before).
+It has a good side. <code>on_message_delete</code> and <code>on_reaction_add</code> stay silent for messages that are not in the cache of discord.py. The events of Phobos come for every message, like the <code>on_raw_...</code> events. For <code>before</code> in <code>on_message_edit</code> and <code>on_member_update</code>, ask the cache: [`app.cache.before(event)`](guides/cache.md#messages-and-what-was-there-before).
 
 ### An object does not change
 
@@ -464,17 +453,16 @@ class Vote(models.Model, frozen=True, kw_only=True):
 
 
 @app.button("vote", "I like it", Vote)
-async def vote(context: interactions.Context, state: Vote) -> None:
+async def vote(context: bot.Context, state: Vote) -> None:
     await context.respond(f"One more for {state.song_id}.", private=True)
 
 
-row = layouts.row(vote.build(Vote(song_id=7)))
-await channel.send(layouts.Message(content="Song 7", components=[row]))
+await channel.send("Song 7", components=[vote.build(Vote(song_id=7))])
 ```
 
 There is little space, because a `custom_id` has at most 100 characters. If you have put a list or an open game into <code>self</code>, store it in a database, and put only its number into the state.
 
-Everybody can click a button for as long as the message exists. So a button that belongs to one person [needs their ID](guides/components.md#a-button-that-remembers).
+Everybody can click a button for as long as the message exists. If it belongs to one person, write `vote.build(state, only_for=context.user)`. Everybody else then reads "This is not for you."
 
 ### `self` is a copy
 
@@ -495,14 +483,14 @@ app.share(Database, Database())
 
 @app.command()
 async def coins(
-    context: interactions.Context, database: shared.Shared[Database]
+    context: bot.Context, database: shared.Shared[Database]
 ) -> None:
     """See how many coins you have."""
     number = await database.count_coins(context.user.id)
     await context.respond(f"You have {number}.")
 ```
 
-If nobody has shared it, the bot does not start, and it says which command is waiting for it. Checks and timers cannot ask. [Shared values](guides/shared-values.md#who-can-ask) shows what to do there.
+If nobody has shared it, the bot does not start, and it says which command is waiting for it. Timers can ask too, but checks cannot. [Shared values](guides/shared-values.md#who-can-ask) shows what to do there.
 
 ## What Phobos does not have
 
@@ -510,36 +498,32 @@ discord.py can do all this, and Phobos cannot, or you have to write it yourself:
 
 - **Commands**
     - No `!help` that writes itself. [A small one](guides/commands.md#show-a-list-of-all-commands) is easy to make.
-    - No converters and transformers, no <code>Greedy</code>, no <code>FlagConverter</code>. In chat, an option for a member needs a mention. Their name or ID is not enough.
-    - No option for "a person or a role", and no shortest length for a text. An option for a channel shows all kinds of channels.
+    - No converters and transformers of your own, no <code>Greedy</code>, no <code>FlagConverter</code>. In chat, an option for a member needs a mention. Their name or ID is not enough.
+    - No option for "a person or a role".
     - No <code>ctx.invoke</code>. If two commands do the same work, put it into a function of its own.
     - No commands for only some servers, except [by hand](guides/commands.md#when-discord-gets-your-commands).
     - No <code>Translator</code>. You can write the names in other languages into [`to_model`](guides/commands.md#who-may-use-it).
 - **Checks**
-    - No ready check for a role, for the owner of the bot, or for the permissions of the bot. [Two of them](guides/permissions-and-checks.md#a-check-of-your-own) are examples in the guide.
+    - No check that finds the owner of the bot by itself. `hooks.OnlyFor` wants the ID.
     - No cooldown that changes from person to person, and no way to set one back.
 - **Buttons and forms**
     - No class that holds several buttons together, as <code>View</code> does.
-    - A form has no menus for people, roles or channels, and a text field cannot have a text in it at the beginning.
+    - A form has no menus for people, roles or channels.
 - **Messages**
-    - No <code>delete_after</code>, <code>silent</code>, <code>suppress_embeds</code> or <code>forward</code>.
-    - No <code>purge</code>. Read the messages with `history`, and give them to `channel.delete_messages(...)`. It takes 2 to 100 at once, and none of them may be older than two weeks.
-    - An attachment has no <code>read</code> and no <code>save</code>. [Load it from its address](guides/commands.md#take-a-file).
+    - No <code>delete_after</code> and no <code>forward</code>.
     - The answers of a poll have no emojis.
 - **Events and the cache**
     - No events such as <code>on_command</code> and <code>on_command_completion</code>. A [hook](guides/permissions-and-checks.md#do-something-before-and-after) for the whole bot can do that.
     - No <code>on_error</code> for events. Errors go into the log.
-    - No voice states, no presences and no search by name in the cache.
+    - No presences in the cache.
 - **Timers**
     - No <code>count</code>, <code>change_interval</code>, <code>before_loop</code> or <code>after_loop</code>. The guide shows [how to start a timer](guides/timers.md#when-the-first-run-comes) only when the bot is online, in the place of <code>bot.wait_until_ready()</code>.
 - **Voice**
-    - No single call that joins a channel and plays something, no volume, and no ready `pause` or `stop`. [The guide](guides/voice.md#songs-one-after-the-other) has a player that can skip and pause.
     - Only files. With FFmpeg, discord.py can also play from an address on the internet.
 - **Around it**
     - No webhook client without `async`, as <code>SyncWebhook</code> is.
     - No bot that chooses the number of its shards by itself. [A few lines](guides/sharding.md#let-discord-choose-the-number) do it.
-    - No <code>bot.latency</code> and no setting for a <code>proxy</code>.
-    - No helpers such as <code>escape_markdown</code>. The link that <code>oauth_url</code> writes comes from [`oauth.authorize_url`](guides/people.md#an-invite-link-for-your-bot).
+    - No setting for a <code>proxy</code>.
     - No Python older than 3.12. discord.py works from 3.8.
 
 Then there is something that no table shows. Many bots have used discord.py for years, and for most questions, somebody has written down the answer. Phobos is new.
@@ -567,13 +551,10 @@ If your bot uses voice, you cannot have both libraries in one project. <code>dis
 ### 3. Start with an empty bot
 
 ```python title="bot.py"
-import os
-
 from phobos import bot
 from phobos import intents
 
 app = bot.Bot(
-    os.environ["DISCORD_TOKEN"],
     intents=intents.UNPRIVILEGED | intents.Intents.MESSAGE_CONTENT,
     prefix="!",
 )
@@ -590,13 +571,15 @@ Take over your intents, and leave out `MESSAGE_CONTENT` and `prefix` if you have
 
 ### 4. Move one cog after the other
 
-Start with a small one. This cog counts messages, and prints the number each hour:
+Start with a small one. This cog counts what people write, and prints a number each hour:
 
 === "discord.py"
 
     <!-- unchecked: This is discord.py. -->
 
     ```python title="cogs/activity.py"
+    import collections
+
     import discord
     from discord import app_commands
     from discord.ext import commands
@@ -605,7 +588,7 @@ Start with a small one. This cog counts messages, and prints the number each hou
 
     class Activity(commands.Cog):
         def __init__(self) -> None:
-            self.messages = 0
+            self.counts = collections.Counter[int]()
 
         async def cog_load(self) -> None:
             self.report.start()
@@ -615,16 +598,18 @@ Start with a small one. This cog counts messages, and prints the number each hou
 
         @commands.Cog.listener()
         async def on_message(self, message: discord.Message) -> None:
-            self.messages += 1
+            self.counts[message.author.id] += 1
 
         @app_commands.command()
         async def activity(self, interaction: discord.Interaction) -> None:
-            """See how much people write."""
-            await interaction.response.send_message(f"{self.messages} messages.")
+            """See how much you write."""
+            await interaction.response.send_message(
+                f"{self.counts[interaction.user.id]} messages."
+            )
 
         @tasks.loop(hours=1)
         async def report(self) -> None:
-            print(self.messages, "messages")
+            print(self.counts.total(), "messages")
 
 
     async def setup(bot: commands.Bot) -> None:
@@ -634,71 +619,56 @@ Start with a small one. This cog counts messages, and prints the number each hou
 === "Phobos"
 
     ```python title="features/activity.py"
-    from collections.abc import Sequence
-    import datetime
-    from typing import override
+    import collections
 
-    from phobos import commands
     from phobos import events
-    from phobos import interactions
-    from phobos import listeners
     from phobos import plugins
-    from phobos import tasks
+
+    plugin = plugins.Plugin("activity")
+    counts = collections.Counter[int]()
 
 
-    class Activity(plugins.Plugin):
-        name = "activity"
-
-        def __init__(self) -> None:
-            super().__init__()
-            self.messages = 0
-
-        @override
-        def provide_commands(self) -> Sequence[commands.AnyCommand]:
-            return [commands.command()(self.activity)]
-
-        @listeners.listen()
-        async def count(self, event: events.MessageCreate) -> None:
-            self.messages += 1
-
-        async def activity(self, context: interactions.Context) -> None:
-            """See how much people write."""
-            await context.respond(f"{self.messages} messages.")
-
-        @tasks.every(datetime.timedelta(hours=1))
-        async def report(self) -> None:
-            print(self.messages, "messages")
+    @plugin.listen()
+    async def count(event: events.MessageCreate) -> None:
+        counts[event.author.id] += 1
 
 
-    plugin = Activity()
+    @plugin.command()
+    async def activity(context: plugins.Context) -> None:
+        """See how much you write."""
+        await context.respond(f"{counts[context.user.id]} messages.")
+
+
+    @plugin.every(hours=1)
+    async def report() -> None:
+        print(counts.total(), "messages")
     ```
 
-The timer starts and stops with the plugin, so you can forget about `start` and `cancel`. The commands are in a list in `provide_commands`. If you do not need `self`, [a plugin with decorators](guides/plugins.md#a-function-or-a-class) is shorter.
+The timer starts and stops with the plugin, so you can forget about `start` and `cancel`. `load_folder` finds the variable `plugin`, so there is no `setup`. If you like a class with `self` more, a plugin can be [one](guides/plugins.md#a-function-or-a-class) too.
 
 For each cog, look at these things:
 
 1. Every command: `ctx` and `interaction` become `context`, and most ways to answer become `context.respond`. It also needs a line in `"""` that says what it does. Phobos refuses a command without one.
 2. Every option: change the types as in [the table](#commands).
-3. Every check: it [raises an error](#a-check-raises-an-error).
-4. Every `==` with a person: compare [the IDs](#a-member-is-not-equal-to-a-user).
-5. Every event: change the name, and look for `.guild`, `.channel` and old messages.
-6. Every `edit`: name everything that should stay.
+3. Every check: no way through it may [return nothing](#a-check-that-returns-nothing-lets-people-in) by accident.
+4. Every event: change the name, and look for `.guild`, `.channel` and old messages.
+5. Every `edit`: name everything that should stay.
 
 ### 5. Write tests
 
-With Phobos, a test runs a command without Discord and without a token. Begin with the commands that not everybody may use. This one has the check from [above](#a-check-raises-an-error):
+With Phobos, a test runs a command without Discord and without a token. Begin with the commands that not everybody may use. This one has the check from [above](#a-check-that-returns-nothing-lets-people-in):
 
 ```python
 @commands.command(checks=[right])
-async def secrets(context: interactions.Context) -> None:
-    """Show what only the owner may see."""
+async def secrets(context: bot.Context) -> None:
+    """Show what only the staff may see."""
     await context.respond("Here they are.", private=True)
 
 
 async def test_a_stranger_gets_nothing() -> None:
     answers = await testing.run(secrets)
 
-    assert answers[0].content == "Only my owner may do that."
+    assert answers[0].content == "Only the staff may do that."
 ```
 
 [Testing](guides/testing.md) shows how to start it, and what else you can test: options, buttons, events and plugins. Let mypy or pyright read the program too. They find most names that have changed.
@@ -718,5 +688,6 @@ If something goes wrong, stop the new bot and start the old one. After a <code>t
 
 - [Your first bot](tutorial/first-bot.md): the tutorial starts from zero, and it is short if you know Discord
 - [Plugins](guides/plugins.md): what a cog becomes
+- [Moderation](guides/moderation.md): a whole plugin, with its tests
 - [Buttons, menus and forms](guides/components.md): the part that differs most
 - [Security](guides/security.md): what a bot must not do by accident

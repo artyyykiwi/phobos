@@ -22,7 +22,9 @@ class UserMethods(base.Caller):
 
         For their name and roles in a server, use `get_guild_member`.
         """
-        return await self._ask(models.User, "GET", f"/users/{user_id:d}")
+        return await self._ask(
+            models.User, "GET", f"/users/{values.number(user_id)}"
+        )
 
     async def modify_current_user(
         self,
@@ -121,4 +123,6 @@ class UserMethods(base.Caller):
 
         Only a person can bring it back.
         """
-        await self.request("DELETE", f"/users/@me/guilds/{guild_id:d}")
+        await self.request(
+            "DELETE", f"/users/@me/guilds/{values.number(guild_id)}"
+        )

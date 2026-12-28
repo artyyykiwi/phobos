@@ -22,11 +22,10 @@ In Discord's code, a server is called a guild. A command gets it like this:
 
 ```python
 @app.command()
-async def about(context: interactions.Context) -> None:
+async def about(context: bot.Context) -> None:
     """Show something about this server."""
     guild = await context.fetch_guild()
-    roles = await guild.fetch_roles()
-    await context.respond(f"{guild.name} has {len(roles)} roles.")
+    await context.respond(f"{guild.name} has {len(guild.roles)} roles.")
 ```
 
 A command arrives with very little: who used it, and the ID of the server. [`context.fetch_guild`][phobos.interactions.Context.fetch_guild] asks Discord for the rest. In a direct message there is no server, so the command stops there, and the person reads "This only works in a server."
@@ -51,70 +50,52 @@ You have an object, you write a dot, and your editor shows what it can do. Every
 The bot needs a role and a channel, and it finds them by their names:
 
 ```python
-ROLE = "Film night"
-CHANNEL = "film-night"
-
-
-async def find_role(guild: models.Guild) -> models.Role | None:
-    """Returns the role for the film night, if it is there."""
-    for role in await guild.fetch_roles():
-        if role.name == ROLE:
-            return role
-    return None
-
-
-async def find_channel(guild: models.Guild) -> models.Channel | None:
-    """Returns the channel for the film night, if it is there."""
-    for channel in await guild.fetch_channels():
-        if channel.name == CHANNEL:
-            return channel
-    return None
+night_role = models.find(guild.roles, name="Film night")
+night_channel = models.find(await guild.fetch_channels(), name="film-night")
 ```
 
-If there is none, the function returns `None`. The types say that too, so your editor warns you when you forget about it.
+[`models.find`][phobos.models.find] goes through a list and returns the first thing that fits, or `None` if there is nothing. The types say that too, so your editor warns you when you forget about it. The roles come with the server. For the channels, the bot has to ask, so there is an `await`.
 
-A bot asks Discord here each time. That is fine for a command that people use a few times a day. A busy bot can remember roles and channels with a [cache](../guides/cache.md).
+The bot asks Discord each time here. That is fine for a command that people use a few times a day. A busy bot can remember roles and channels with a [cache](../guides/cache.md).
 
 ## Make them
 
 ```python
-is_moderator = hooks.Needs(permissions.Permissions.MANAGE_GUILD)
+ROLE = "Film night"
+CHANNEL = "film-night"
+MODERATOR = permissions.Permissions.MANAGE_GUILD
 
 
-@app.command(checks=[is_moderator])
-async def setup(context: interactions.Context) -> None:
+@app.command(needs=MODERATOR)
+async def setup(context: bot.Context) -> None:
     """Make the role and the channel for the film night."""
     guild = await context.fetch_guild()
-    role = await find_role(guild)
+    role = models.find(guild.roles, name=ROLE)
     if role is None:
         role = await guild.create_role(
             name=ROLE,
             permissions=permissions.Permissions(0),
             mentionable=True,
         )
-    channel = await find_channel(guild)
+    channel = models.find(await guild.fetch_channels(), name=CHANNEL)
     if channel is None:
         channel = await guild.create_channel(
             name=CHANNEL, topic="Which film, when, and who brings snacks"
         )
-    await context.respond(
-        f"{role.mention} and {channel.mention} are ready.", private=True
-    )
+    await context.respond(f"{role} and {channel} are ready.", private=True)
 ```
 
 First it looks what is there, and it makes only what is missing. So you can use `/setup` twice, and nothing is there twice.
 
 - `permissions=permissions.Permissions(0)` makes a role that allows nothing. Zero is no permission at all.
 - `mentionable=True` lets people and bots ping this role.
-- `role.mention` and `channel.mention` become names to click on.
+- In a text, `{role}` and `{channel}` become names to click on.
 
-Not everybody should do that. `checks=[is_moderator]` lets only people through who have the permission **Manage Server**. In Discord's code it is called `MANAGE_GUILD`. Everybody else gets a private answer.
+Not everybody should do that. `needs=MODERATOR` lets only people through who have the permission **Manage Server**. In Discord's code it is called `MANAGE_GUILD`. Discord does not show the command to anybody else. If they still get to it, the bot refuses, and they get a private answer. The file needs `from phobos import permissions` at the top.
 
-`/watched` gets the same check, so that nobody can empty the list for fun. Change the line above it to `@app.command(checks=[is_moderator])`.
+`/watched` gets the same, so that nobody can empty the list for fun. Change the line above it to `@app.command(needs=MODERATOR)`.
 
-[Permissions and checks](../guides/permissions-and-checks.md) has more checks, and shows how to write your own.
-
-The two new imports are `from phobos import hooks` and `from phobos import permissions`.
+[Permissions and checks](../guides/permissions-and-checks.md) shows more ways to say who may do what. Read it before you write a command that bans or mutes somebody. Such a command needs one more line, [`await context.check_rank(who)`][phobos.interactions.Context.check_rank]. Without it, a moderator can use the bot against the people above them.
 
 ## Give the role
 
@@ -122,15 +103,16 @@ Who wants a ping when a film starts? `/notify` gives you the role, and a second 
 
 ```python
 @app.command()
-async def notify(context: interactions.Context) -> None:
+async def notify(context: bot.Context) -> None:
     """Get a ping for each film night, or stop it."""
     member = context.member
     if member is None:
         raise errors.CheckFailedError("This only works in a server.")
-    role = await find_role(await member.fetch_guild())
+    guild = await member.fetch_guild()
+    role = models.find(guild.roles, name=ROLE)
     if role is None:
         raise errors.CheckFailedError("Somebody has to use /setup first.")
-    if role.id in member.roles:
+    if member.has_role(role):
         await member.remove_role(role)
         await context.respond("You get no pings any more.", private=True)
     else:
@@ -140,22 +122,23 @@ async def notify(context: interactions.Context) -> None:
 
 `context.member` is the person as a member of this server, with their roles in it. `context.user` is the same person without a server. In a direct message there is no member, so the first lines look for that.
 
-`member.roles` holds only the IDs of the roles, so the `if` asks for `role.id`.
-
 ## Announce the film
 
 `/announce` takes the film with the most votes and says when it starts. The whole command is [below](#the-whole-program). The interesting part is the message:
 
 ```python
-start = datetime.datetime.now(datetime.UTC)
-start += datetime.timedelta(hours=3)
-text = f"{role.mention} We watch a film on <t:{int(start.timestamp())}:F>."
-mentions = layouts.Mentions(roles=[role.id])
-await channel.send(layouts.Message(content=text, mentions=mentions))
+wait = datetime.timedelta(hours=3)
+start = markdown.time(wait, "full")
+await channel.send(
+    f"{role} We watch a film on {start}.",
+    mentions=layouts.Mentions(roles=[role.id]),
+)
 ```
 
-- `<t:...:F>` is a time. The number counts the seconds since 1970. Everybody sees it in their own time zone and language, so nobody has to calculate. The command asks for hours for the same reason: "in 3 hours" is the same moment everywhere. The file needs `import datetime` at the top.
+- [`markdown.time`][phobos.markdown.time] writes a time that everybody sees in their own time zone and language, so nobody has to calculate.
 - `layouts.Mentions(roles=[role.id])` allows this message to ping one role. Without it, Phobos sends the text, but nobody gets a ping.
+
+In the command, `wait` is an option with the type `datetime.timedelta`. People write `3h`, `90m` or `2d`, and that is the same moment for everybody. The file needs `import datetime` and `from phobos import markdown` at the top.
 
 `channel.send` writes into the channel of the film night, wherever somebody used the command. The command still needs an answer of its own, so it ends with a private one.
 
@@ -164,8 +147,7 @@ await channel.send(layouts.Message(content=text, mentions=mentions))
 ```python
 @app.command(checks=[hooks.Cooldown(3, seconds=600)])
 async def invite(
-    context: interactions.Context,
-    friend: Annotated[models.Member, commands.member("Who should come")],
+    context: bot.Context, friend: Annotated[models.Member, "Who should come"]
 ) -> None:
     """Ask somebody to come to the film night."""
     text = f"{context.user.display_name} wants to watch a film with you."
@@ -181,11 +163,11 @@ async def invite(
         )
 ```
 
-The option `commands.member` lets people choose somebody from the server, and `friend` is that member. `friend.send` writes a direct message.
+With the type `models.Member`, people choose somebody from the server, and `friend` is that member. `friend.send` writes a direct message.
 
 This can fail, and it is nobody's mistake: people can turn off direct messages from others in a server. Then Discord refuses, and Phobos raises [`errors.ForbiddenError`][phobos.errors.ForbiddenError]. Here `except` catches it and says so.
 
-`hooks.Cooldown(3, seconds=600)` allows three invitations in ten minutes for each person. Without it, somebody could use your bot to annoy people.
+`checks` is a list of rules that run before the command. `hooks.Cooldown(3, seconds=600)` allows three invitations in ten minutes for each person. Without it, somebody could use your bot to annoy people. The file needs `from phobos import hooks` for it.
 
 ## Which objects can act
 
@@ -199,16 +181,14 @@ Objects also never change. If you need a copy with another value, for example in
 renamed = models.replace(role, name="Cinema")
 ```
 
-`msgspec.structs.replace` makes a copy too, but that one has forgotten the client. [Models](../guides/models.md) tells the whole story.
+[Models](../guides/models.md) tells the whole story.
 
 ## The whole program
 
 ```python title="bot.py"
-from collections.abc import Sequence
 import dataclasses
 import datetime
 import itertools
-import os
 from typing import Annotated
 
 from phobos import bot
@@ -217,8 +197,8 @@ from phobos import components
 from phobos import errors
 from phobos import events
 from phobos import hooks
-from phobos import interactions
 from phobos import layouts
+from phobos import markdown
 from phobos import models
 from phobos import permissions
 
@@ -227,10 +207,9 @@ RUST = 0xC1543A
 MOST = 10
 ROLE = "Film night"
 CHANNEL = "film-night"
+MODERATOR = permissions.Permissions.MANAGE_GUILD
 
-is_moderator = hooks.Needs(permissions.Permissions.MANAGE_GUILD)
-
-app = bot.Bot(os.environ["DISCORD_TOKEN"])
+app = bot.Bot()
 
 
 @dataclasses.dataclass
@@ -264,30 +243,29 @@ def find(number: int) -> Film:
 
 
 def draw_film(film: Film) -> layouts.Message:
-    """Returns the card of one film."""
-    length = f"{film.minutes} minutes"
+    """Returns the card of one film, with a button."""
     card = layouts.Embed(
-        title=film.title,
-        description="\n".join(film.comments[-5:]) or None,
+        film.title,
+        "\n".join(film.comments[-5:]) or None,
         color=RUST,
         fields=[
-            layouts.Field(name="Kind", value=film.genre, inline=True),
-            layouts.Field(name="Length", value=length, inline=True),
-            layouts.Field(
-                name="Votes", value=str(len(film.votes)), inline=True
-            ),
+            layouts.Field("Kind", film.genre, inline=True),
+            layouts.Field("Length", f"{film.minutes} minutes", inline=True),
+            layouts.Field("Votes", str(len(film.votes)), inline=True),
         ],
-        footer=layouts.Footer(text=f"Film {film.number}"),
+        footer=f"Film {film.number}",
     )
     button = write.build(Place(film=film.number))
-    return layouts.Message(embeds=[card], components=[layouts.row(button)])
+    return layouts.Message(embeds=[card], components=[button])
 
 
 def draw_list(genre: str | None) -> layouts.Message:
     """Returns the list, or only the films of one kind."""
     found = [film for film in films.values() if genre in (None, film.genre)]
+    if not found:
+        return layouts.layout("There is no film yet. Use `/add`.")
     found.sort(key=lambda film: len(film.votes), reverse=True)
-    parts: list[models.Component] = [
+    rows = [
         layouts.section(
             f"**{film.title}**\n{film.genre}, {film.minutes} minutes",
             f"Votes: {len(film.votes)}",
@@ -295,32 +273,14 @@ def draw_list(genre: str | None) -> layouts.Message:
         )
         for film in found[:MOST]
     ]
-    if not parts:
-        parts = [layouts.text("There is no film yet. Use `/add`.")]
     return layouts.layout(
         layouts.box(
-            layouts.text(f"## {genre or 'All films'}"),
+            f"## {genre or 'All films'}",
             layouts.separator(),
-            *parts,
+            *rows,
             color=RUST,
         )
     )
-
-
-async def find_role(guild: models.Guild) -> models.Role | None:
-    """Returns the role for the film night, if it is there."""
-    for role in await guild.fetch_roles():
-        if role.name == ROLE:
-            return role
-    return None
-
-
-async def find_channel(guild: models.Guild) -> models.Channel | None:
-    """Returns the channel for the film night, if it is there."""
-    for channel in await guild.fetch_channels():
-        if channel.name == CHANNEL:
-            return channel
-    return None
 
 
 @app.listen()
@@ -331,14 +291,14 @@ async def greet(event: events.MessageCreate) -> None:
 
 
 @app.command()
-async def ping(context: interactions.Context) -> None:
+async def ping(context: bot.Context) -> None:
     """Check that the bot is awake."""
     await context.respond("Pong!")
 
 
 @app.command()
 async def add(
-    context: interactions.Context,
+    context: bot.Context,
     title: Annotated[str, commands.string("What it is called", max_length=80)],
     minutes: Annotated[
         int, commands.integer("How long it is", min_value=1, max_value=600)
@@ -355,7 +315,7 @@ async def add(
 
 @app.command("films")
 async def list_films(
-    context: interactions.Context,
+    context: bot.Context,
     genre: Annotated[
         str | None, commands.string("Only this kind", choices=GENRES)
     ] = None,
@@ -366,17 +326,15 @@ async def list_films(
 
 @app.command("film")
 async def show_film(
-    context: interactions.Context,
-    film: Annotated[int, commands.integer("Which one", autocomplete=True)],
+    context: bot.Context, film: Annotated[int, "Which one"]
 ) -> None:
     """Look at one film."""
     await context.respond(draw_film(find(film)))
 
 
-@app.command(checks=[is_moderator])
+@app.command(needs=MODERATOR)
 async def watched(
-    context: interactions.Context,
-    film: Annotated[int, commands.integer("Which one", autocomplete=True)],
+    context: bot.Context, film: Annotated[int, "Which one"]
 ) -> None:
     """Take a film off the list."""
     title = find(film).title
@@ -384,9 +342,9 @@ async def watched(
     await context.respond(f"**{title}** is off the list.")
 
 
-@show_film.suggests
-@watched.suggests
-async def find_titles(option: str, text: str) -> dict[str, int]:
+@show_film.suggests("film")
+@watched.suggests("film")
+async def find_titles(context: bot.Context, text: str) -> dict[str, int]:
     """Finds films by a part of their title."""
     return {
         film.title: film.number
@@ -396,7 +354,7 @@ async def find_titles(option: str, text: str) -> dict[str, int]:
 
 
 @app.command()
-async def download(context: interactions.Context) -> None:
+async def download(context: bot.Context) -> None:
     """Get the whole list as a file."""
     lines = [
         f"{film.title}, {film.genre}, {film.minutes} minutes"
@@ -404,14 +362,12 @@ async def download(context: interactions.Context) -> None:
     ]
     if not lines:
         raise errors.CheckFailedError("There is no film yet.")
-    data = "\n".join(lines).encode()
-    file = layouts.File(name="films.txt", data=data)
-    message = layouts.Message(content="Here is the list.", files=[file])
-    await context.respond(message, private=True)
+    file = layouts.File("films.txt", "\n".join(lines).encode())
+    await context.respond("Here is the list.", files=[file], private=True)
 
 
 @app.button("vote", "Vote", Place)
-async def vote(context: interactions.Context, place: Place) -> None:
+async def vote(context: bot.Context, place: Place) -> None:
     """Counts a vote. The second click takes it back."""
     film = find(place.film)
     if context.user.id in film.votes:
@@ -422,7 +378,7 @@ async def vote(context: interactions.Context, place: Place) -> None:
 
 
 @app.button("write", "Write a comment", Place)
-async def write(context: interactions.Context, place: Place) -> None:
+async def write(context: bot.Context, place: Place) -> None:
     """Opens the form."""
     await context.open_form(comment.build(place))
 
@@ -439,7 +395,7 @@ async def write(context: interactions.Context, place: Place) -> None:
     },
 )
 async def comment(
-    context: interactions.Context, place: Place, text: str, seen: bool
+    context: bot.Context, place: Place, text: str, seen: bool
 ) -> None:
     """Puts the comment on the card."""
     film = find(place.film)
@@ -450,67 +406,53 @@ async def comment(
     await context.update(draw_film(film))
 
 
-class Snacks(components.Menu[components.Empty]):
-    """Asks who brings what."""
-
-    name = "snacks"
-    placeholder = "Pick what you bring"
-    choices = ("Popcorn", "Fruit", "Drinks", "Pizza")
-    max_values = 4
-    state_type = components.Empty
-
-    async def pick(
-        self,
-        context: interactions.Context,
-        state: components.Empty,
-        values: Sequence[str],
-    ) -> None:
-        """Tells everybody."""
-        name = context.user.mention
-        await context.respond(f"{name} brings {', '.join(values)}.")
-
-
-app.add_component(Snacks())
+@app.menu(
+    "snacks",
+    "Pick what you bring",
+    choices=["Popcorn", "Fruit", "Drinks", "Pizza"],
+    max_values=4,
+)
+async def bring(context: bot.Context, picked: list[str]) -> None:
+    """Tells everybody who brings what."""
+    await context.respond(f"{context.user} brings {', '.join(picked)}.")
 
 
 @app.command()
-async def snacks(context: interactions.Context) -> None:
+async def snacks(context: bot.Context) -> None:
     """Ask who brings what."""
-    menu = Snacks.build(components.Empty())
-    await context.respond("Who brings what?", components=[layouts.row(menu)])
+    await context.respond("Who brings what?", components=[bring.build()])
 
 
-@app.command(checks=[is_moderator])
-async def setup(context: interactions.Context) -> None:
+@app.command(needs=MODERATOR)
+async def setup(context: bot.Context) -> None:
     """Make the role and the channel for the film night."""
     guild = await context.fetch_guild()
-    role = await find_role(guild)
+    role = models.find(guild.roles, name=ROLE)
     if role is None:
         role = await guild.create_role(
             name=ROLE,
             permissions=permissions.Permissions(0),
             mentionable=True,
         )
-    channel = await find_channel(guild)
+    channel = models.find(await guild.fetch_channels(), name=CHANNEL)
     if channel is None:
         channel = await guild.create_channel(
             name=CHANNEL, topic="Which film, when, and who brings snacks"
         )
-    await context.respond(
-        f"{role.mention} and {channel.mention} are ready.", private=True
-    )
+    await context.respond(f"{role} and {channel} are ready.", private=True)
 
 
 @app.command()
-async def notify(context: interactions.Context) -> None:
+async def notify(context: bot.Context) -> None:
     """Get a ping for each film night, or stop it."""
     member = context.member
     if member is None:
         raise errors.CheckFailedError("This only works in a server.")
-    role = await find_role(await member.fetch_guild())
+    guild = await member.fetch_guild()
+    role = models.find(guild.roles, name=ROLE)
     if role is None:
         raise errors.CheckFailedError("Somebody has to use /setup first.")
-    if role.id in member.roles:
+    if member.has_role(role):
         await member.remove_role(role)
         await context.respond("You get no pings any more.", private=True)
     else:
@@ -518,38 +460,31 @@ async def notify(context: interactions.Context) -> None:
         await context.respond("You get a ping from now on.", private=True)
 
 
-@app.command(checks=[is_moderator])
+@app.command(needs=MODERATOR)
 async def announce(
-    context: interactions.Context,
-    hours: Annotated[
-        int,
-        commands.integer("In how many hours", min_value=1, max_value=168),
-    ],
+    context: bot.Context,
+    wait: Annotated[datetime.timedelta, "Time until the start, such as 3h"],
 ) -> None:
     """Announce the film with the most votes."""
     if not films:
         raise errors.CheckFailedError("There is no film yet.")
     guild = await context.fetch_guild()
-    role = await find_role(guild)
-    channel = await find_channel(guild)
+    role = models.find(guild.roles, name=ROLE)
+    channel = models.find(await guild.fetch_channels(), name=CHANNEL)
     if role is None or channel is None:
         raise errors.CheckFailedError("Use /setup first.")
     film = max(films.values(), key=lambda film: len(film.votes))
-    start = datetime.datetime.now(datetime.UTC)
-    start += datetime.timedelta(hours=hours)
-    text = (
-        f"{role.mention} We watch **{film.title}** on "
-        f"<t:{int(start.timestamp())}:F>."
+    start = markdown.time(wait, "full")
+    await channel.send(
+        f"{role} We watch **{film.title}** on {start}.",
+        mentions=layouts.Mentions(roles=[role.id]),
     )
-    mentions = layouts.Mentions(roles=[role.id])
-    await channel.send(layouts.Message(content=text, mentions=mentions))
-    await context.respond(f"It is in {channel.mention}.", private=True)
+    await context.respond(f"It is in {channel}.", private=True)
 
 
 @app.command(checks=[hooks.Cooldown(3, seconds=600)])
 async def invite(
-    context: interactions.Context,
-    friend: Annotated[models.Member, commands.member("Who should come")],
+    context: bot.Context, friend: Annotated[models.Member, "Who should come"]
 ) -> None:
     """Ask somebody to come to the film night."""
     text = f"{context.user.display_name} wants to watch a film with you."
@@ -572,9 +507,9 @@ Use `/setup` first. Then get the role with `/notify`, add a film, and announce i
 
 ## What goes wrong
 
-### `403, code 50013. Missing Permissions. Give the bot the permission that this needs.`
+### The person reads `I am not allowed to do this. I need a permission or a higher role.`
 
-Look at the start of the line. It says what the bot wanted to do.
+Discord has refused what the bot wanted to do. The terminal has the details, in a line with `403, code 50013. Missing Permissions.` Look at the start of this line.
 
 - `POST /guilds/.../roles` means that it wanted to make a role. It needs **Manage Roles**, as [above](#what-the-bot-may-do).
 - `PUT /guilds/.../members/.../roles/...` means that it wanted to give a role. If the bot has the permission, look at the order of the roles in the settings. A bot can only give roles that stand below its own highest role. A role that the bot made stands low enough, but you or somebody else may have moved it.
@@ -591,9 +526,13 @@ You made this object yourself, so it only exists in your program. [Which objects
 
 A command knows only the ID of its server. Write `guild = await context.fetch_guild()`.
 
-### The person reads `You need these permissions: Manage Guild.`
+### The person reads `You need these permissions: Manage Server.`
 
-The check works, and this person does not have the permission. In the settings of a server, it is called **Manage Server**.
+The rule works, and this person does not have the permission. It has the same name in the settings of the server.
+
+### Discord does not show `/setup` to me
+
+Only people with the permission **Manage Server** see it. If the server is not yours, ask the owner for it.
 
 ### The role is in the message, but nobody gets a ping
 

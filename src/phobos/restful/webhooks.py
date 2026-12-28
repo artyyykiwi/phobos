@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 import re
-from typing import Final, Self
+from typing import Final, Self, Unpack
 import urllib.parse
 
 import msgspec
@@ -10,6 +10,7 @@ import msgspec
 from phobos import errors
 from phobos import layouts
 from phobos import models
+from phobos.restful import base
 from phobos.restful import calls
 from phobos.restful import routes
 from phobos.restful import transport
@@ -48,29 +49,39 @@ class WebhookClient:
     """
 
     def __init__(
-        self, url: str | models.Secret, *, name: str | None = None
+        self,
+        url: str | models.Secret | models.Webhook,
+        *,
+        name: str | None = None,
     ) -> None:
         """Prepares everything, but does not connect.
 
+        Example:
+            hook = await channel.create_webhook(name="Bridge")
+            async with restful.WebhookClient(hook) as webhook:
+                await webhook.send("Hi", name="Ada")
+
         Args:
             url: The URL that Discord shows in the channel's settings.
-                `?thread_id=` at its end posts into a thread. The one in
-                `Webhook.url` works too.
+                `?thread_id=` at its end posts into a thread. Or a whole
+                `models.Webhook` with its token, so that nobody has to
+                reveal it.
             name: The name to show, instead of the webhook's own.
 
         Raises:
-            ValueError: This is not the URL of a webhook.
+            ValueError: This is not the URL of a webhook, or the webhook
+                came without its token.
         """
+        if isinstance(url, models.Webhook):
+            url = _find_url(url)
         if isinstance(url, models.Secret):
             url = url.reveal()
-        found = _URL.fullmatch(url)
+        found = _match(url)
         if found is None:
+            problem = _find_problem(url)
             # Some tools print the variables of a function that failed.
             del url
-            raise ValueError(
-                "This is not a webhook URL. It looks like "
-                "https://discord.com/api/webhooks/<number>/<token>."
-            )
+            raise ValueError(problem)
         # A URL without a version means a very old one to Discord.
         self._transport = transport.Transport(
             f"{found['server']}/api/{transport.VERSION}"
@@ -91,12 +102,15 @@ class WebhookClient:
 
     async def send(
         self,
-        message: str | layouts.Message,
+        message: str | layouts.Embed | layouts.Message = "",
         *,
         thread_id: int | None = None,
         thread_name: str | None = None,
         applied_tags: Sequence[int] = (),
         tts: bool = False,
+        name: str | None = None,
+        avatar_url: str | None = None,
+        **parts: Unpack[models.MessageParts],
     ) -> models.Message:
         """Sends text, embeds, files, a poll or a layout.
 
@@ -105,13 +119,19 @@ class WebhookClient:
         is the ID of the new thread.
 
         Args:
-            message: What to send.
+            message: Text, an embed, or a whole message.
             thread_id: The thread to send it into.
             thread_name: The title of a new post, up to 100 characters.
                 Only for a forum or a media channel.
             applied_tags: The IDs of up to five labels for the new post.
             tts: Whether Discord reads the text out loud to everyone who
                 has the channel open.
+            name: The name to show for this message only, up to 80
+                characters. Without it, the one of this client.
+            avatar_url: The address of the picture to show for this
+                message only, such as `member.find_avatar_url()`.
+            **parts: What else belongs to it, such as `embeds`, `files`
+                and `components`. See `models.MessageParts`.
 
         Raises:
             errors.InvalidMessageError: Discord would refuse it, so
@@ -132,10 +152,21 @@ class WebhookClient:
                 "Only a new post can have `applied_tags`. Give it a title "
                 "with `thread_name`."
             )
-        message = uploads.prepare(message)
+        whole = uploads.prepare(
+            message,
+            parts,
+            "applied_tags",
+            "avatar_url",
+            "name",
+            "thread_id",
+            "thread_name",
+            "tts",
+            call="send",
+        )
         payload = msgspec.structs.replace(
-            layouts.MessagePayload.new(message, tts=tts),
-            username=self._name or msgspec.UNSET,
+            layouts.MessagePayload.new(whole, tts=tts),
+            username=name or self._name or msgspec.UNSET,
+            avatar_url=avatar_url or msgspec.UNSET,
             thread_name=(
                 msgspec.UNSET if thread_name is None else thread_name
             ),
@@ -155,7 +186,7 @@ class WebhookClient:
         raw = await self._call(
             calls.Call(
                 route=self._route,
-                body=uploads.Body.with_files(payload, message.files),
+                body=uploads.Body.with_files(payload, whole.files),
                 query=query | _name_thread(thread_id),
             )
         )
@@ -180,9 +211,10 @@ class WebhookClient:
     async def edit_message(
         self,
         message_id: int,
-        message: str | layouts.Message,
+        message: str | layouts.Embed | layouts.Message,
         *,
         thread_id: int | None = None,
+        **parts: Unpack[models.MessageParts],
     ) -> models.Message:
         """Changes a message, so that it looks exactly like the new one.
 
@@ -194,19 +226,23 @@ class WebhookClient:
             message_id: The message. This webhook must have sent it.
             message: How it looks from now on.
             thread_id: The thread that it is in.
+            **parts: See `send`. An edit cannot be `silent`, and it
+                cannot bring a `poll`.
 
         Raises:
             errors.InvalidMessageError: Discord would refuse it, so
                 nothing was changed.
             errors.NotFoundError: See `get_message`.
         """
-        message = uploads.prepare(message)
-        payload = layouts.MessagePayload.edit(message)
+        whole = uploads.prepare(
+            message, parts, "thread_id", call="edit_message", edits="message"
+        )
+        payload = layouts.MessagePayload.edit(whole)
         call = self._name_message("PATCH", message_id, thread_id)
         raw = await self._call(
             msgspec.structs.replace(
                 call,
-                body=uploads.Body.with_files(payload, message.files),
+                body=uploads.Body.with_files(payload, whole.files),
                 query={**call.query, "with_components": True},
             )
         )
@@ -292,7 +328,8 @@ class WebhookClient:
         known = self._options.get("thread_id")
         return calls.Call(
             route=routes.Route(
-                method, f"{self._route.path}/messages/{message_id:d}"
+                method,
+                f"{self._route.path}/messages/{values.number(message_id)}",
             ),
             query=({"thread_id": known} if known else {})
             | _name_thread(thread_id),
@@ -321,5 +358,48 @@ class WebhookClient:
             raise
 
 
+def _match(url: object) -> re.Match[str] | None:
+    """Reads the address. Type checkers can miss what is no text."""
+    return _URL.fullmatch(url) if isinstance(url, str) else None
+
+
+def _find_problem(url: object) -> str:
+    """Says what is wrong with the address, and does not show it."""
+    if isinstance(url, str):
+        return (
+            "This is not a webhook URL. It looks like "
+            "https://discord.com/api/webhooks/<number>/<token>."
+        )
+    kind = type(url).__name__
+    return f"The URL of a webhook must be a text, but this is {kind}." + (
+        " Write url.decode()." if isinstance(url, bytes) else ""
+    )
+
+
+def _find_url(webhook: models.Webhook) -> models.Secret:
+    """Returns the address of a webhook, with the token in it.
+
+    Raises:
+        ValueError: It came without its token.
+    """
+    if webhook.url is not None:
+        return webhook.url
+    if webhook.token is None:
+        raise ValueError(
+            "This webhook came without its token, so nobody can post with "
+            "it. Discord shows a token only for a webhook that posts "
+            "messages (WebhookType.INCOMING), and only to a bot with the "
+            "permission MANAGE_WEBHOOKS."
+        )
+    return models.Secret(
+        f"{base.URL}/webhooks/{values.number(webhook.id)}"
+        f"/{webhook.token.reveal()}"
+    )
+
+
 def _name_thread(thread_id: int | None) -> dict[str, str]:
-    return {} if thread_id is None else {"thread_id": f"{thread_id:d}"}
+    return (
+        {}
+        if thread_id is None
+        else {"thread_id": f"{values.number(thread_id)}"}
+    )

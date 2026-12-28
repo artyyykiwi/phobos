@@ -1,12 +1,13 @@
 """Uses commands as a person would, but without any network."""
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 import itertools
 import re
 from typing import Any, Final, override
 
 from phobos import chat
 from phobos import commands as commands_lib
+from phobos import components
 from phobos import errors
 from phobos import events
 from phobos import interactions
@@ -45,9 +46,11 @@ async def run(
         context: Who uses it. Without one, somebody who may do nothing
             special, in a server.
         **options: What the person enters, as Discord would send it. A
-            person, a channel or a role is an ID. For an option of the
-            type `models.Member` it is one, and a file is a
-            `models.Attachment`.
+            person, a channel or a role is an ID. For an option that
+            gives the command a whole object, such as `models.Member` or
+            `commands.whole_role`, it is this object. A file is a
+            `models.Attachment`, and a time a `datetime.timedelta` or a
+            text such as `"10m"`.
 
     Returns:
         Every answer, the oldest first. A refusal is an answer too.
@@ -67,11 +70,11 @@ async def run(
         )
     context = context or contexts.FakeContext()
     context.start_again()
-    stage = _Stage(context, (command,))
+    stage = Stage(context, commands_lib.CommandRegistry, [command])
     found = commands_lib.FoundCommand(
         command=command,
         path=(command.name,),
-        checks=tuple(command.checks),
+        checks=(*command.list_guards(), *command.checks),
         hooks=tuple(command.hooks),
     )
     values = {
@@ -90,7 +93,9 @@ async def say(
     """Writes a chat message to a bot with the prefix `!`.
 
     The checks and hooks of a group run too. In a server, every channel
-    in the message counts as one that the person can see.
+    in the message counts as a text channel that the person can see. The
+    one in which they write counts as age-restricted. For another kind
+    of channel, use `run` with a `models.Channel`.
 
     Example:
         assert await testing.say("!add 2 3", add) == ["5"]
@@ -101,8 +106,8 @@ async def say(
         context: Who writes it.
 
     Returns:
-        The text of every answer. It is empty if the message names no
-        command.
+        The text of every answer that is not deleted. It is empty if the
+        message names no command.
 
     Raises:
         errors.CommandError: Something in a command is wrong.
@@ -111,9 +116,13 @@ async def say(
     """
     context = context or contexts.FakeContext()
     context.start_again(in_chat=True)
-    stage = _Stage(context, commands)
-    await _Reader(stage.registry, context).handle(message(text, context))
-    return [answer.content for answer in stage.finish()]
+    stage = Stage(context, commands_lib.CommandRegistry, commands)
+    event = message(text, context)
+    with context.lend(event):
+        await _Reader(stage.registry, context).handle(event)
+    return [
+        answer.content for answer in stage.finish() if not answer.is_deleted
+    ]
 
 
 def message(
@@ -144,28 +153,33 @@ def message(
     )
 
 
-class _Stage:
-    """A bot with some commands, for one use."""
+class Stage[R: commands_lib.CommandRegistry | components.ComponentRegistry]:
+    """A bot with some commands or one button, for one use."""
 
     def __init__(
         self,
         context: contexts.FakeContext,
-        commands: tuple[commands_lib.AnyCommand, ...],
+        make_registry: Callable[..., R],
+        things: Sequence[Any],
     ) -> None:
-        """Adds the commands, as a bot does."""
+        """Adds the commands or the button, as a bot does."""
         self._context = context
         self._error: Exception | None = None
         supervisor = interactions.Supervisor()
         supervisor.error_handler = self._keep_error
-        self.registry = commands_lib.CommandRegistry(
-            _NO_CALLS, shared=_Everything(), supervisor=supervisor
+        everything = _Everything()
+        self.registry = make_registry(
+            _NO_CALLS, shared=everything, supervisor=supervisor
         )
-        for command in commands:
-            self.registry.add(command)
+        for thing in things:
+            self.registry.add(thing)
         # No shared value can help against these, so they come first.
         if mistakes := self.registry.list_missing():
             raise errors.CommandError(" ".join(mistakes))
         self.registry.shared = shared_lib.Values()
+        for kind in filter(calls.is_client, everything.wanted):
+            # A bot shares its own by itself.
+            self.registry.shared.put(kind, context.rest.make_client(kind))
         for kind, value in context.shared.items():
             self.registry.shared.put(kind, value)
         if missing := self.registry.list_missing():
@@ -191,22 +205,49 @@ class _Stage:
 class _Everything(shared_lib.Values):
     """Says that every value is there, so only other mistakes count."""
 
+    def __init__(self) -> None:
+        """Starts without a question."""
+        super().__init__()
+        self.wanted = set[type[object]]()
+        """What the commands have asked for."""
+
     @override
     def list_missing(self, owner: str, needs: Mapping[str, type]) -> list[str]:
+        self.wanted.update(needs.values())
         return []
 
 
-class _Channels:
-    """Says that every channel is in this server, and can be seen."""
+class _Everywhere:
+    """Finds everything, and everybody can see every channel."""
 
-    def __init__(self, guild_id: models.Snowflake | None) -> None:
-        """Remembers the server."""
-        self._guild_id = guild_id
+    def __init__(self, context: contexts.FakeContext) -> None:
+        """Remembers who asks, and where."""
+        self._context = context
 
     async def get_channel(self, channel_id: int) -> models.Channel:
-        """Returns any channel."""
-        return models.Channel(
-            id=models.Snowflake(channel_id), guild_id=self._guild_id
+        """Returns any channel, also as one for adults."""
+        return self._context.rest.connect(
+            models.Channel(
+                id=models.Snowflake(channel_id),
+                guild_id=self._context.guild_id,
+                name=f"channel{channel_id}",
+                nsfw=True,
+            )
+        )
+
+    async def get_user(self, user_id: int) -> models.User:
+        """Returns anybody."""
+        return self._context.rest.connect(
+            models.User(
+                id=models.Snowflake(user_id), username=f"person{user_id}"
+            )
+        )
+
+    async def get_guild_role(self, guild_id: int, role_id: int) -> models.Role:
+        """Returns any role."""
+        del guild_id
+        return self._context.rest.connect(
+            models.Role(id=models.Snowflake(role_id), name=f"role{role_id}")
         )
 
     async def fetch_permissions(
@@ -226,7 +267,7 @@ class _Reader(chat.ChatReader):
         context: contexts.FakeContext,
     ) -> None:
         """Remembers who writes."""
-        rest: Any = _Channels(context.guild_id)  # Nothing else asks.
+        rest: Any = _Everywhere(context)  # Nothing here sends anything.
         super().__init__(registry, rest, prefix=_PREFIX)
         self._context = context
 

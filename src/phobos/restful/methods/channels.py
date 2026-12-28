@@ -19,7 +19,7 @@ class ChannelMethods(base.Caller):
         For a thread, the bot's own membership is in it too.
         """
         return await self._ask(
-            models.Channel, "GET", f"/channels/{channel_id:d}"
+            models.Channel, "GET", f"/channels/{values.number(channel_id)}"
         )
 
     async def get_guild_channels(self, guild_id: int) -> list[models.Channel]:
@@ -28,7 +28,9 @@ class ChannelMethods(base.Caller):
         Threads are not there. `list_active_guild_threads` returns them.
         """
         return await self._ask(
-            list[models.Channel], "GET", f"/guilds/{guild_id:d}/channels"
+            list[models.Channel],
+            "GET",
+            f"/guilds/{values.number(guild_id)}/channels",
         )
 
     async def create_guild_channel(
@@ -118,14 +120,14 @@ class ChannelMethods(base.Caller):
         return await self._ask(
             models.Channel,
             "POST",
-            f"/guilds/{guild_id:d}/channels",
+            f"/guilds/{values.number(guild_id)}/channels",
             json=values.given(
                 name=name,
                 type=type,
                 parent_id=values.snowflake(parent_id),
                 topic=topic,
                 position=position,
-                permission_overwrites=permission_overwrites,
+                permission_overwrites=values.overwrites(permission_overwrites),
                 nsfw=nsfw,
                 rate_limit_per_user=rate_limit_per_user,
                 bitrate=bitrate,
@@ -247,14 +249,14 @@ class ChannelMethods(base.Caller):
         return await self._ask(
             models.Channel,
             "PATCH",
-            f"/channels/{channel_id:d}",
+            f"/channels/{values.number(channel_id)}",
             json=values.given(
                 name=name,
                 type=type,
                 parent_id=values.snowflake(parent_id),
                 topic=topic,
                 position=position,
-                permission_overwrites=permission_overwrites,
+                permission_overwrites=values.overwrites(permission_overwrites),
                 nsfw=nsfw,
                 rate_limit_per_user=rate_limit_per_user,
                 bitrate=bitrate,
@@ -292,7 +294,7 @@ class ChannelMethods(base.Caller):
         return await self._ask(
             models.Channel,
             "DELETE",
-            f"/channels/{channel_id:d}",
+            f"/channels/{values.number(channel_id)}",
             reason=reason,
         )
 
@@ -318,7 +320,7 @@ class ChannelMethods(base.Caller):
         """
         await self.request(
             "PATCH",
-            f"/guilds/{guild_id:d}/channels",
+            f"/guilds/{values.number(guild_id)}/channels",
             json=positions,
             reason=reason,
         )
@@ -351,8 +353,13 @@ class ChannelMethods(base.Caller):
         """
         await self.request(
             "PUT",
-            f"/channels/{channel_id:d}/permissions/{overwrite_id:d}",
-            json=values.given(type=type, allow=allow, deny=deny),
+            f"/channels/{values.number(channel_id)}"
+            f"/permissions/{values.number(overwrite_id)}",
+            json=values.given(
+                type=type,
+                allow=values.permissions(allow),
+                deny=values.permissions(deny),
+            ),
             reason=reason,
         )
 
@@ -365,7 +372,8 @@ class ChannelMethods(base.Caller):
         """
         await self.request(
             "DELETE",
-            f"/channels/{channel_id:d}/permissions/{overwrite_id:d}",
+            f"/channels/{values.number(channel_id)}"
+            f"/permissions/{values.number(overwrite_id)}",
             reason=reason,
         )
 
@@ -395,7 +403,8 @@ class ChannelMethods(base.Caller):
             await self._ask(
                 models.ComputedPermissions,
                 "GET",
-                f"/channels/{channel_id:d}/permissions/role/{role_id:d}",
+                f"/channels/{values.number(channel_id)}"
+                f"/permissions/role/{values.number(role_id)}",
                 query=values.given(implicit=implicit),
             )
         ).permissions
@@ -420,7 +429,7 @@ class ChannelMethods(base.Caller):
         return await self._ask(
             models.FollowedChannel,
             "POST",
-            f"/channels/{channel_id:d}/followers",
+            f"/channels/{values.number(channel_id)}/followers",
             json=values.given(
                 webhook_channel_id=values.snowflake(webhook_channel_id)
             ),
@@ -443,7 +452,7 @@ class ChannelMethods(base.Caller):
         """
         await self.request(
             "PUT",
-            f"/channels/{channel_id:d}/voice-status",
+            f"/channels/{values.number(channel_id)}/voice-status",
             json=values.given(status=status),
             reason=reason,
         )

@@ -4,7 +4,7 @@ import asyncio
 from collections.abc import AsyncIterable, AsyncIterator
 import logging
 import types
-from typing import Final, Self
+from typing import Final, Never, Self
 
 from phobos import errors
 from phobos import models
@@ -14,6 +14,7 @@ from phobos.voice import threads
 from phobos.voice import views
 from phobos.voice.gateway import sockets
 from phobos.voice.sound import packets
+from phobos.voice.sound import sources
 from phobos.voice.sound import tracks
 
 _log = logging.getLogger(__name__)
@@ -51,12 +52,17 @@ class VoiceClient:
         Args:
             session: What `Handshake.feed` returned.
         """
+        self.is_over: bool = False
+        """Whether the call has ended, for any reason. Then `join` lets
+        the bot into a new one, even if this `async with` goes on."""
+
         self._session = session
         self._view = views.CallView()
         self._tracks = asyncio.Queue[tracks.Track]()
         self._track: tracks.Track | None = None
         self._thread: threads.LoopThread | None = None
         self._is_open = False
+        self._is_paused = False
 
     @property
     def members(self) -> frozenset[models.Snowflake]:
@@ -77,6 +83,24 @@ class VoiceClient:
         there are no keys, and for a moment when a new group starts.
         """
         return self._view.privacy_code
+
+    @property
+    def is_paused(self) -> bool:
+        """Whether a `pause` waits for its `resume`."""
+        if "is_paused" in vars(self):
+            own: bool = vars(self)["is_paused"]
+            return own
+        return self._is_paused
+
+    @is_paused.setter
+    def is_paused(self, value: Never) -> None:
+        # A subclass from before 0.0.4 may have its own attribute.
+        if type(self) is VoiceClient:
+            raise AttributeError(
+                "is_paused only tells you something. Write call.pause() or "
+                "call.resume()."
+            )
+        vars(self)["is_paused"] = value
 
     async def __aenter__(self) -> Self:
         """Starts to connect in the background.
@@ -137,6 +161,27 @@ class VoiceClient:
         self._find_thread()
         await self._view.wait_until_encrypted()
 
+    def pause(self) -> None:
+        """Stops the sound at once. `resume` goes on where it was.
+
+        `play` waits in the meantime, also one that starts later. A
+        second `pause` changes nothing.
+
+        Raises:
+            errors.VoiceClosedError: The call is over.
+            errors.NotConnectedError: There is no `async with` around.
+        """
+        self._hold(True)
+
+    def resume(self) -> None:
+        """Goes on after a `pause`. Without one, it changes nothing.
+
+        Raises:
+            errors.VoiceClosedError: The call is over.
+            errors.NotConnectedError: There is no `async with` around.
+        """
+        self._hold(False)
+
     async def play(self, source: AsyncIterable[bytes]) -> None:
         """Plays a sound until it ends. Cancelling stops it.
 
@@ -144,6 +189,7 @@ class VoiceClient:
         on when somebody comes back into an empty call. In a call that
         never gets it, this waits forever, as `wait_until_encrypted`
         explains. So await that first, with `asyncio.timeout` around it.
+        `join` does that for you.
 
         Args:
             source: Opus frames of 20 ms, with 48,000 samples a second.
@@ -154,17 +200,21 @@ class VoiceClient:
             errors.VoiceClosedError: The call is over.
             errors.AlreadyUsedError: Something else is still playing.
             errors.NotConnectedError: There is no `async with` around.
+            TypeError: This is no sound, but the name of a file, for
+                example.
+            ValueError: The first frame is no Opus frame of 20 ms.
         """
-        voice = self._find_thread()
-        if self._view.error is not None:
-            raise self._view.error
+        voice = self._find_live_thread()
+        sources.check_source(source)
         if self._track is not None:
             raise errors.AlreadyUsedError(
                 "This call plays something already. Wait for the first "
                 "`play`, or cancel its task."
             )
         user = threads.Loop(asyncio.get_running_loop())
-        self._track = tracks.Track(user=user, voice=voice)
+        self._track = tracks.Track(
+            user=user, voice=voice, is_paused=self._is_paused
+        )
         voice.call(self._tracks.put_nowait, self._track)
         try:
             await self._track.play(source)
@@ -206,6 +256,8 @@ class VoiceClient:
 
     def _end(self, error: Exception) -> None:
         """Gives an error to everything that waits for the call."""
+        self.is_over = True
+        self._is_paused = False
         self._view.end(error)
         if self._track is not None:
             self._track.end(error)
@@ -215,6 +267,20 @@ class VoiceClient:
         if self._thread is None or not self._is_open:
             raise _not_connected()
         return self._thread
+
+    def _find_live_thread(self) -> threads.LoopThread:
+        """Returns the thread of a call that is not over yet."""
+        thread = self._find_thread()
+        if self._view.error is not None:
+            raise self._view.error
+        return thread
+
+    def _hold(self, is_on: bool) -> None:
+        """Pauses the sound of now and of later, or ends the pause."""
+        thread = self._find_live_thread()
+        self._is_paused = is_on
+        if self._track is not None:
+            thread.call(self._track.hold, is_on)
 
 
 def _not_connected() -> errors.NotConnectedError:

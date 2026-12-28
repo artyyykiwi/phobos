@@ -50,7 +50,7 @@ class AlreadyUsedError(PhobosError):
 
 
 class PayloadTooLargeError(PhobosError):
-    """Discord would refuse something because of its size."""
+    """Something is larger than Discord or you allow."""
 
 
 class GatewayClosedError(PhobosError):
@@ -293,7 +293,7 @@ class NoValueError(PhobosError, AttributeError):
 
 
 class NotCachedError(PhobosError):
-    """A cache is asked for something that it does not keep."""
+    """There is no cache, or it was not told to keep this."""
 
 
 class SettingsError(PhobosError):

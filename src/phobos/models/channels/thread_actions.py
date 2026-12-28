@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator, Sequence
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Unpack
 
 import msgspec
 
@@ -71,7 +71,7 @@ class ThreadActions(connected.Connected):
     async def create_post(
         self,
         name: str,
-        message: str | drafts.Draft,
+        message: str | drafts.Draft = "",
         *,
         stickers: Sequence[stickers_lib.StickerItem | int] = (),
         applied_tags: inputs.Maybe[
@@ -82,6 +82,7 @@ class ThreadActions(connected.Connected):
         ] = msgspec.UNSET,
         rate_limit_per_user: inputs.Maybe[int | None] = msgspec.UNSET,
         reason: str | None = None,
+        **parts: Unpack[drafts.MessageParts],
     ) -> channels_lib.Channel:
         """Makes a post in this forum: a thread with its first message.
 
@@ -89,7 +90,8 @@ class ThreadActions(connected.Connected):
 
         Args:
             name: The title, up to 100 characters.
-            message: The first message.
+            message: The first message: text, a `layouts.Embed` or a
+                `layouts.Message`.
             stickers: Up to three stickers of the server, or their IDs.
                 The text may be empty then.
             applied_tags: Up to five labels, or their IDs. Some forums
@@ -99,6 +101,8 @@ class ThreadActions(connected.Connected):
             rate_limit_per_user: Slow mode: how many seconds people wait
                 between two messages, up to 21,600.
             reason: The text for the server's audit log.
+            **parts: What else belongs to the message, such as `embeds`,
+                `files` and `components`. See `models.MessageParts`.
 
         Raises:
             errors.InvalidMessageError: Discord would refuse the
@@ -113,6 +117,7 @@ class ThreadActions(connected.Connected):
             auto_archive_duration=auto_archive_duration,
             rate_limit_per_user=rate_limit_per_user,
             reason=reason,
+            **parts,
         )
 
     def fetch_archived_threads(

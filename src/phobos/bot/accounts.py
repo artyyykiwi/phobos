@@ -34,8 +34,8 @@ class Account(listeners.NamedListener):
         if self._user is None:
             raise errors.NotConnectedError(
                 "The bot does not know its own account yet, because Discord "
-                "sends it after connecting. Use `me` in a handler or a "
-                "command."
+                "sends it after connecting. Use `me` and `join_call` in a "
+                "handler or a command."
             )
         return self._user
 

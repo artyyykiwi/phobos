@@ -25,7 +25,9 @@ class MessageCreate(models.Message, MessageEvent, frozen=True, kw_only=True):
     """
 
 
-class MessageUpdate(models.Message, MessageEvent, frozen=True, kw_only=True):
+class MessageUpdate(
+    models.Message, MessageEvent, frozen=True, kw_only=True, weakref=True
+):
     """A message changed. These are its new contents.
 
     It also comes when nobody edited the text, such as for a new preview
@@ -33,7 +35,9 @@ class MessageUpdate(models.Message, MessageEvent, frozen=True, kw_only=True):
     """
 
 
-class MessageDelete(models.Model, MessageEvent, frozen=True, kw_only=True):
+class MessageDelete(
+    models.Model, MessageEvent, frozen=True, kw_only=True, weakref=True
+):
     """A message is gone. Only its IDs are left.
 
     When many go at once, `MessageDeleteBulk` comes instead.
@@ -44,7 +48,9 @@ class MessageDelete(models.Model, MessageEvent, frozen=True, kw_only=True):
     guild_id: models.Snowflake | None = None
 
 
-class MessageDeleteBulk(models.Model, base.Event, frozen=True, kw_only=True):
+class MessageDeleteBulk(
+    models.Model, base.Event, frozen=True, kw_only=True, weakref=True
+):
     """Many messages are gone at once. Only their IDs are left."""
 
     ids: tuple[models.Snowflake, ...]

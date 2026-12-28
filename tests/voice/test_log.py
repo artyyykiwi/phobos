@@ -191,9 +191,9 @@ async def test_pauses_of_the_user_are_no_missed_beat(
     clock = asyncio.get_running_loop().time
 
     async def radio() -> AsyncGenerator[bytes]:
-        yield b"one"
+        yield b"high"
         await asyncio.sleep(1.2)
-        yield b"two"
+        yield b"low"
 
     async with fake_discord.FakeVoice() as server:
         async with asyncio.timeout(20), join(server) as call:

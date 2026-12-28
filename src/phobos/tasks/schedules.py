@@ -1,8 +1,9 @@
 """When a timer runs. Nothing here waits, so it is easy to test."""
 
 import abc
+from collections.abc import Mapping
 import datetime
-from typing import Final, override
+from typing import Final, TypedDict, override
 
 from phobos.tasks import clocks
 
@@ -12,6 +13,9 @@ _LONGEST: Final = datetime.timedelta(days=36_525)
 
 class Schedule(abc.ABC):
     """Says when a timer runs next. Extend it for a rule of your own."""
+
+    starts_at_once: bool = False
+    """Whether the first run comes when the timer starts."""
 
     def __init__(self, clock: clocks.Clock) -> None:
         """Chooses the clock that this schedule follows."""
@@ -30,30 +34,65 @@ class Schedule(abc.ABC):
         """
 
 
+class EverySettings(TypedDict, total=False):
+    """How `every` can be written without a `datetime.timedelta`.
+
+    The numbers are added up, so `hours=1, minutes=30` is 90 minutes.
+    """
+
+    seconds: float
+    """The seconds from one start to the next one."""
+
+    minutes: float
+    """The minutes."""
+
+    hours: float
+    """The hours."""
+
+    days: float
+    """The days. Each has 24 hours, also when the clocks change."""
+
+    now: bool
+    """Whether the first run comes at once, not after one interval."""
+
+
 class Every(Schedule):
     """Runs again and again, with the same time in between."""
 
     def __init__(
         self,
-        interval: datetime.timedelta,
+        interval: datetime.timedelta | None = None,
         *,
+        seconds: float = 0,
+        minutes: float = 0,
+        hours: float = 0,
+        days: float = 0,
+        now: bool = False,
         clock: clocks.Clock | None = None,
     ) -> None:
-        """Sets the interval.
+        """Sets the interval, as an object or in words.
 
         Args:
-            interval: The time from one start to the next one. The first
-                run comes after one interval.
+            interval: The time from one start to the next one.
+            seconds: The interval in seconds. All words are added up.
+            minutes: The same in minutes.
+            hours: The same in hours.
+            days: The same in days of 24 hours. For a time of the day,
+                there is `Daily`.
+            now: Whether the first run comes when the timer starts.
+                Without this, it comes after one interval.
             clock: What to use instead of a `SteadyClock`.
 
         Raises:
-            ValueError: The interval is impossible.
+            ValueError: The interval is impossible, or it is missing.
         """
-        if not _is_a(datetime.timedelta, interval):
-            raise ValueError(
-                "The interval must be a datetime.timedelta, such as "
-                f"datetime.timedelta(minutes=5), but it is {interval!r}."
-            )
+        words = {
+            "seconds": seconds,
+            "minutes": minutes,
+            "hours": hours,
+            "days": days,
+        }
+        interval = _find_interval(interval, words)
         if not datetime.timedelta() < interval <= _LONGEST:
             raise ValueError(
                 "The interval must be longer than zero and at most 100 "
@@ -61,6 +100,7 @@ class Every(Schedule):
             )
         super().__init__(clock or clocks.SteadyClock())
         self.interval = interval
+        self.starts_at_once: bool = now
 
     @override
     def next_after(
@@ -122,6 +162,42 @@ class Daily(Schedule):
             for days in range(-1, 3)
         )
         return next(moment for moment in moments if moment > now)
+
+
+def _find_interval(
+    interval: datetime.timedelta | None, words: Mapping[str, float]
+) -> datetime.timedelta:
+    """Joins the two ways to write an interval.
+
+    Raises:
+        ValueError: There is none, or both, or something is no number.
+    """
+    given = {name: number for name, number in words.items() if number != 0}
+    if interval is not None:
+        if not _is_a(datetime.timedelta, interval):
+            raise ValueError(
+                "The interval must be a datetime.timedelta, such as "
+                f"datetime.timedelta(minutes=5), but it is {interval!r}. Or "
+                "write it in words, such as minutes=5."
+            )
+        if given:
+            raise ValueError(
+                f"Write the interval in one way: {interval!r} or "
+                f"{', '.join(given)}, not both."
+            )
+        return interval
+    if not given:
+        raise ValueError(
+            "The interval must be longer than zero. Write how often this "
+            "runs, such as minutes=5."
+        )
+    try:
+        return datetime.timedelta(**given)
+    except (TypeError, ValueError, OverflowError) as error:
+        raise ValueError(
+            "The interval must be made of numbers that Python can add up, "
+            f"but it is {given}."
+        ) from error
 
 
 def _is_a(kind: type, value: object) -> bool:

@@ -11,27 +11,25 @@ from phobos.models.basics import connected
 from phobos.models.basics import snowflakes
 from phobos.models.basics import unique
 from phobos.models.channels import message_place
-from phobos.models.channels import overwrites
+from phobos.models.channels import permission_actions
 from phobos.models.channels import thread_actions
-from phobos.models.guilds import member_actions
-from phobos.models.guilds import roles as roles_lib
 
 if TYPE_CHECKING:
-    from phobos import permissions as permissions_lib
     from phobos.models.channels import channels as channels_lib
+    from phobos.models.channels import overwrites
     from phobos.models.channels import stages
     from phobos.models.channels import threads
     from phobos.models.channels import webhooks
     from phobos.models.expressions import sounds as sounds_lib
     from phobos.models.guilds import invites
-    from phobos.models.guilds import members as members_lib
     from phobos.models.sending import drafts
     from phobos.models.sending import inputs
-    from phobos.models.users import users as users_lib
 
 
 class ChannelActions(
-    message_place.MessagePlaceActions, thread_actions.ThreadActions
+    message_place.MessagePlaceActions,
+    permission_actions.PermissionActions,
+    thread_actions.ThreadActions,
 ):
     """The methods of a channel or a thread."""
 
@@ -48,7 +46,9 @@ class ChannelActions(
         *,
         name: inputs.Maybe[str] = msgspec.UNSET,
         type: inputs.Maybe[channels_lib.ChannelType] = msgspec.UNSET,
-        parent_id: inputs.Maybe[int | None] = msgspec.UNSET,
+        parent_id: inputs.Maybe[
+            channels_lib.Channel | int | None
+        ] = msgspec.UNSET,
         topic: inputs.Maybe[str | None] = msgspec.UNSET,
         position: inputs.Maybe[int | None] = msgspec.UNSET,
         permission_overwrites: inputs.Maybe[
@@ -101,7 +101,8 @@ class ChannelActions(
             name: Up to 100 characters.
             type: Turns a text channel into one for announcements, or
                 back.
-            parent_id: The category to move it to. None takes it out.
+            parent_id: The category to move it to, or its ID. None takes
+                it out.
             topic: What it is about: up to 1,024 characters, and up to
                 4,096 in a forum.
             position: Its place in the list. 0 is at the top.
@@ -149,7 +150,7 @@ class ChannelActions(
             self.id,
             name=name,
             type=type,
-            parent_id=parent_id,
+            parent_id=unique.find_optional_id(parent_id),
             topic=topic,
             position=position,
             permission_overwrites=permission_overwrites,
@@ -190,70 +191,6 @@ class ChannelActions(
             reason: The text for the server's audit log.
         """
         return await self._client.delete_channel(self.id, reason=reason)
-
-    async def set_permissions(
-        self,
-        target: roles_lib.Role | users_lib.User | members_lib.Member | int,
-        *,
-        type: overwrites.PermissionOverwriteType | None = None,
-        allow: inputs.Maybe[permissions_lib.Permissions] = msgspec.UNSET,
-        deny: inputs.Maybe[permissions_lib.Permissions] = msgspec.UNSET,
-        reason: str | None = None,
-    ) -> None:
-        """Sets what a role or a person may do in this channel.
-
-        It replaces the old exception for them, if there was one. The
-        bot can only allow or forbid what it may do itself.
-
-        The bot needs the permission MANAGE_ROLES.
-
-        Args:
-            target: The role or the person. If it is only an ID, say in
-                `type` what it is.
-            type: Whether the ID is a role or a person.
-            allow: What they may do. Without it, nothing extra.
-            deny: What they may not do. Without it, nothing is
-                forbidden.
-            reason: The text for the server's audit log.
-
-        Raises:
-            ValueError: `target` is an ID, and there is no `type`.
-        """
-        if isinstance(target, roles_lib.Role):
-            type = overwrites.PermissionOverwriteType.ROLE
-        elif not isinstance(target, int):
-            type = overwrites.PermissionOverwriteType.MEMBER
-        if type is None:
-            raise ValueError(
-                f"{target} can be a role or a person. Give the object, "
-                "or type=models.PermissionOverwriteType.ROLE or MEMBER."
-            )
-        await self._client.edit_channel_permissions(
-            self.id,
-            _find_target(target),
-            type=type,
-            allow=allow,
-            deny=deny,
-            reason=reason,
-        )
-
-    async def remove_permissions(
-        self,
-        target: roles_lib.Role | users_lib.User | members_lib.Member | int,
-        *,
-        reason: str | None = None,
-    ) -> None:
-        """Removes the exception for a role or a person in this channel.
-
-        The bot needs the permission MANAGE_ROLES.
-
-        Args:
-            target: The role or the person, or their ID.
-            reason: The text for the server's audit log.
-        """
-        await self._client.delete_channel_permission(
-            self.id, _find_target(target), reason=reason
-        )
 
     async def create_invite(
         self,
@@ -449,12 +386,3 @@ class ChannelActions(
             send_start_notification=send_start_notification,
             reason=reason,
         )
-
-
-def _find_target(
-    target: roles_lib.Role | users_lib.User | members_lib.Member | int,
-) -> int:
-    """Returns the ID of whoever an exception in a channel is for."""
-    if isinstance(target, roles_lib.Role):
-        return target.id
-    return member_actions.find_user_id(target)

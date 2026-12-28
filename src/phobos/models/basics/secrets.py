@@ -30,13 +30,10 @@ class Secret(base.Custom):
                 that it is wrong.
         """
         text = token.reveal() if isinstance(token, Secret) else token
-        if not text or not text.isprintable() or " " in text:
+        if problem := _find_problem(text):
             # Some tools print the variables of a function that failed.
             del token, text
-            raise ValueError(
-                "The token is missing, or it has a space or a line break in "
-                "it. Check DISCORD_TOKEN."
-            )
+            raise ValueError(problem)
         return cls(text)
 
     @override
@@ -61,3 +58,19 @@ class Secret(base.Custom):
     @override
     def to_json(self) -> str:
         return self._value
+
+
+def _find_problem(token: object) -> str:
+    """Says why this cannot be a token, and does not show it."""
+    text = token or ""
+    if not isinstance(text, str):
+        kind = type(text).__name__
+        return f"The token must be a text, but this is {kind}." + (
+            " Write token.decode()." if isinstance(text, bytes) else ""
+        )
+    if text and text.isprintable() and " " not in text:
+        return ""
+    return (
+        "The token is missing, or it has a space or a line break in it. "
+        "Check DISCORD_TOKEN."
+    )

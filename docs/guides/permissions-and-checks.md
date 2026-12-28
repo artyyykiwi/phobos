@@ -4,26 +4,23 @@ A check runs before a command and can say no. For example, only moderators may u
 
 ## Ask for a permission
 
-[`hooks.Needs`][phobos.hooks.Needs] refuses everyone who does not have a permission:
+Write `needs`, and only people with this permission can use the command:
 
 === "Function"
 
     ```python title="bot.py"
-    import os
-
     from phobos import bot
-    from phobos import hooks
-    from phobos import interactions
     from phobos import models
     from phobos import permissions
 
-    app = bot.Bot(os.environ["DISCORD_TOKEN"])
+    app = bot.Bot()
     P = permissions.Permissions
 
 
-    @app.command(checks=[hooks.Needs(P.KICK_MEMBERS)])
-    async def kick(context: interactions.Context, who: models.Member) -> None:
+    @app.command(needs=P.KICK_MEMBERS)
+    async def kick(context: bot.Context, who: models.Member) -> None:
         """Remove a member from the server."""
+        await context.check_rank(who)
         await who.kick(reason=f"{context.user.username} wanted it")
         await context.respond(f"{who.display_name} is gone.")
 
@@ -34,27 +31,25 @@ A check runs before a command and can say no. For example, only moderators may u
 === "Class"
 
     ```python title="bot.py"
-    import os
     from typing import override
 
     from phobos import bot
     from phobos import commands
-    from phobos import hooks
-    from phobos import interactions
     from phobos import permissions
 
-    app = bot.Bot(os.environ["DISCORD_TOKEN"])
+    app = bot.Bot()
     P = permissions.Permissions
 
 
     class Kick(commands.Command):
         name = "kick"
         description = "Remove a member from the server"
-        checks = (hooks.Needs(P.KICK_MEMBERS),)
+        needs = P.KICK_MEMBERS
         who = commands.member("Who has to go")
 
         @override
-        async def run(self, context: interactions.Context) -> None:
+        async def run(self, context: bot.Context) -> None:
+            await context.check_rank(self.who)
             await self.who.kick(reason=f"{context.user.username} wanted it")
             await context.respond(f"{self.who.display_name} is gone.")
 
@@ -64,79 +59,109 @@ A check runs before a command and can say no. For example, only moderators may u
     app.run()
     ```
 
-Everyone else reads this, and `kick` does not run:
+Discord hides the command from everybody else, and Phobos checks each use again:
+
+| Who | Sees `/kick` | Can use it |
+| --- | --- | --- |
+| people with Kick Members, and administrators | yes | yes |
+| all others | no | no |
+| all others, after the owner has shown it to them under **Server Settings**, **Integrations** | yes | no |
+| everybody, in a direct message | no | no |
+
+Whoever gets to the command anyway reads this, and `kick` does not run:
 
 ```text
 You need these permissions: Kick Members.
 ```
 
-- If people need several permissions, join them with `|`: `hooks.Needs(P.KICK_MEMBERS | P.BAN_MEMBERS)`.
-- An administrator may do everything, so Phobos lets them through.
-- In a direct message nobody has permissions, so it refuses everyone there.
+- If people need several permissions, join them with `|`: `needs=P.KICK_MEMBERS | P.BAN_MEMBERS`.
 - It is about the channel where the person uses the command. Discord adds up the roles and the exceptions of the channel. [IDs and permissions](../how-it-works/ids-and-permissions.md#who-may-do-what) shows how.
 - If the command does something in another channel, look at that one too. [Security](security.md#other-channels) shows it.
+- Buttons, menus and forms have `needs` as well. Everybody still sees them, so there it is only a check.
+- In a [plugin](plugins.md), `needs` means something else: the names of other plugins.
 
 The reference has [all permissions][phobos.permissions.Permissions]. A few have another name in Discord's app: `MANAGE_GUILD` is Manage Server there, and `MODERATE_MEMBERS` is Timeout Members.
 
-!!! warning "Your bot lends its power to people"
+## Who stands above whom
 
-    Discord looks only at the roles of the bot, and not at those of the person behind the command. A moderator could use `/kick` on another moderator whose role is above their own. If that matters in your server, look at the other person too:
+Discord looks only at the roles of the bot, and not at those of the person behind the command. A moderator could use `/kick` on another moderator whose role is above their own. That is why [`check_rank`][phobos.interactions.Context.check_rank] is in the command. Somebody with the same rank or a lower one reads this, and nothing after it runs:
 
-    ```python
-    @app.command(checks=[hooks.Needs(P.BAN_MEMBERS)])
-    async def ban(context: interactions.Context, who: models.Member) -> None:
-        """Ban a member."""
-        allowed = await who.fetch_permissions()
-        if allowed.allows(P.BAN_MEMBERS):
-            raise errors.CheckFailedError("This person is a moderator too.")
-        await who.ban()
-        await context.respond(f"{who.display_name} is banned.")
-    ```
-
-    [Security](security.md#who-is-asking) shows how to compare the roles of the two.
-
-## A check of your own
-
-A check is an `async def` that gets the context. To refuse someone, it raises [`errors.CheckFailedError`][phobos.errors.CheckFailedError] with a sentence for them. If it raises nothing, the person may go on:
-
-```python
-OWNER_ID = 1100000000000000000  # Your own user ID.
-
-
-async def owner_only(context: interactions.Context) -> None:
-    if context.user.id != OWNER_ID:
-        raise errors.CheckFailedError("Only my owner may do that.")
-
-
-@app.command(checks=[owner_only])
-async def secrets(context: interactions.Context) -> None:
-    """Show what only the owner may see."""
-    await context.respond("Here they are.", private=True)
+```text
+You can only do this to somebody who stands below you.
 ```
 
-Do not write `return False`. Phobos does not look at what a check returns, so everybody would get through.
+It takes a role too, for a command that gives or changes roles. The owner of the server stands above everybody, and nobody stands above themselves.
 
-If a check needs a setting, write a function that makes the check:
+In other code, ask the server: `guild.outranks(first, second)` is true or false, `guild.find_roles(member)` returns the roles of a member, the highest first, and `guild.find_permissions(member)` returns what they may do in the server.
+
+## Ready checks
+
+A permission is not always what you want to look at. All other checks stand in the list `checks`:
+
+| You write | It refuses |
+| --- | --- |
+| [`hooks.HasRole(PILOT_ID, CAPTAIN_ID)`][phobos.hooks.HasRole] | people who have none of these roles |
+| [`hooks.OnlyFor(YOUR_ID)`][phobos.hooks.OnlyFor] | everybody except these people |
+| [`hooks.BotNeeds(...)`][phobos.hooks.BotNeeds] | everybody, while [the bot itself](#what-the-bot-may-do) lacks one of these permissions |
+| [`hooks.Cooldown(...)`][phobos.hooks.Cooldown] | people who come [too often](#not-too-often) |
+| [`hooks.guild_only`][phobos.hooks.guild_only] | direct messages, for a button or a form. Write it without brackets. A command has the setting `guild_only=True` |
+| [`hooks.Needs(...)`][phobos.hooks.Needs] | the same people as `needs=`, but Discord does not hide the command |
 
 ```python
-def needs_role(role_id: int) -> hooks.Check:
-    async def check(context: interactions.Context) -> None:
-        if context.member is None or role_id not in context.member.roles:
-            raise errors.CheckFailedError("You do not have the right role.")
-
-    return check
-
-
 PILOT_ID = 1100000000000000000  # The ID of a role of yours.
 
 
-@app.command(checks=[needs_role(PILOT_ID)])
-async def launch(context: interactions.Context) -> None:
+@app.command(checks=[hooks.HasRole(PILOT_ID)])
+async def launch(context: bot.Context) -> None:
     """Start the rocket."""
     await context.respond("Three, two, one!")
 ```
 
-One more check is ready for you: [`hooks.guild_only`][phobos.hooks.guild_only] refuses direct messages. Guild is the word for a server in Discord's code. Write it without brackets: `checks=[hooks.guild_only]`.
+## A check of your own
+
+A check is an `async def` that gets the context. To refuse someone, it raises [`errors.CheckFailedError`][phobos.errors.CheckFailedError] with a sentence for them:
+
+```python
+async def not_too_new(context: bot.Context) -> None:
+    now = datetime.datetime.now(datetime.UTC)
+    if now - context.user.created_at < datetime.timedelta(days=30):
+        raise errors.CheckFailedError("Your account is too new for this.")
+
+
+@app.command(checks=[not_too_new])
+async def join(context: bot.Context) -> None:
+    """Join the lottery."""
+    await context.respond("You are in.")
+```
+
+It can also `return False`. Then the person reads only "You may not use this.":
+
+```python
+async def is_pilot(context: bot.Context) -> bool:
+    return context.member is not None and context.member.has_role(PILOT_ID)
+```
+
+!!! warning "`None` lets people in"
+
+    A check without `return` gives `None`, and that means yes. So `return context.member and context.member.has_role(PILOT_ID)` is a trap: in a direct message, `context.member` is `None`, and everybody gets in. Write `is not None`, as above. With `-> bool`, a [type checker](typing.md) finds this mistake. If you `raise`, it cannot happen.
+
+If a check needs a setting, write a function that makes the check:
+
+```python
+def older_than(days: int) -> hooks.Check:
+    async def check(context: bot.Context) -> None:
+        now = datetime.datetime.now(datetime.UTC)
+        if now - context.user.created_at < datetime.timedelta(days=days):
+            raise errors.CheckFailedError("Your account is too new for this.")
+
+    return check
+
+
+@app.command(checks=[older_than(7)])
+async def comment(context: bot.Context, text: str) -> None:
+    """Say what you think."""
+    await context.respond("Thank you.")
+```
 
 ## Not too often
 
@@ -144,7 +169,7 @@ One more check is ready for you: [`hooks.guild_only`][phobos.hooks.guild_only] r
 
 ```python
 @app.command(checks=[hooks.Cooldown(2, seconds=600)])
-async def fortune(context: interactions.Context) -> None:
+async def fortune(context: bot.Context) -> None:
     """Open a fortune cookie."""
     await context.respond("Today is a good day.")
 ```
@@ -163,19 +188,19 @@ With `by`, you choose who counts together:
 You can also write a function of your own. It is a normal `def`. Everybody for whom it returns the same thing counts together:
 
 ```python
-def by_member(context: interactions.Context) -> Hashable:
+def by_member(context: bot.Context) -> Hashable:
     return context.guild_id, context.user.id
 
 
 @app.command(checks=[hooks.Cooldown(1, seconds=30, by=by_member)])
-async def search(context: interactions.Context, text: str) -> None:
+async def search(context: bot.Context, text: str) -> None:
     """Search for something."""
-    await context.respond(f"I found nothing about {text}.")
+    await context.respond("I found nothing.")
 ```
 
 Three things to know:
 
-- **Put it last.** Then a person whom another check refuses does not use up a try.
+- **Put it last.** Then a person whom another check refuses does not use up a try. `needs` always comes before all checks.
 - **One object counts together.** If you put the same `Cooldown` object into two commands, a use of one counts for the other too. If you write `hooks.Cooldown(...)` twice, each one counts alone.
 - **It lives in memory.** After a restart, everybody can start again. For "once a day", write the time into a database.
 
@@ -185,7 +210,7 @@ Three things to know:
 
 ```python
 @app.command(hooks=[hooks.Limit(1)])
-async def backup(context: interactions.Context) -> None:
+async def backup(context: bot.Context) -> None:
     """Save everything."""
     await asyncio.sleep(20)  # Your slow work.
     await context.respond("Everything is safe.")
@@ -204,7 +229,7 @@ from collections.abc import AsyncGenerator
 
 
 @hooks.hook
-async def measure(context: interactions.Context) -> AsyncGenerator[None]:
+async def measure(context: bot.Context) -> AsyncGenerator[None]:
     start = time.monotonic()
     try:
         yield
@@ -213,7 +238,7 @@ async def measure(context: interactions.Context) -> AsyncGenerator[None]:
 
 
 @app.command(hooks=[measure])
-async def think(context: interactions.Context) -> None:
+async def think(context: bot.Context) -> None:
     """Think about it."""
     await context.respond("I have an idea.")
 ```
@@ -224,34 +249,40 @@ A hook can refuse someone too: raise `errors.CheckFailedError` before the `yield
 
 ## For many commands at once
 
-You do not have to write the same check above every command. These places all take `checks` and `hooks`:
+You do not have to write the same rule above every command. A group takes it once:
+
+```python
+mod = app.group("mod", "For moderators", needs=P.MODERATE_MEMBERS)
+
+
+@mod.command()
+async def mute(
+    context: bot.Context,
+    who: models.Member,
+    time: Annotated[
+        datetime.timedelta,
+        commands.duration(
+            "Such as 10m", max_value=datetime.timedelta(days=28)
+        ),
+    ],
+) -> None:
+    """Let a member be quiet for a while."""
+    await context.check_rank(who)
+    await who.timeout(time)
+    await context.respond(f"{who.display_name} is quiet for {time}.")
+```
+
+Discord hides a group only as a whole. So if one command in it has a `needs` of its own, people see this command, and the check refuses them.
 
 | Place | It counts for |
 | --- | --- |
-| `bot.Bot(token, checks=[...])` | everything in the bot |
+| `bot.Bot(checks=[...])` | everything in the bot |
 | `plugins.Plugin("name", checks=[...])` | everything in one [plugin](plugins.md) |
-| `commands.Group("name", "...", checks=[...])` | all commands of a group |
-| `@app.command(checks=[...])`, or `checks = (...)` in a class | one command |
-| `@app.button(..., checks=[...])`, `@app.form(..., checks=[...])` | one button or form |
+| `app.group("name", "...", needs=..., checks=[...])` | all commands of a group |
+| `@app.command(needs=..., checks=[...])` | one command |
+| `@app.button(..., needs=..., checks=[...])`, also `@app.menu` and `@app.form` | one button, menu or form |
 
-```python
-admin = commands.Group(
-    "admin", "Look after the server", checks=[hooks.Needs(P.MANAGE_GUILD)]
-)
-
-
-@admin.command()
-async def rename(context: interactions.Context, name: str) -> None:
-    """Give the server another name."""
-    guild = await context.fetch_guild()
-    await guild.edit(name=name)
-    await context.respond("Done.")
-
-
-app.add(admin)
-```
-
-A group or a plugin can be a class as well. Then `checks = (...)` and `hooks = (...)` in the class work as in a command. Only a class of `bot.Bot` has to pass them on, with `super().__init__(token, checks=[...])`. If they stand in the class, the bot does not start and says so.
+All of them take `hooks` too. In a class of a command, a button, a group or a plugin, write `checks = (...)` into the class. Only a class of `bot.Bot` has to pass them on, with `super().__init__(checks=[...])`. If they stand in the class, the bot does not start and says so.
 
 This happens at each use, from top to bottom:
 
@@ -261,7 +292,7 @@ This happens at each use, from top to bottom:
 
 If one check refuses, the others do not run any more.
 
-A check that guards a command does not guard the buttons in its answer. Other people can click on them. So a button that does something important needs its own check.
+A check that guards a command does not guard the buttons in its answer. Other people can click on them. So give the button to one person with [`only_for`](components.md#who-may-click), or give it a `needs` of its own.
 
 Checks and hooks are not for events. A function with `@app.listen()` has no context, and it has to look by itself.
 
@@ -271,7 +302,7 @@ Sometimes a command works for everyone, but moderators can do more. Ask for the 
 
 ```python
 @app.command()
-async def notes(context: interactions.Context) -> None:
+async def notes(context: bot.Context) -> None:
     """Show the notes of this server."""
     allowed = await context.fetch_permissions()
     if allowed.allows(P.MANAGE_MESSAGES):
@@ -293,60 +324,66 @@ What you want to know decides whom you ask:
 
 ### What the bot may do
 
-The bot needs permissions too. If one is missing, Discord refuses the call, and your code gets an [`errors.ForbiddenError`][phobos.errors.ForbiddenError]. You can catch it:
+The bot needs permissions too. If one is missing, Discord refuses the call, and your code gets an [`errors.ForbiddenError`][phobos.errors.ForbiddenError]. If you do nothing about it, the log has the whole error, and the person reads this:
+
+```text
+I am not allowed to do this. I need a permission or a higher role.
+```
+
+If people should know it before anything happens, use [`hooks.BotNeeds`][phobos.hooks.BotNeeds]. Then the command does not begin, and the person reads what is missing, such as `I need these permissions: Manage Nicknames.`:
 
 ```python
-@app.command(checks=[hooks.Needs(P.MANAGE_NICKNAMES)])
-async def nick(
-    context: interactions.Context, who: models.Member, name: str
-) -> None:
+@app.command(
+    needs=P.MANAGE_NICKNAMES, checks=[hooks.BotNeeds(P.MANAGE_NICKNAMES)]
+)
+async def nick(context: bot.Context, who: models.Member, name: str) -> None:
     """Give a member another name."""
-    try:
-        await who.edit(nick=name)
-    except errors.ForbiddenError:
-        await context.respond("I may not do that.", private=True)
-        return
+    await context.check_rank(who)
+    await who.edit(nick=name)
     await context.respond(f"Hello, {name}!")
 ```
 
-If you want to know it before you try, look at what Discord sends with a slash command:
-
-```python
-@app.command()
-async def cleanup(context: interactions.Context) -> None:
-    """Delete old messages."""
-    if isinstance(context, interactions.InteractionContext):
-        mine = context.event.app_permissions
-        if not mine.allows(P.MANAGE_MESSAGES):
-            await context.respond("I need the permission Manage Messages.")
-            return
-    await context.respond("It is clean.")
-```
-
-Everywhere else, ask for it with the ID of the bot: `await app.rest.fetch_permissions(channel_id, app.me.id)`.
+To look at it in your code, write `await context.fetch_own_permissions()`. For another channel, ask with the ID of the bot: `await app.rest.fetch_permissions(channel_id, app.me.id)`.
 
 A permission is not always enough. The highest role of the bot also has to be above that of the member. [Here](../how-it-works/ids-and-permissions.md#when-the-order-of-the-roles-counts) is how that works.
 
-## Hide a command in Discord
+## Close a channel
 
-A check answers after somebody has used the command. Discord can also hide a command from people who may not use it. [Commands](commands.md#who-may-use-it) shows how. Use the check as well, because the owner of a server can change what Discord hides.
+A channel can have exceptions for a role, a person or everybody. [`change_permissions`][phobos.models.Channel.change_permissions] changes one, and the server stands for everybody:
+
+```python
+@app.command(needs=P.MANAGE_ROLES)
+async def lock(context: bot.Context) -> None:
+    """Let nobody write here."""
+    guild = await context.fetch_guild()
+    channel = await context.fetch_channel()
+    await channel.change_permissions(guild, deny=P.SEND_MESSAGES)
+    await context.respond("This channel is closed.")
+```
+
+With `clear=P.SEND_MESSAGES`, it is open again, and the roles decide as before. Everything that you do not name stays as it was. So a private channel stays private. `set_permissions` replaces the whole exception, and that can open a private channel to everybody.
 
 ## Test it
 
-A `FakeContext` is a person with the permissions that you give it:
+A `FakeContext` is a person with the permissions and roles that you give it. With `bot_allowed`, you say what the bot may do:
 
 ```python
-async def test_only_moderators_can_search_the_admin_room() -> None:
-    moderator = testing.FakeContext(allowed=P.MANAGE_NICKNAMES)
-    ada = moderator.rest.connect(member)
+async def test_only_moderators_give_names() -> None:
+    boss = models.Role(id=models.Snowflake(7), position=3)
+    ada = testing.FakeContext(allowed=P.MANAGE_NICKNAMES, roles=[boss])
+    weak = testing.FakeContext(
+        allowed=P.MANAGE_NICKNAMES, bot_allowed=permissions.Permissions(0)
+    )
 
-    refused = await testing.run(nick, who=ada, name="Bee")
-    allowed = await testing.run(nick, moderator, who=ada, name="Bee")
+    done = await testing.run(nick, ada, who=member, name="Bee")
+    refused = await testing.run(nick, who=member, name="Bee")
+    lacking = await testing.run(nick, weak, who=member, name="Bee")
 
+    assert done[0].content == "Hello, Bee!"
     assert refused[0].content == (
         "You need these permissions: Manage Nicknames."
     )
-    assert allowed[0].content == "Hello, Bee!"
+    assert lacking[0].content == "I need these permissions: Manage Nicknames."
 ```
 
 To test a cooldown, use one `FakeContext` for several calls. Each new one is another person.
@@ -355,7 +392,19 @@ To test a cooldown, use one `FakeContext` for several calls. Each new one is ano
 
 ### Everybody can use the command, although the check says no
 
-The check returns `False`. It has to raise `errors.CheckFailedError("...")` instead.
+The check returns `None` on one way through it. [The box above](#a-check-of-your-own) shows how this happens.
+
+### `The check is_pilot returned a false value, so it refused somebody.`
+
+This is no error, and the log says it only once for each check. To tell people why, let the check raise `errors.CheckFailedError(...)`.
+
+### `The check is_pilot refused somebody, because it did not wait for its answer. ...`
+
+The check calls another `async def` and returns it without `await`. So nobody knows the answer, and everybody is refused. Write `return await has_license(context)`. If the text says that the check did not call something, brackets are missing.
+
+### `You need the role: ...`, but the person is an administrator
+
+`hooks.HasRole` looks only at the roles. For "administrators too", take `needs` with a permission.
 
 ### `You need these permissions: ...`, but the person has them
 
@@ -364,7 +413,11 @@ The check returns `False`. It has to raise `errors.CheckFailedError("...")` inst
 
 ### `kick: owner_only cannot be a check. A check is an async def that takes the context, or an object such as Cooldown(2, seconds=60). A hook belongs into hooks.`
 
-The thing in `checks` is no check. Most of the time, the `async` in front of `def` is missing.
+The thing in `checks` is no check. Most of the time, the `async` in front of `def` is missing. `Limit` belongs into `hooks`.
+
+### `Kick: Phobos does not read 'cooldown', so it guards nothing. ...`
+
+A check in a class works only in the list `checks`. A permission works only in `needs`. If the attribute is for your own code, begin its name with an underscore. A method of the class that reads it, as in `self.cooldown`, is enough too.
 
 ### `kick: checks must be a list. Put [ ] around it.`
 
@@ -372,28 +425,25 @@ Write `checks=[owner_only]`, also for one check. In a class, `checks = (owner_on
 
 ### `kick: owner_only cannot be a check, because it asks for 'database', but Phobos passes in only context.`
 
-A check gets only the context. [Shared values](shared-values.md) work in commands, but not in checks and hooks. Make the check with a function that already has the database, as `needs_role` above does it with the role.
-
-### `kick: Limit cannot be a check.`
-
-`Limit` belongs into `hooks`, and `Cooldown` into `checks`.
+A check gets only the context. [Shared values](shared-values.md) work in commands, but not in checks and hooks. Make the check with a function that already has the database, as `older_than` above does it with the days.
 
 ### `kick: measure cannot be a hook. A hook has @hooks.hook above it, or it is an object such as Limit(1). A check belongs into checks.`
 
-Write `@hooks.hook` above the function.
+Write `@hooks.hook` above the function. It also needs a `yield`, because that is the place where the command runs.
 
-### `measure cannot be a hook. Write it with async def, and with one yield in the middle.`
+### `kick: needs must be a permission, such as needs=permissions.Permissions.BAN_MEMBERS. Join several with |.`
 
-A hook needs a `yield`. That is the place where the command runs.
+Several permissions are no list. Write `needs=P.KICK_MEMBERS | P.BAN_MEMBERS`. It is the same for `hooks.BotNeeds`.
 
-### `Needs(...) wants at least one permission, such as permissions.Permissions.BAN_MEMBERS.`
+### `HasRole(...) wants one ID or more, as numbers and without a list`
 
-You have written `hooks.Needs(...)` with an empty value. If you have calculated it, look at the result.
+Write `hooks.HasRole(PILOT_ID, CAPTAIN_ID)`, without `[ ]`. An ID is a number and has no quotes. It is the same for `hooks.OnlyFor`.
 
 --8<-- "help.md"
 
 ## Next
 
+- [Moderation](moderation.md) builds a plugin that can warn, kick and ban people.
 - [IDs and permissions](../how-it-works/ids-and-permissions.md) explains how roles and channels add up.
 - [Errors and logging](errors-and-logging.md) shows what people see after an error.
 - [Security](security.md) has a list to go through before your bot goes to other servers.

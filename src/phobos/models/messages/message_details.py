@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 import datetime
+from typing import override
 
 import msgspec
 
@@ -11,6 +12,7 @@ from phobos.models.basics import base
 from phobos.models.basics import connected
 from phobos.models.basics import enums
 from phobos.models.basics import links
+from phobos.models.basics import mentions
 from phobos.models.basics import snowflakes
 from phobos.models.basics import unique
 from phobos.models.channels import channels
@@ -36,7 +38,9 @@ class MentionedUser(users.User, frozen=True, kw_only=True):
             msgspec.structs.force_setattr(self, "member", member)
 
 
-class ChannelMention(unique.Unique, frozen=True, kw_only=True):
+class ChannelMention(
+    mentions.Mentionable, unique.Unique, frozen=True, kw_only=True
+):
     """A channel that a published message mentions."""
 
     guild_id: snowflakes.Snowflake | None = None
@@ -46,6 +50,7 @@ class ChannelMention(unique.Unique, frozen=True, kw_only=True):
     name: str = ""
 
     @property
+    @override
     def mention(self) -> str:
         """Text that becomes a link to this channel in a message."""
         return f"<#{int(self.id)}>"

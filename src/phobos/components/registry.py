@@ -10,6 +10,7 @@ from phobos import hooks as hooks_lib
 from phobos import interactions
 from phobos import models
 from phobos.components import base
+from phobos.components import carrying
 from phobos.components import states
 
 _log = logging.getLogger(__name__)
@@ -99,7 +100,12 @@ class ComponentRegistry(hooks_lib.Registry):
             )
         placed = _Placed(
             component=component,
-            checks=(*self._checks, *checks, *component.checks),
+            checks=(
+                *component.list_guards(),
+                *self._checks,
+                *checks,
+                *component.checks,
+            ),
             hooks=(*self._hooks, *hooks, *component.hooks),
             is_enabled=is_enabled,
             tracker=tracker,
@@ -111,6 +117,12 @@ class ComponentRegistry(hooks_lib.Registry):
                 del self._places[name]
 
         return remove
+
+    def build_context(
+        self, event: events.InteractionCreate
+    ) -> interactions.Context:
+        """Returns what the component gets. Override it for your own."""
+        return interactions.InteractionContext(event, self._rest)
 
     async def handle(self, event: events.InteractionCreate) -> None:
         """Runs what someone clicked, picked or sent.
@@ -125,12 +137,13 @@ class ComponentRegistry(hooks_lib.Registry):
         if event.type not in _MINE:
             return
         custom_id = event.data.custom_id
-        name = states.find_name(custom_id)
+        whole = states.split(custom_id)
+        name = None if whole is None else whole.name
         placed = None if name is None else self._places.get(name)
         if placed is None:
             _note_unknown(name)
             return
-        context = interactions.InteractionContext(event, self._rest)
+        context = self.build_context(event)
         use = placed.component.prepare(self.shared)
 
         async def work() -> None:
@@ -138,8 +151,18 @@ class ComponentRegistry(hooks_lib.Registry):
                 raise base.refuse(use, "It was something else before.")
             await use.receive(context, event)
 
+        async def enter() -> None:
+            # Before everything else, so that a stranger cannot use up
+            # the cooldown of the button, and no hook runs for nothing.
+            carrying.check_owner(use, custom_id, context.user)
+            await placed.surround(context, work)
+
         await self._supervise(
-            use, placed, context, work, name=f"The {use.type_name} {name!r}"
+            use,
+            hooks_lib.Surroundings(tracker=placed.tracker),
+            context,
+            enter,
+            name=f"The {use.type_name} {name!r}",
         )
 
     @override

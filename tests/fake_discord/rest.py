@@ -20,12 +20,17 @@ import msgspec
 from fake_discord import components as components_lib
 from fake_discord import interactions as interactions_lib
 from fake_discord import oauth as oauth_lib
+from fake_discord import shapes
 from fake_discord import waiting
 from fake_discord import webhooks as webhooks_lib
 
 TOKEN = "fake-token"
 WEBHOOK_TOKEN = "webhook-token"
+STICKERS = {"image/png", "image/gif", "application/json"}
+"""What a file must say about itself to become a sticker."""
+
 LAYOUT_FLAG = 1 << 15
+SILENT_FLAG = 1 << 12
 
 type Json = dict[str, Any]
 
@@ -36,6 +41,8 @@ class Upload:
 
     filename: str
     data: bytes
+    content_type: str = ""
+    """What the client says that it is."""
 
 
 @dataclasses.dataclass
@@ -169,6 +176,9 @@ class FakeREST:
         self.interactions: dict[str, interactions_lib.FakeInteraction] = {}
         """What people did, by the token. `FakePerson` puts it here."""
 
+        self.ended: set[str] = set()
+        """The tokens of interactions that are older than 15 minutes."""
+
         self.public: list[str] = []
         """Every answer that the whole channel could read, even shortly."""
 
@@ -180,6 +190,12 @@ class FakeREST:
 
         self.places: dict[int, Json] = {}
         """What the server knows about each channel. See `add_channel`."""
+
+        self.people: dict[int, Json] = {}
+        """Everybody whom a bot can ask about, also from elsewhere."""
+
+        self.roles: dict[tuple[int, int], Json] = {}
+        """The roles, by the server and the role. See `add_role`."""
 
         self.direct: dict[int, int] = {}
         """The channel for direct messages with each person."""
@@ -330,6 +346,11 @@ class FakeREST:
             place["guild_id"] = str(guild_id)
         self.places[channel_id] = place
 
+    def add_role(self, role_id: int, *, guild_id: int = 20) -> None:
+        """Makes a role in a server that a bot can ask about."""
+        role = {"id": str(role_id), "name": f"role{role_id}"}
+        self.roles[guild_id, role_id] = role
+
     def post(
         self, channel_id: int, author: Json, text: str, files: Sequence[str]
     ) -> Json:
@@ -358,6 +379,7 @@ class FakeREST:
             if not (accident.drop or accident.garbage) or accident.after:
                 self._check_caller(call)
                 headers = self._check_limits(call)
+                check_shapes(call)
                 response = self._work(call)
             if accident.refused:
                 raise accident.refused
@@ -463,6 +485,18 @@ class FakeREST:
             {k: v for k, v in permit.user.items() if k not in hidden}
         )
 
+    def _show_someone(self, call: Call, person: str) -> web.Response:
+        found = self.people.get(int(person))
+        if found is None:
+            raise RefusedError(404, 10013, "Unknown User")
+        return web.json_response(found)
+
+    def _show_role(self, call: Call, guild: str, role: str) -> web.Response:
+        found = self.roles.get((int(guild), int(role)))
+        if found is None:
+            raise RefusedError(404, 10011, "Unknown Role")
+        return web.json_response(found)
+
     def _show_channel(self, call: Call, channel: str) -> web.Response:
         place = self.places.get(int(channel))
         if place is None:
@@ -542,12 +576,18 @@ class FakeREST:
 
     def _change(self, call: Call, message: Json) -> Json:
         data = call.json
+        check_edit(data, message)
         self._ping(data)
         # Nobody can change who sees a message.
         hidden = message.get("flags", 0) & interactions_lib.EPHEMERAL
-        for name in ("content", "embeds", "components", "flags", "poll"):
+        for name in ("content", "embeds", "components", "flags"):
             if name in data:
                 message[name] = data[name]
+        if data.get("poll"):
+            answers = enumerate(data["poll"]["answers"], 1)
+            message["poll"] = data["poll"] | {
+                "answers": [one | {"answer_id": n} for n, one in answers]
+            }
         message["flags"] = hidden | (
             message.get("flags", 0) & ~interactions_lib.EPHEMERAL
         )
@@ -558,6 +598,14 @@ class FakeREST:
         check_message(call, message)
         return message
 
+    def _show_message(
+        self, call: Call, channel: str, wanted: str
+    ) -> web.Response:
+        for message in self.channels[int(channel)]:
+            if message["id"] == wanted:
+                return web.json_response(message)
+        raise RefusedError(404, 10008, "Unknown Message")
+
     def _delete_message(
         self, call: Call, channel: str, wanted: str
     ) -> web.Response:
@@ -566,6 +614,38 @@ class FakeREST:
         if len(left) == len(messages):
             raise RefusedError(404, 10008, "Unknown Message")
         self.channels[int(channel)] = left
+        return web.Response(status=204)
+
+    def _delete_messages(self, call: Call, channel: str) -> web.Response:
+        """Deletes all of them, or none if one breaks a rule."""
+        wanted = call.json["messages"]
+        if not 2 <= len(wanted) <= 100:
+            raise RefusedError(400, 50016, "Must provide from 2 to 100")
+        if len(set(wanted)) < len(wanted):
+            raise bad_form("messages", "The set already contains this value")
+        if min(map(int, wanted)) < waiting.make_id(days=14):
+            raise RefusedError(
+                400, 50034, "You can only bulk delete messages under 14 days"
+            )
+        # One that is not there does not matter.
+        self.channels[int(channel)] = [
+            message
+            for message in self.channels[int(channel)]
+            if message["id"] not in wanted
+        ]
+        return web.Response(status=204)
+
+    def _set_exception(
+        self, call: Call, channel: str, target: str
+    ) -> web.Response:
+        """Replaces what somebody may do in a channel."""
+        place = self.places[int(channel)]
+        old = place.setdefault("permission_overwrites", [])
+        new = {"id": target, "allow": "0", "deny": "0"} | call.json
+        place["permission_overwrites"] = [
+            *(one for one in old if one["id"] != target),
+            new,
+        ]
         return web.Response(status=204)
 
     def _react(
@@ -662,6 +742,7 @@ class FakeREST:
 
     def _run_webhook(self, call: Call, owner: str, token: str) -> web.Response:
         if token in self.answers:
+            self._check_token(token)
             first = self.answers[token]["message"]
             if first and first["flags"] & interactions_lib.LOADING:
                 # "This endpoint will function as Edit Original
@@ -718,12 +799,17 @@ class FakeREST:
     def _show_sent(
         self, call: Call, owner: str, token: str, wanted: str
     ) -> web.Response:
+        if token in self.answers:
+            return web.json_response(self._find_follow_up(token, wanted))
         self._check_webhook(token)
         return web.json_response(self._find_sent(call, owner, wanted))
 
     def _delete_sent(
         self, call: Call, owner: str, token: str, wanted: str
     ) -> web.Response:
+        if token in self.answers:
+            self.channels[0].remove(self._find_follow_up(token, wanted))
+            return web.Response(status=204)
         self._check_webhook(token)
         message = self._find_sent(call, owner, wanted)
         self.channels[int(message["channel_id"])].remove(message)
@@ -744,6 +830,8 @@ class FakeREST:
         kind, data = call.json["type"], call.json.get("data") or {}
         message = self._message(0, {"flags": data.get("flags", 0)})
         if kind in {4, 7}:
+            if kind == 7:
+                check_edit(data, {})
             check_message(call, data)
             self._ping(data)
             message = self._message(0, data)
@@ -775,19 +863,37 @@ class FakeREST:
                 call.json.pop("components", None)
             message = self._find_sent(call, app, wanted)
             return web.json_response(self._change(call, message))
-        for message in self.channels[0]:
-            if message["id"] == wanted:
-                return web.json_response(self._finish(call, message))
-        raise RefusedError(404, 10008, "Unknown Message")
+        message = self._find_follow_up(token, wanted)
+        return web.json_response(self._finish(call, message))
+
+    def _show_answer(self, call: Call, app: str, token: str) -> web.Response:
+        return web.json_response(self._find_answer(token))
 
     def _delete_answer(self, call: Call, app: str, token: str) -> web.Response:
-        self._find_answer(token)
+        gone = self._find_answer(token)
         self.answers[token]["message"] = None
+        # For a click, this is an older message in a channel.
+        place = int(gone["channel_id"])
+        self.channels[place] = [
+            one for one in self.channels[place] if one["id"] != gone["id"]
+        ]
         return web.Response(status=204)
 
-    def _find_answer(self, token: str) -> Json:
-        if token not in self.answers:
+    def _find_follow_up(self, token: str, wanted: str) -> Json:
+        """Finds one more message that came after the first answer."""
+        self._check_token(token)
+        for message in self.channels[0]:
+            if message["id"] == wanted:
+                return message
+        raise RefusedError(404, 10008, "Unknown Message")
+
+    def _check_token(self, token: str) -> None:
+        """Looks whether the bot may still answer with this token."""
+        if token not in self.answers or token in self.ended:
             raise RefusedError(401, 50027, "Invalid Webhook Token")
+
+    def _find_answer(self, token: str) -> Json:
+        self._check_token(token)
         message = self.answers[token]["message"]
         if message is None:
             raise RefusedError(404, 10008, "Unknown Message")
@@ -877,12 +983,21 @@ ROUTES: list[tuple[str, str, Any]] = [
     ("POST", r"/oauth2/token", FakeREST._give_token),
     ("POST", r"/oauth2/token/revoke", FakeREST._revoke_token),
     ("GET", r"/users/@me", FakeREST._show_person),
+    ("GET", r"/users/(\d+)", FakeREST._show_someone),
+    ("GET", r"/guilds/(\d+)/roles/(\d+)", FakeREST._show_role),
     ("GET", r"/oauth2/@me", FakeREST._show_permit),
     ("GET", r"/channels/(\d+)", FakeREST._show_channel),
     ("GET", r"/channels/(\d+)/messages", FakeREST._list_messages),
     ("POST", r"/channels/(\d+)/messages", FakeREST._create_message),
+    ("GET", r"/channels/(\d+)/messages/(\d+)", FakeREST._show_message),
     ("PATCH", r"/channels/(\d+)/messages/(\d+)", FakeREST._edit_message),
     ("DELETE", r"/channels/(\d+)/messages/(\d+)", FakeREST._delete_message),
+    (
+        "POST",
+        r"/channels/(\d+)/messages/bulk-delete",
+        FakeREST._delete_messages,
+    ),
+    ("PUT", r"/channels/(\d+)/permissions/(\d+)", FakeREST._set_exception),
     (
         "PUT",
         r"/channels/(\d+)/messages/(\d+)/reactions/([^/]+)/@me",
@@ -921,6 +1036,11 @@ ROUTES: list[tuple[str, str, Any]] = [
         FakeREST._delete_sent,
     ),
     (
+        "GET",
+        r"/webhooks/(\d+)/([^/]+)/messages/@original",
+        FakeREST._show_answer,
+    ),
+    (
         "PATCH",
         r"/webhooks/(\d+)/([^/]+)/messages/@original",
         FakeREST._edit_answer,
@@ -956,7 +1076,8 @@ async def read(request: web.Request) -> Call:
             data = bytes(await part.read())
             # A part with a file name is a file, whatever it holds.
             if part.filename is not None:
-                files[part.name] = Upload(part.filename, data)
+                kind = part.headers.get("Content-Type", "")
+                files[part.name] = Upload(part.filename, data, kind)
             else:
                 fields[part.name] = data.decode()
         body = msgspec.json.decode(fields.get("payload_json", "{}"))
@@ -994,6 +1115,22 @@ def bad_form(field: str, message: str) -> RefusedError:
     return RefusedError(400, 50035, "Invalid Form Body", errors=tree)
 
 
+def check_shapes(call: Call) -> None:
+    """Refuses a value of the wrong kind, in every call."""
+    # The words in these two belong to a game, and not to Discord.
+    if not call.path.endswith(("/moderation-metadata", "/profile")):
+        for problem in shapes.find_problems(call.json):
+            raise bad_form(*problem)
+    for problem in shapes.find_query_problems(call.pairs):
+        raise bad_form(*problem)
+    sticker = call.files.get("file")
+    if sticker and call.path.endswith("/stickers"):
+        # Its page does not say so, but Discord does. For the files of a
+        # message, it looks into them instead.
+        if sticker.content_type not in STICKERS:
+            raise RefusedError(400, 50046, "Invalid Asset")
+
+
 def check_message(call: Call, data: Json) -> None:
     """Refuses what Discord would refuse."""
     if data.get("flags", 0) & LAYOUT_FLAG:
@@ -1014,6 +1151,21 @@ def check_message(call: Call, data: Json) -> None:
     names += ("sticker_ids",)
     if not call.files and not any(data.get(name) for name in names):
         raise RefusedError(400, 50006, "Cannot send an empty message")
+
+
+def check_edit(data: Json, message: Json) -> None:
+    """Refuses what Discord would leave out without a word."""
+    if data.get("flags", 0) & SILENT_FLAG:
+        raise bad_form("flags", "An edit cannot be silent.")
+    is_thinking = message.get("flags", 0) & interactions_lib.LOADING
+    if data.get("poll") and not is_thinking:
+        raise bad_form("poll", "Only a deferred answer can get one.")
+    # "Edit Message": the fields that a layout cannot have "must have
+    # their values reset to empty".
+    if data.get("flags", 0) & LAYOUT_FLAG and message.get("sticker_items"):
+        if data.get("sticker_ids") != []:
+            raise bad_form("sticker_ids", "Must be reset for a layout.")
+        message["sticker_items"] = []
 
 
 def texts_in(data: Json) -> list[str]:

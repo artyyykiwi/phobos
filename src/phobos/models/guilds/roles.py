@@ -1,12 +1,14 @@
 """Groups of people with the same rights."""
 
 import enum
+from typing import override
 
 import msgspec
 
 from phobos import permissions as permissions_lib
 from phobos.models.basics import base
 from phobos.models.basics import images
+from phobos.models.basics import mentions
 from phobos.models.basics import snowflakes
 from phobos.models.basics import unique
 from phobos.models.guilds import role_actions
@@ -76,8 +78,17 @@ class RoleTags(base.Model, frozen=True, kw_only=True):
         return self._guild_connections is None
 
 
-class Role(role_actions.RoleActions, unique.Unique, frozen=True, kw_only=True):
-    """A group of people with the same rights."""
+class Role(
+    role_actions.RoleActions,
+    mentions.Mentionable,
+    unique.Unique,
+    frozen=True,
+    kw_only=True,
+):
+    """A group of people with the same rights.
+
+    It is equal to its own ID, so `role in member.roles` works.
+    """
 
     id: snowflakes.Snowflake
     """The role `@everyone` has the ID of the server."""
@@ -113,7 +124,18 @@ class Role(role_actions.RoleActions, unique.Unique, frozen=True, kw_only=True):
     tags: RoleTags = RoleTags()
     flags: RoleFlags = RoleFlags(0)
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, int):
+            return self.id == other
+        return super().__eq__(other)
+
+    @override
+    def __hash__(self) -> int:
+        return super().__hash__()
+
     @property
+    @override
     def mention(self) -> str:
         """Text that becomes a link to this role in a message."""
         return f"<@&{int(self.id)}>"

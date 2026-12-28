@@ -53,9 +53,10 @@ class Builder:
             errors.PluginError: It has one.
         """
         if not _is_plugin(plugin):
-            raise errors.PluginError(
-                f"{plugin!r} is no plugin. Load an object, such as Reports()."
-            )
+            advice = "Load an object, such as Reports()."
+            if isinstance(plugin, str):
+                advice += " For a file, write load_file(...)."
+            raise errors.PluginError(f"{plugin!r} is no plugin. {advice}")
         # Without a file, the plugin names itself.
         with mistakes.explained("" if file is None else f"{file}: "):
             plugin.validate()

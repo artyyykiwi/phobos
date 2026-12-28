@@ -10,13 +10,13 @@ Everything that a bot does in Discord is a REST call: a message, a new role, a b
 await app.rest.send_message(channel_id, "Hello!")
 ```
 
-`send_message` takes only text. `send` also takes a whole [`layouts.Message`](layouts.md), and with `reply_to=` it answers the message with this ID.
+It also takes [embeds, files and buttons](layouts.md) by their names, or a whole `layouts.Message`. With `reply_to=`, it answers the message with this ID. `send` is a shorter name for the same call.
 
 This sends a message to a person:
 
 ```python
 direct = await app.rest.open_direct_message(user_id)
-await app.rest.send_message(direct.id, "Hello!")
+await direct.send("Hello!")
 ```
 
 [How to find an ID](../how-it-works/ids-and-permissions.md#try-it-with-your-own-id) stands on another page. Is it in a file or in a setting? Then it is a text, and you need `int(...)` around it.
@@ -110,7 +110,7 @@ async def welcome(user_id: int) -> None:
     """Writes to a person, if they accept messages."""
     direct = await rest.open_direct_message(user_id)
     try:
-        await rest.send_message(direct.id, "Welcome!")
+        await direct.send("Welcome!")
     except errors.ForbiddenError:
         print("They do not want messages from bots.")
 ```
@@ -158,11 +158,11 @@ print(found.name)
 
 You use the client before the bot has started or after it has ended, or `async with` is missing.
 
-### `ValueError: Unknown format code 'd' for object of type 'str'`
+### `ValueError: An ID must be a number, but this is a text. Write int(...).`
 
 One of the IDs is a text. Write `int(os.environ["CHANNEL_ID"])`.
 
-### `RuntimeWarning: coroutine 'RESTClient.send_message' was never awaited`
+### `RuntimeWarning: coroutine 'SendingMethods.send_message' was never awaited`
 
 Nothing was sent, because the `await` in front of the call is missing.
 

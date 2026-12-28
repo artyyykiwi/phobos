@@ -25,6 +25,8 @@ OWN_IDS = {
         "webhook_id",
     ),
     "own-code": ("invite_code", "template_code"),
+    "https://cdn.discordapp.com/attachments/1/2/cat.png": ("url",),
+    "https://cdn.discordapp.com/emojis/18.webp": ("url",),
 }
 """The IDs in the samples below, and where in a call each may go."""
 
@@ -34,6 +36,10 @@ PERSON = {"id": 12, "username": "ada"}
 
 # How an object looks whose methods the tests call.
 SAMPLES: dict[type, dict[str, object]] = {
+    models.Attachment: {
+        "id": 19,
+        "url": "https://cdn.discordapp.com/attachments/1/2/cat.png",
+    },
     models.Channel: {"id": CHANNEL},
     models.Entitlement: {"id": 13, "application_id": 14},
     models.Guild: {"id": SERVER},

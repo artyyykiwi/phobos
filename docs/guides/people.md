@@ -87,7 +87,7 @@ async def may_enter(person: restful.PersonClient) -> bool:
         member = await person.get_current_user_guild_member(guild_id)
     except errors.NotFoundError:
         return False  # They are not in the server.
-    return role_id in member.roles
+    return member.has_role(role_id)
 ```
 
 Call it with `done.person`. The session goes on when somebody loses the role later. If your bot is in the server, it can look again at any time, without the scope and without a token: `await rest.get_guild_member(guild_id, user_id)`.
@@ -368,13 +368,13 @@ With `WEBHOOK_INCOMING`, Discord also asks the person for a channel. Each such l
 async def say_hello(done: oauth.LoginResult) -> None:
     """Posts into the channel that the person has chosen."""
     webhook = done.token.webhook
-    if webhook is None or webhook.url is None:
+    if webhook is None:
         return
-    async with restful.WebhookClient(webhook.url) as client:
+    async with restful.WebhookClient(webhook) as client:
         await client.send("This channel gets the news from now on.")
 ```
 
-Save `webhook.url.reveal()` right away, because Discord sends it only once. Without `reveal()`, you would save the text `Secret('***')`. The address is a secret like a token.
+For later, save `webhook.url.reveal()` right away, because Discord sends it only once. Without `reveal()`, you would save the text `Secret('***')`. The address is a secret like a token.
 
 ## When somebody wants to leave
 

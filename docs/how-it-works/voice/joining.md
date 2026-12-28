@@ -363,36 +363,37 @@ Three things are missing before Ada hears a song: packets that leave at the righ
 
 ## Where does Phobos do this?
 
-You write only the first two lines of this table. The rest happens inside of `async with`.
-
 | What | Where |
 | --- | --- |
 | Ask for a place | [`gateway.GatewayClient.update_voice_state`][phobos.gateway.GatewayClient.update_voice_state] |
 | Put the halves together | [`voice.Handshake`][phobos.voice.Handshake] gives you a [`voice.VoiceSession`][phobos.voice.VoiceSession]. That is the ticket |
 | Everything from Identify to the key | [`voice.VoiceClient`][phobos.voice.VoiceClient] |
+| All of it, and leaving at the end | [`voice.join`][phobos.voice.join], and in a whole bot [`app.join_call`][phobos.bot.Bot.join_call] |
 
-This is the middle of [examples/voice_alone.py](https://github.com/artyyykiwi/phobos/blob/main/examples/voice_alone.py). It joins, plays a file, and leaves:
+In your own program, you write only the last one. It joins, waits for the keys, plays a file and leaves:
 
 ```python
---8<--
-examples/voice_alone.py:21:45
---8<--
+async def play(guild_id: int, channel_id: int) -> None:
+    async with app.join_call(guild_id, channel_id) as call:
+        await call.play(audio.open_file("song.mp3"))
 ```
+
+[Voice](../../guides/voice.md#without-a-bot) shows a program without a bot.
 
 ## What goes wrong
 
-### Nothing happens after the bot has asked
+### `Discord did not let the bot into the channel 222 within 10 seconds, and it never says why.`
 
-The ticket never comes. Discord does not send an error for this.
+The ticket never came. Discord does not send an error for this, so Phobos stops waiting after 10 seconds.
 
+- May the bot see the channel and connect to it?
 - Is the channel full? Then Discord does not answer at all. Only a bot with the permission **Move Members** gets in.
-- Does the client have the intent `GUILD_VOICE_STATES`? Without it, the first half of the ticket does not come. A `bot.Bot` has it if you do not choose other intents.
 
-Do not wait forever. Put `asyncio.timeout` around the wait.
+If you put the ticket together yourself, with a `Handshake`, nobody stops for you. Put `asyncio.timeout` around the wait. And look at the intent `GUILD_VOICE_STATES`: without it, the first half of the ticket does not come.
 
 ### `Discord closed it with code 4006. The session is no longer valid.`
 
-The ticket was used before, or it is too old. Never keep one for later. Ask for a place again, and use the new ticket at once.
+The ticket was used before, or it is too old. Never keep one for later. Join again, and you get a new one.
 
 ### `Discord did not answer over UDP. A firewall may block it.`
 

@@ -113,27 +113,7 @@ Now everything that comes with an event can act: `event.respond(...)`, `event.au
 
 The loop handles one event after the other. While your code waits for something slow, the next events wait too. They are not lost at once: the client keeps up to 10,000 of them. When more come, the oldest ones go, and a warning is in the log. `client.dropped` counts them.
 
-So give slow work to a task. A `TaskGroup` keeps track of them:
-
-```python
-async def answer(event: events.MessageCreate) -> None:
-    await asyncio.sleep(5)  # Something slow.
-    print("Answered", event.id)
-
-
-async def main() -> None:
-    async with (
-        asyncio.TaskGroup() as group,
-        gateway.GatewayClient(
-            token, intents=intents.Intents.GUILD_MESSAGES
-        ) as client,
-    ):
-        async for event in client:
-            if isinstance(event, events.MessageCreate):
-                group.create_task(answer(event))
-```
-
-If one of these tasks fails, the group stops the whole program. That is often too strict for a bot. The dispatcher of Phobos does it for you, and an error goes to the log then:
+So give the events to a [`listeners.Dispatcher`][phobos.listeners.Dispatcher]. It has the same `listen` as a bot, and each function runs beside the loop:
 
 ```python title="handlers.py"
 import asyncio
@@ -168,21 +148,21 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-`dispatch` starts a task for each handler and comes back at once. If you want commands too, [Inside Phobos](../how-it-works/phobos-inside.md) puts a whole small bot together from its parts.
+`dispatch` starts a task for each handler and comes back at once. If a handler fails, the error goes to the log, and the others go on. If you want commands too, [Inside Phobos](../how-it-works/phobos-inside.md) puts a whole small bot together from its parts.
 
 ## Ask for something
 
 Most of the time, you only listen. But a program can also send some things over this line. None of them waits for the answer, because that comes as an event:
 
 - `client.update_presence(...)` changes the dot and the text below the name of the bot. This one has no answer.
-- `client.update_voice_state(guild_id, channel_id)` joins, moves or leaves a [voice channel](voice.md). The answers are [`events.VoiceStateUpdate`][phobos.events.VoiceStateUpdate] and [`events.VoiceServerUpdate`][phobos.events.VoiceServerUpdate].
+- `client.update_voice_state(guild_id, channel_id)` joins, moves or leaves a voice channel. The answers are [`events.VoiceStateUpdate`][phobos.events.VoiceStateUpdate] and [`events.VoiceServerUpdate`][phobos.events.VoiceServerUpdate]. To play something there, use [`voice.join`](voice.md#without-a-bot), which does all of it.
 - `client.request_guild_members(guild_id)` asks for the people of a server. They come as [`events.GuildMembersChunk`][phobos.events.GuildMembersChunk], up to 1,000 in each.
 - `client.request_soundboard_sounds([guild_id])` asks for the sounds that a server has. They come as [`events.SoundboardSounds`][phobos.events.SoundboardSounds].
 - `client.request_channel_info(guild_id)` asks for the status of the voice channels, and since when people are in them. It comes as [`events.ChannelInfo`][phobos.events.ChannelInfo].
 
 In a bot, you call the same methods on `app.gateway`.
 
-Discord allows 120 messages in a minute on this line. Phobos counts them and waits if there are too many. While the line is broken, it keeps what you have asked for, and sends it later.
+Discord allows 120 messages in a minute on this line. Phobos counts them and waits if there are too many. What is urgent does not stand behind the questions: `update_presence` and `update_voice_state` go out before them. While the line is broken, it keeps what you have asked for, and sends it later. `client.is_connected` says whether the line is there, and `client.latency` how many seconds Discord took for its last answer.
 
 ### What the bot is doing
 
@@ -193,11 +173,7 @@ async def main() -> None:
     client = gateway.GatewayClient(
         token,
         intents=intents.Intents.GUILDS,
-        presence=gateway.Presence(
-            activity=models.Activity(
-                name="the stars", type=models.ActivityType.WATCHING
-            )
-        ),
+        presence=gateway.watching("the stars"),
     )
     async with client:
         async for event in client:
@@ -208,7 +184,7 @@ async def main() -> None:
                 break
 ```
 
-A bot can choose only four things of an activity: the `name`, the `type`, the `state` and, for a stream, the `url`. Do not change it more than 5 times in 20 seconds.
+`gateway.playing`, `listening`, `competing`, `streaming` and `saying` work in the same way. If you make a `models.Activity` yourself, a bot can choose only four things of it: the `name`, the `type`, the `state` and, for a stream, the `url`. Discord allows 5 changes in 20 seconds. If there are more, Phobos waits, and then sends only the newest one.
 
 ### Find people
 

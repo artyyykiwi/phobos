@@ -2,6 +2,8 @@
 
 import asyncio
 import contextlib
+import errno
+import io
 import os
 import pathlib
 import subprocess
@@ -237,6 +239,30 @@ async def test_a_slow_disk_does_not_stop_the_event_loop(tmp_path):
     assert frame
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="Windows has no pipes with a path"
+)
+async def test_a_pipe_plays_all_that_is_in_it_so_far(tmp_path):
+    # 4.6 seconds are a bit more than two times what FFmpeg reads at
+    # once. So the last part has to come although it is short.
+    path = tones.write_sound(tmp_path / "song.wav", rate=8_000, seconds=4.6)
+    pipe = tmp_path / "pipe"
+    os.mkfifo(pipe)
+
+    async def read_so_far() -> None:
+        async with contextlib.aclosing(audio.open_file(pipe)) as frames:
+            for _ in range(215):
+                await anext(frames)
+
+    reading = asyncio.create_task(read_so_far())
+    with await asyncio.to_thread(pipe.open, "wb", buffering=0) as end:
+        await asyncio.to_thread(end.write, path.read_bytes())
+        await asyncio.wait([reading], timeout=5)
+        has_all = reading.done()
+    await reading
+    assert has_all
+
+
 async def test_leaving_the_loop_early_frees_the_file(song):
     frames = audio.open_file(song)
     async with contextlib.aclosing(frames):
@@ -263,6 +289,31 @@ async def test_cancelling_in_the_middle_of_the_work_frees_the_file(song):
             await task
         await fake_discord.until(lambda: not is_open(song))
         assert error.value is not None
+
+
+@pytest.mark.parametrize("kind", ["mp3", "flac", "m4a", "aac", "ogg", "wav"])
+async def test_a_download_that_brought_nothing_is_no_sound(tmp_path, kind):
+    """FFmpeg looks for the end of some kinds, which is before the start.
+
+    Then the system says "Invalid argument", and names no file.
+    """
+    song = tmp_path / f"song.{kind}"
+    song.touch()
+
+    with pytest.raises(ValueError, match=f"no sound in .*song.{kind}"):
+        await anext(audio.open_file(song))
+    assert not is_open(song)
+
+
+async def test_a_disk_that_fails_is_no_wrong_file():
+    class Broken(io.BytesIO):
+        name = "song.mp3"
+
+        def read(self, size: int | None = -1, /) -> bytes:
+            raise OSError(errno.EIO, "The disk is broken")
+
+    with pytest.raises(OSError, match="The disk is broken"):
+        await anext(audio.open_file(Broken(b"ID3")))
 
 
 async def test_what_cannot_be_played_is_explained(tmp_path):

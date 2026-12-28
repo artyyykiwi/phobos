@@ -23,7 +23,10 @@ class MemberMethods(base.Caller):
         If the person is not there, this raises `errors.NotFoundError`.
         """
         return await self._ask(
-            models.Member, "GET", f"/guilds/{guild_id:d}/members/{user_id:d}"
+            models.Member,
+            "GET",
+            f"/guilds/{values.number(guild_id)}"
+            f"/members/{values.number(user_id)}",
         )
 
     async def list_guild_members(
@@ -46,7 +49,7 @@ class MemberMethods(base.Caller):
         return await self._ask(
             list[models.Member],
             "GET",
-            f"/guilds/{guild_id:d}/members",
+            f"/guilds/{values.number(guild_id)}/members",
             query=values.given(after=after, limit=limit),
         )
 
@@ -89,7 +92,7 @@ class MemberMethods(base.Caller):
         return await self._ask(
             list[models.Member],
             "GET",
-            f"/guilds/{guild_id:d}/members/search",
+            f"/guilds/{values.number(guild_id)}/members/search",
             query=values.given(query=query, limit=limit),
         )
 
@@ -104,7 +107,8 @@ class MemberMethods(base.Caller):
             await self._ask(
                 models.ComputedPermissions,
                 "GET",
-                f"/guilds/{guild_id:d}/permissions/member/{user_id:d}",
+                f"/guilds/{values.number(guild_id)}"
+                f"/permissions/member/{values.number(user_id)}",
             )
         ).permissions
 
@@ -137,7 +141,8 @@ class MemberMethods(base.Caller):
             mute: Whether nobody can hear them in a call.
             deaf: Whether they can hear nobody in a call.
         """
-        path = f"/guilds/{guild_id:d}/members/{user_id:d}"
+        guild, user = values.number(guild_id), values.number(user_id)
+        path = f"/guilds/{guild}/members/{user}"
         raw = await self.request(
             "PUT",
             path,
@@ -198,11 +203,14 @@ class MemberMethods(base.Caller):
         return await self._ask(
             models.Member,
             "PATCH",
-            f"/guilds/{guild_id:d}/members/{user_id:d}",
+            f"/guilds/{values.number(guild_id)}"
+            f"/members/{values.number(user_id)}",
             json=values.given(
                 nick=nick,
                 roles=values.snowflakes(roles),
-                communication_disabled_until=communication_disabled_until,
+                communication_disabled_until=values.end_of_timeout(
+                    communication_disabled_until
+                ),
                 channel_id=values.snowflake(channel_id),
                 mute=mute,
                 deaf=deaf,
@@ -235,7 +243,7 @@ class MemberMethods(base.Caller):
         return await self._ask(
             models.Member,
             "PATCH",
-            f"/guilds/{guild_id:d}/members/@me",
+            f"/guilds/{values.number(guild_id)}/members/@me",
             json=values.given(
                 nick=nick,
                 avatar=values.picture(avatar),
@@ -261,7 +269,9 @@ class MemberMethods(base.Caller):
         """
         await self.request(
             "PUT",
-            f"/guilds/{guild_id:d}/members/{user_id:d}/roles/{role_id:d}",
+            f"/guilds/{values.number(guild_id)}"
+            f"/members/{values.number(user_id)}"
+            f"/roles/{values.number(role_id)}",
             reason=reason,
         )
 
@@ -281,7 +291,9 @@ class MemberMethods(base.Caller):
         """
         await self.request(
             "DELETE",
-            f"/guilds/{guild_id:d}/members/{user_id:d}/roles/{role_id:d}",
+            f"/guilds/{values.number(guild_id)}"
+            f"/members/{values.number(user_id)}"
+            f"/roles/{values.number(role_id)}",
             reason=reason,
         )
 
@@ -297,7 +309,8 @@ class MemberMethods(base.Caller):
         """
         await self.request(
             "DELETE",
-            f"/guilds/{guild_id:d}/members/{user_id:d}",
+            f"/guilds/{values.number(guild_id)}"
+            f"/members/{values.number(user_id)}",
             reason=reason,
         )
 
@@ -327,7 +340,7 @@ class MemberMethods(base.Caller):
         return await self._ask(
             models.GuildJoinRequestList,
             "GET",
-            f"/guilds/{guild_id:d}/requests",
+            f"/guilds/{values.number(guild_id)}/requests",
             query=values.given(
                 status=status, before=before, after=after, limit=limit
             ),
@@ -354,7 +367,8 @@ class MemberMethods(base.Caller):
         return await self._ask(
             models.GuildJoinRequest,
             "PATCH",
-            f"/guilds/{guild_id:d}/requests/{request_id:d}",
+            f"/guilds/{values.number(guild_id)}"
+            f"/requests/{values.number(request_id)}",
             json=values.given(
                 action=action, rejection_reason=rejection_reason
             ),

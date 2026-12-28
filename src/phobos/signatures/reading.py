@@ -1,38 +1,19 @@
 """Finds out what a function asks for."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 import inspect
 import typing
-from typing import Any, Final, Literal, Protocol, TypeGuard
+from typing import Any, Literal, Protocol, TypeGuard
 
 import msgspec
 
 from phobos import errors
-from phobos import models
 from phobos import options as options_lib
+from phobos.signatures import advice
 from phobos.signatures import docstrings
 from phobos.signatures import functions
 from phobos.signatures import hints
-
-_PLAIN: Final[Mapping[object, options_lib.Option[Any]]] = {
-    str: options_lib.string(),
-    int: options_lib.integer(),
-    float: options_lib.number(),
-    bool: options_lib.boolean(),
-    options_lib.UserId: options_lib.user(),
-    models.Member: options_lib.member(),
-    options_lib.ChannelId: options_lib.channel(),
-    options_lib.RoleId: options_lib.role(),
-    models.Attachment: options_lib.attachment(),
-}
-"""The option for each type that a parameter can have."""
-
-_INSTEAD: Final[Mapping[object, str]] = {
-    models.User: "Use commands.UserId or models.Member.",
-    models.Channel: "Use commands.ChannelId.",
-    models.Role: "Use commands.RoleId.",
-}
-"""The advice for people who ask for a whole object."""
+from phobos.signatures import plain
 
 
 class Signature(msgspec.Struct, frozen=True, kw_only=True):
@@ -55,6 +36,20 @@ class CommandSignature(Signature, frozen=True, kw_only=True):
     """The option for each parameter, with the required ones first."""
 
 
+class Parameter(msgspec.Struct, frozen=True, kw_only=True):
+    """What a function says about one parameter."""
+
+    name: str
+    type: object
+    """Its type, such as `Sequence[str]`. `object` if it has none."""
+
+    is_shared: bool
+    """Whether its type is `shared.Shared[...]`."""
+
+    is_required: bool
+    """Whether a call without it fails."""
+
+
 class HandlerSignature(Signature, frozen=True, kw_only=True):
     """What an event handler asks for."""
 
@@ -66,11 +61,24 @@ class HandlerSignature(Signature, frozen=True, kw_only=True):
 
     def accepts(self, kind: type) -> bool:
         """Whether the function can be called with such an object."""
-        # Nobody can compare a protocol without an object in the hand.
-        return any(
-            each in kind.__mro__ or Protocol in each.__mro__
-            for each in self.takes
-        )
+        return accepts(self.takes, kind)
+
+
+def accepts(takes: Sequence[type], kind: type) -> bool:
+    """Whether a parameter with one of these classes takes an object.
+
+    Args:
+        takes: The classes of the parameter.
+        kind: The class of the object.
+    """
+    # Nobody can compare a protocol without an object in the hand. And
+    # `Sequence` stands in no `__mro__` of a list.
+    return any(
+        each in kind.__mro__
+        or Protocol in each.__mro__
+        or (kind is list and issubclass(list, each))
+        for each in takes
+    )
 
 
 def read(
@@ -114,6 +122,63 @@ def read_handler(
     """
     opened = functions.OpenFunction(function)
     before, after = opened.split(given)
+    return HandlerSignature(
+        name=opened.name,
+        shared=read_needs(opened, after, named),
+        takes=opened.read_classes(before[-1]),
+    )
+
+
+def read_parameters(
+    function: functions.Function, *, given: int = 1
+) -> tuple[Parameter, ...]:
+    """Lists the parameters of a function, and asks for nothing more.
+
+    The type of the first one, the context, may exist only for type
+    checkers.
+
+    Args:
+        function: An `async def`.
+        given: How many parameters Phobos fills before all others. With
+            0, every type must exist, because there is no context.
+
+    Raises:
+        errors.SignatureError: This is no such function, or a name in a
+            type does not exist.
+    """
+    opened = functions.OpenFunction(function)
+    found: list[Parameter] = []
+    for each in opened.parameters:
+        hint = opened.read_hint(each, may_be_hidden=len(found) < given)
+        found.append(
+            Parameter(
+                name=each.name,
+                type=object if hint is None else hint.base,
+                is_shared=hint is not None and hint.is_shared,
+                is_required=functions.is_required(each),
+            )
+        )
+    return tuple(found)
+
+
+def read_needs(
+    opened: functions.OpenFunction,
+    after: Sequence[inspect.Parameter],
+    named: Mapping[str, object],
+) -> dict[str, type]:
+    """Reads what stands after the values that come by position.
+
+    Args:
+        opened: The function.
+        after: These parameters.
+        named: The types of the values that come by their name.
+
+    Returns:
+        The type of each shared value, by parameter.
+
+    Raises:
+        errors.SignatureError: Nothing fills one of them.
+    """
     names = [parameter.name for parameter in after]
     for name in named:
         if name not in names:
@@ -127,7 +192,7 @@ def read_handler(
         if parameter.name in named:
             opened.check_kind(parameter)
             wanted = named[parameter.name]
-            if hint is not None and hint.base != wanted:
+            if hint is not None and not _is_same(hint.base, wanted):
                 raise opened.error(
                     f"{parameter.name!r} gets {hints.describe(wanted)}, but "
                     f"its type is {hints.describe(hint.base)}. Change it."
@@ -139,11 +204,45 @@ def read_handler(
                 f"nothing fills {parameter.name!r}. Write {parameter.name}: "
                 "shared.Shared[...], or give it a default."
             )
-    return HandlerSignature(
-        name=opened.name,
-        shared=needs,
-        takes=opened.read_classes(before[-1]),
+    return needs
+
+
+def _is_same(hint: object, wanted: object) -> bool:
+    """Whether a parameter has the right type for a value.
+
+    For a list, people can also write `Sequence`.
+    """
+    return hint == wanted or (
+        typing.get_origin(wanted) is list
+        and typing.get_origin(hint) is Sequence
+        and typing.get_args(hint) == typing.get_args(wanted)
     )
+
+
+def takes_text_first(function: functions.Function) -> bool | None:
+    """Whether the first parameter of a function is a text.
+
+    Args:
+        function: An `async def`.
+
+    Returns:
+        `None` if it can be anything, for example without a type. A type
+        that exists only for type checkers is no text.
+
+    Raises:
+        errors.SignatureError: This is no such function.
+    """
+    opened = functions.OpenFunction(function)
+    (first, *_), _ = opened.split(1)
+    hint = opened.read_hint(first, may_be_hidden=True)
+    if hint is None:
+        is_free = first.annotation is inspect.Parameter.empty
+        return None if is_free else False
+    try:
+        kinds = hints.list_classes(hint.base)
+    except ValueError:
+        return None  # Such as a Literal, which is nobody's context.
+    return None if object in kinds else str in kinds
 
 
 class _CommandReader:
@@ -231,7 +330,17 @@ class _CommandReader:
     ) -> options_lib.Option[Any]:
         """Reads a parameter that people fill in."""
         name = parameter.name
+        for value in (parameter.default, hint and hint.base):
+            if (misplaced := hints.find_option(value)) is not None:
+                raise self._function.error(
+                    advice.explain_place(
+                        name,
+                        misplaced,
+                        is_default=value is parameter.default,
+                    )
+                )
         option = self._listed.get(name)
+        text = self._find_text(name, option, hint)
         if hint is not None:
             option = self._fit(name, hint, option or hint.option)
         if option is None:
@@ -239,7 +348,47 @@ class _CommandReader:
                 f"{name!r} has no type. Write a type, such as {name}: int, "
                 "or list it in options=."
             )
-        return self._complete(parameter, option, hint)
+        is_plain = name not in self._listed and not (hint and hint.option)
+        option = self._complete(parameter, option, hint, text)
+        if hint is not None and hint.limits:
+            raise self._function.error(
+                advice.explain_limit(
+                    name,
+                    hint.limits[0],
+                    option,
+                    base=hint.base,
+                    is_plain=is_plain,
+                )
+            )
+        return option
+
+    def _find_text(
+        self,
+        name: str,
+        listed: options_lib.Option[Any] | None,
+        hint: hints.Hint | None,
+    ) -> str:
+        """Finds what people read, outside of the option object."""
+        in_docstring = self._texts.arguments.get(name, "")
+        if hint is None or not hint.texts:
+            return in_docstring
+        text, *others = hint.texts
+        problem = ""
+        if others:
+            problem = "two texts in Annotated. Remove one of them"
+        elif listed is not None or hint.option is not None:
+            problem = (
+                "a text beside its option. Write the text into the brackets "
+                "of the option"
+            )
+        elif in_docstring:
+            problem = (
+                "a text in Annotated and another one in the docstring. "
+                "Remove one of them"
+            )
+        if problem:
+            raise self._function.error(f"{name!r} has {problem}.")
+        return text
 
     def _fit(
         self,
@@ -248,18 +397,19 @@ class _CommandReader:
         option: options_lib.Option[Any] | None,
     ) -> options_lib.Option[Any]:
         """Finds the option for a type, or checks the given one."""
-        plain = self._find_plain(name, hint.base)
+        usual = self._find_plain(name, hint.base)
         if option is None:
-            return plain
-        if _ask(option) != _ask(plain):
+            return usual
+        given_maker, maker = map(plain.name_maker, (option, usual))
+        if given_maker != maker:
             raise self._function.error(
                 f"{name!r} is {hints.describe(hint.base)}, so its option "
-                f"must be {_ask(plain)}, not {_ask(option)}."
+                f"must be {maker}(...), not {given_maker}(...)."
             )
-        if _has_choices(plain) and _has_choices(option):
+        if _has_choices(usual) and _has_choices(option):
             if not option.choices:
-                return self._change(name, option, choices=plain.choices)
-            allowed = {choice.value for choice in plain.choices}
+                return self._change(name, option, choices=usual.choices)
+            allowed = {choice.value for choice in usual.choices}
             given = {choice.value for choice in option.choices}
             # Only a Literal has choices of its own.
             if allowed and given != allowed:
@@ -271,30 +421,28 @@ class _CommandReader:
 
     def _find_plain(self, name: str, base: object) -> options_lib.Option[Any]:
         """Finds the option that a type alone stands for."""
-        advice = (
-            "Use str, int, float, bool, Literal, commands.UserId, "
-            "commands.ChannelId, commands.RoleId, models.Member or "
-            "models.Attachment."
+        try:
+            option = plain.find(base)
+        except ValueError as error:
+            raise self._function.error(f"{name!r} is wrong. {error}") from None
+        if option is not None:
+            return option
+        help_text = (
+            "Use str, int, float, bool, Literal, datetime.timedelta, "
+            "models.Member, models.User, models.Channel, models.Role, "
+            "models.Attachment, or only the ID with commands.UserId, "
+            "commands.ChannelId or commands.RoleId."
         )
         if typing.get_origin(base) is Literal:
-            values = typing.get_args(base)
-            kinds: set[type] = {type(value) for value in values}
-            if kinds in ({str}, {int}):
-                return self._change(
-                    name,
-                    _PLAIN[kinds.pop()],
-                    choices=options_lib.choices_from(values),
-                )
-            advice = "Use only text or only whole numbers in it."
+            help_text = "Use only text or only whole numbers in it."
         elif hints.is_class(base):
-            if base in _PLAIN:
-                return _PLAIN[base]
-            advice = _INSTEAD.get(base) or advice + (
+            help_text += (
                 " If the bot shares this value, write "
                 f"shared.Shared[{hints.describe(base)}]."
             )
         raise self._function.error(
-            f"{name!r} cannot have the type {hints.describe(base)}. {advice}"
+            f"{name!r} cannot have the type {hints.describe(base)}. "
+            f"{help_text}"
         )
 
     def _complete(
@@ -302,12 +450,13 @@ class _CommandReader:
         parameter: inspect.Parameter,
         option: options_lib.Option[Any],
         hint: hints.Hint | None,
+        text: str,
     ) -> options_lib.Option[Any]:
         """Adds the default and the text that the function gives."""
         name = parameter.name
         changes: dict[str, object] = {}
         if not option.description:
-            changes["description"] = self._texts.arguments.get(name, "")
+            changes["description"] = text
         if parameter.default is not inspect.Parameter.empty:
             if option.default not in (msgspec.UNSET, parameter.default):
                 raise self._function.error(
@@ -333,19 +482,8 @@ def _is_for_options(hint: hints.Hint) -> bool:
     return (
         hint.is_shared
         or typing.get_origin(hint.base) is Literal
-        or (
-            hints.is_class(hint.base)
-            and (hint.base in _PLAIN or hint.base in _INSTEAD)
-        )
+        or (hints.is_class(hint.base) and hint.base in plain.OPTIONS)
     )
-
-
-def _ask(option: options_lib.Option[Any]) -> str:
-    """Returns how people ask for this kind of option."""
-    # Discord knows no difference between a person and a member.
-    if isinstance(option, options_lib.MemberOption):
-        return "commands.member(...)"
-    return f"commands.{option.kind.name.lower()}(...)"
 
 
 def _has_choices(

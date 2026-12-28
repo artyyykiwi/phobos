@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import Awaitable, Callable
 import logging
+import math
 import random
 from typing import Final, NoReturn
 
@@ -63,11 +64,20 @@ class Connection:
         self._clock = asyncio.get_running_loop()
         self._limiter = limits.SendLimiter()
         self._heartbeat = heartbeats.Heartbeat(self._beat)
-        self._beat_at = 0.0
+        self._beat_at: float | None = None
+        self._goodbyes: tuple[frames.UpdateVoiceState, ...] = ()
         self._interval = 0.0
         self._greeted = asyncio.Event()
         self._accepted = asyncio.Event()
         self._accepted_at: float | None = None
+
+        self.latency = math.nan
+        """The seconds that the last answer to a heartbeat took."""
+
+    @property
+    def is_accepted(self) -> bool:
+        """Whether Discord listens, and the line is not lost."""
+        return self._accepted.is_set()
 
     async def run(self) -> sockets.LostError:
         """Works until the connection is lost, and returns why."""
@@ -85,6 +95,7 @@ class Connection:
             )
             code = _BACK_SOON
         finally:
+            self._accepted.clear()
             for job in jobs:
                 job.cancel()
             await asyncio.gather(*jobs, return_exceptions=True)
@@ -131,21 +142,28 @@ class Connection:
         if presence and isinstance(greeting, frames.Resume):
             # The newest one may have gone into the old line when it was
             # already dead. Then Discord still shows the one before.
-            self._outbox.put(frames.encode(presence), topic=presence.opcode)
+            self._outbox.put(frames.encode(presence), opcode=presence.opcode)
+        for goodbye in self._session.goodbyes:
+            self._outbox.put(frames.encode(goodbye), opcode=goodbye.opcode)
         while True:
-            raw = await self._outbox.first()
+            raw = await self._outbox.next(self._limiter)
             await self._send(raw)
             self._outbox.remove(raw)
 
     async def _send(self, raw: bytes) -> None:
-        """Sends a frame as soon as the limit allows it."""
-        await asyncio.sleep(self._limiter.wait(self._clock.time()))
+        """Sends a frame, and counts it."""
         self._limiter.count(self._clock.time())
         await self._socket.send(raw)
 
     async def _beat(self) -> None:
         """Sends one beat past the limit, which has places for them."""
-        self._beat_at = self._clock.time()
+        if self._beat_at is None:
+            # Discord may ask for one more, before it has answered. The
+            # next answer belongs to the first one.
+            self._beat_at = self._clock.time()
+            # Its answer proves that all before it has arrived.
+            if not self._outbox.has_voice:
+                self._goodbyes = self._session.goodbyes
         await self._socket.send(
             frames.encode_heartbeat(self._session.sequence)
         )
@@ -158,11 +176,7 @@ class Connection:
             await self._beat()
         elif frame.opcode == frames.Opcode.HEARTBEAT_ACK:
             self._heartbeat.answer()
-            _log.debug(
-                "%sDiscord answered a heartbeat after %.0f ms",
-                self._session.label,
-                (self._clock.time() - self._beat_at) * 1000,
-            )
+            self._measure()
         elif frame.opcode == frames.Opcode.HELLO:
             hello = models.decode(frame.payload, frames.Hello)
             self._interval = hello.heartbeat_interval / 1000
@@ -184,6 +198,19 @@ class Connection:
                 frame.opcode,
             )
 
+    def _measure(self) -> None:
+        """Notes how long Discord took to answer a heartbeat."""
+        if self._beat_at is None:
+            return  # Nobody asked for this answer.
+        self.latency = self._clock.time() - self._beat_at
+        self._beat_at = None
+        self._session.confirm(self._goodbyes)
+        _log.debug(
+            "%sDiscord answered a heartbeat after %.0f ms",
+            self._session.label,
+            self.latency * 1000,
+        )
+
     def _dispatch(self, frame: frames.Frame) -> None:
         """Turns a frame into an event. An unreadable one is skipped."""
         self._session.advance(frame.sequence)
@@ -201,7 +228,7 @@ class Connection:
             return
         if isinstance(event, events.Ready | events.Resumed):
             self._accept(event)
-        self._inbox.put(event)
+        self._inbox.put(self._session.note(event))
 
     def _accept(self, event: events.Ready | events.Resumed) -> None:
         """Starts to send, because Discord listens now."""

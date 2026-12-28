@@ -29,10 +29,18 @@ NOTHING = intents.Intents(0)
 
 MISTAKES: dict[str, Callable[[], object]] = {
     "bot-line-break": lambda: bot.Bot(f"{SECRET}\n"),
+    "bot-bytes": lambda: bot.Bot(SECRET.encode()),
     "bot-check": lambda: bot.Bot(SECRET, checks=WRONG),
     "bot-prefix": lambda: bot.Bot(SECRET, prefix=""),
+    "bot-intents": lambda: bot.Bot(SECRET, intents=WRONG),
+    "bot-presence": lambda: bot.Bot(SECRET, presence=WRONG),
+    "bot-run": lambda: bot.Bot("another").run(SECRET),
+    "bot-environment": bot.Bot,
     "gateway-line-break": lambda: gateway.GatewayClient(
         f"{SECRET}\n", intents=NOTHING
+    ),
+    "gateway-bytes": lambda: gateway.GatewayClient(
+        SECRET.encode(), intents=NOTHING
     ),
     "gateway-shard": lambda: gateway.GatewayClient(
         SECRET, intents=NOTHING, shard=(3, 2)
@@ -43,10 +51,17 @@ MISTAKES: dict[str, Callable[[], object]] = {
     "shards-line-break": lambda: sharding.ShardedGateway(
         f"{SECRET}\n", intents=NOTHING, count=1
     ),
+    "shards-bytes": lambda: sharding.ShardedGateway(
+        SECRET.encode(), intents=NOTHING, count=1
+    ),
     "shards-count": lambda: sharding.ShardedGateway(
         SECRET, intents=NOTHING, count=0
     ),
     "rest-line-break": lambda: restful.RESTClient(f"{SECRET}\n"),
+    "rest-bytes": lambda: restful.RESTClient(SECRET.encode()),
+    "webhook-bytes": lambda: restful.WebhookClient(
+        f"https://discord.com/api/webhooks/1/{SECRET}".encode()
+    ),
     "webhook-url": lambda: restful.WebhookClient(
         f"https://discord.com/api/webhooks/1/{SECRET}/slack"
     ),
@@ -177,7 +192,10 @@ async def test_the_log_shows_no_token_and_no_text_of_a_person(
 
 
 @pytest.mark.parametrize("name", MISTAKES)
-def test_a_mistake_at_the_start_leaves_no_token_in_a_variable(name) -> None:
+def test_a_mistake_at_the_start_leaves_no_token_in_a_variable(
+    name, monkeypatch
+) -> None:
+    monkeypatch.setenv("DISCORD_TOKEN", f"{SECRET}\n")
     # Some log tools print the variables of each function that failed.
     with pytest.raises((ValueError, errors.PhobosError)) as caught:
         MISTAKES[name]()

@@ -8,7 +8,7 @@ This command fails if somebody enters 0:
 
 ```python
 @app.command()
-async def share(context: interactions.Context, people: int) -> None:
+async def share(context: bot.Context, people: int) -> None:
     """Share 100 cookies."""
     await context.respond(f"Everybody gets {100 // people}.")
 ```
@@ -28,19 +28,25 @@ Read such a block from below. The last line says what happened, and the lines ab
 
 The person never sees these details, because they can hold something private.
 
+There is one exception, because a moderator can do something about it. If Discord refuses the bot because it lacks a permission, the person reads "I am not allowed to do this. I need a permission or a higher role." The log has [the rest](../troubleshooting.md#the-bot-lacks-a-permission). To say it before anything happens, use [`hooks.BotNeeds`](permissions-and-checks.md#what-the-bot-may-do).
+
 ## Say no
 
-Often nothing is broken, and you only want to say no. Raise [`errors.CheckFailedError`][phobos.errors.CheckFailedError] with a sentence for the person:
+Often nothing is broken, and you only want to say no. For a permission, the setting [`needs`](permissions-and-checks.md#ask-for-a-permission) does it for you. For all else, raise [`errors.CheckFailedError`][phobos.errors.CheckFailedError] with a sentence for the person:
 
 ```python
+jar = ["cookie"] * 100
+
+
 @app.command()
-async def cookies(context: interactions.Context, people: int) -> None:
-    """Share 100 cookies."""
-    if people < 1:
-        raise errors.BadValueError("At least one person must eat.")
-    if context.guild_id is None:
-        raise errors.CheckFailedError("Cookies are only for servers.")
-    await context.respond(f"Everybody gets {100 // people}.")
+async def cookies(context: bot.Context, number: int) -> None:
+    """Take some cookies."""
+    if number < 1:
+        raise errors.BadValueError("Take at least one.")
+    if number > len(jar):
+        raise errors.CheckFailedError("There are not so many left.")
+    del jar[:number]
+    await context.respond("Enjoy!")
 ```
 
 [`errors.BadValueError`][phobos.errors.BadValueError] is for something wrong that the person has entered. Both stop the command, and only the person who used it reads the text. They are an answer and not a failure, so the log stays empty. This works in every function that the command calls, as deep as you like.
@@ -51,7 +57,7 @@ For an error that you expect, `try` and `except` in the command is the best way:
 
 ```python
 @app.command()
-async def greet(context: interactions.Context, person: models.Member) -> None:
+async def greet(context: bot.Context, person: models.Member) -> None:
     """Send somebody a message."""
     try:
         await person.send("Hello!")
@@ -67,14 +73,14 @@ A handler for errors gets everything that you did not catch. It gets the context
 
     ```python
     @app.command()
-    async def price(context: interactions.Context, fruit: str) -> None:
+    async def price(context: bot.Context, fruit: str) -> None:
         """Look up a price."""
         prices = {"apple": 3, "pear": 4}
         await context.respond(f"{prices[fruit]} coins.")
 
 
     @price.handles_errors
-    async def explain(context: interactions.Context, error: Exception) -> None:
+    async def explain(context: bot.Context, error: Exception) -> None:
         if not isinstance(error, KeyError):
             raise error
         await context.respond("I do not sell this.", private=True)
@@ -89,14 +95,12 @@ A handler for errors gets everything that you did not catch. It gets the context
         fruit = commands.string("What do you want?")
 
         @override
-        async def run(self, context: interactions.Context) -> None:
+        async def run(self, context: bot.Context) -> None:
             prices = {"apple": 3, "pear": 4}
             await context.respond(f"{prices[self.fruit]} coins.")
 
         @override
-        async def on_error(
-            self, context: interactions.Context, error: Exception
-        ) -> None:
+        async def on_error(self, context: bot.Context, error: Exception) -> None:
             if not isinstance(error, KeyError):
                 raise error
             await context.respond("I do not sell this.", private=True)
@@ -113,7 +117,7 @@ The next one is the handler of the whole bot. It gets what is left from commands
 
 ```python
 @app.handles_errors
-async def apologize(context: interactions.Context, error: Exception) -> None:
+async def apologize(context: bot.Context, error: Exception) -> None:
     if isinstance(error, TimeoutError):
         await context.respond("That took too long. Try it again.")
         return
@@ -126,11 +130,11 @@ So an error goes from one to the next, until somebody takes it. The way starts a
 --8<-- "docs/assets/diagrams/error-way.svg"
 </figure>
 
-If a handler takes an error but does not answer, the person reads "Something went wrong." A handler can also ask for [shared values](shared-values.md), for example to write the error into a database.
+If a handler takes an error but does not answer, the person reads the same as without a handler. A handler can also ask for [shared values](shared-values.md), for example to write the error into a database.
 
 ### Without a person
 
-Nobody waits for an answer after an event or in a timer. So there is no handler for errors, and they go to the log. All other handlers go on, and a timer runs again the next time:
+Nobody waits for an answer after an event, in a timer or in a job of `app.spawn`. So there is no handler for errors, and they go to the log. Everything else goes on, and a timer runs again the next time:
 
 ```text
 2026-12-27 12:41:30 ERROR   phobos.listeners welcome failed on GuildMemberAdd
@@ -147,7 +151,7 @@ phobos.errors.StartError: The bot did not start.
 - /coins wants 'database', but no Database was shared. Call share(Database, ...) first.
 ```
 
-Each line says how to fix it. Some mistakes show up even earlier, on the line where they stand, such as a command with a name that Discord does not allow.
+Each line says how to fix it. Some mistakes show up even earlier, on the line where they stand, such as a command with a name that Discord does not allow. In a test, [`await app.check()`](testing.md#the-whole-bot) finds the same mistakes, and never connects.
 
 ## Which errors are there?
 
@@ -160,7 +164,7 @@ Everything that Phobos raises on purpose is a [`errors.PhobosError`][phobos.erro
 | [`errors.HTTPError`][phobos.errors.HTTPError] | Discord refuses a call for any reason. The two above belong to it. |
 | [`errors.UnreachableError`][phobos.errors.UnreachableError] | There is no connection to Discord. |
 | [`errors.InvalidMessageError`][phobos.errors.InvalidMessageError] | A message is too long or empty. Its `problems` name everything. |
-| [`errors.NotCachedError`][phobos.errors.NotCachedError] | [The cache](cache.md) does not know this object. |
+| [`errors.NotCachedError`][phobos.errors.NotCachedError] | The bot has no [cache](cache.md), or the cache was not told to keep this. |
 
 Do not catch `Exception` everywhere to keep the bot running. It runs anyway, and you would only hide your own mistakes.
 
@@ -177,16 +181,13 @@ The level says how important it is. `INFO` is normal life, `WARNING` is somethin
 ### Say more or less
 
 ```python title="bot.py"
-import os
-
 from phobos import bot
-from phobos import interactions
 
-app = bot.Bot(os.environ["DISCORD_TOKEN"], logs="DEBUG", banner=False)
+app = bot.Bot(logs="DEBUG", banner=False)
 
 
 @app.command()
-async def ping(context: interactions.Context) -> None:
+async def ping(context: bot.Context) -> None:
     """Check that the bot is awake."""
     await context.respond("Pong!")
 
@@ -211,7 +212,7 @@ _log = logging.getLogger(__name__)
 
 
 @app.command()
-async def feed(context: interactions.Context, amount: int) -> None:
+async def feed(context: bot.Context, amount: int) -> None:
     """Feed the cat."""
     _log.info("The cat got %d fish", amount)
     await context.respond("Meow.")
@@ -226,10 +227,8 @@ Call [`logs.setup`][phobos.logs.setup] first, and then add a handler of your own
 ```python title="bot.py"
 import logging
 from logging import handlers
-import os
 
 from phobos import bot
-from phobos import interactions
 from phobos import logs
 
 logs.setup()
@@ -239,11 +238,11 @@ file = handlers.RotatingFileHandler(
 file.setFormatter(logs.Formatter())
 logging.getLogger().addHandler(file)
 
-app = bot.Bot(os.environ["DISCORD_TOKEN"])
+app = bot.Bot()
 
 
 @app.command()
-async def ping(context: interactions.Context) -> None:
+async def ping(context: bot.Context) -> None:
     """Check that the bot is awake."""
     await context.respond("Pong!")
 

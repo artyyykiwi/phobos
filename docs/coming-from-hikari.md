@@ -183,7 +183,6 @@ This bot answers `/roll`, and it reacts to every message that has the word "dice
 And this is the bot in Phobos:
 
 ```python title="bot.py"
-import os
 import random
 from typing import Annotated
 
@@ -191,17 +190,13 @@ from phobos import bot
 from phobos import commands
 from phobos import events
 from phobos import intents
-from phobos import interactions
 
-app = bot.Bot(
-    os.environ["DISCORD_TOKEN"],
-    intents=intents.UNPRIVILEGED | intents.Intents.MESSAGE_CONTENT,
-)
+app = bot.Bot(intents=intents.UNPRIVILEGED | intents.Intents.MESSAGE_CONTENT)
 
 
 @app.command()
 async def roll(
-    context: interactions.Context,
+    context: bot.Context,
     sides: Annotated[
         int, commands.integer("How many", min_value=2, max_value=100)
     ] = 6,
@@ -219,8 +214,9 @@ async def notice(event: events.MessageCreate) -> None:
 app.run()
 ```
 
-Four things are different:
+Five things are different:
 
+- **There is no token in the program.** `bot.Bot()` reads it from `DISCORD_TOKEN`.
 - **There is one object.** The bot also has the commands. You do not make a second client for them.
 - **The docstring is the description** of the command, and the name of the function is its name. You can also write both: `@app.command("roll", "Roll a die")`.
 - **The text of a message is never `None`.** Without the intent for it, it is empty.
@@ -236,19 +232,20 @@ In each table, hikari is on the left. If there is nothing on the right that does
 
 | hikari | Phobos |
 | --- | --- |
-| `hikari.GatewayBot(token)` | `bot.Bot(token)` |
+| `hikari.GatewayBot(token)` | `bot.Bot()`. If the token is not in `DISCORD_TOKEN`, write `bot.Bot(token)` |
 | <code>bot.run()</code> | `app.run()` |
 | <code>await bot.start()</code>, <code>await bot.join()</code> | `await app.start()`. It does both, so it returns only when the bot has ended |
-| <code>await bot.close()</code> | [a signal, as with Ctrl+C](guides/bot.md#stop-it) |
+| <code>await bot.close()</code> | [`app.stop()`](guides/bot.md#stop-it), without `await` |
 | `hikari.RESTBot` | [`endpoint.InteractionEndpoint`](guides/http-endpoint.md), inside a web server of yours |
 | `hikari.RESTApp` and <code>acquire(token, "Bot")</code> | [`restful.RESTClient(token)`](guides/rest.md#without-a-bot) with `async with` |
 | `hikari.StartingEvent` | a function for [`app.run(prepare)`](guides/bot.md#do-something-before-it-connects) |
-| `hikari.StartedEvent` | mostly nothing. `events.Ready` is near, but it can come again |
+| `hikari.StartedEvent` | [`bot.Started`][phobos.bot.Started]. It comes once, and also waits for the servers |
 | `hikari.StoppingEvent` | [a `with` around `app.run()`](guides/shared-values.md#open-something-first-and-close-it-at-the-end), or [the scope of a plugin](guides/plugins.md#open-something-and-close-it-again) |
 | <code>bot.get_me()</code> | `app.me` |
-| <code>bot.update_presence(...)</code> | `app.gateway.update_presence(...)`, and [the presence for the start](guides/bot.md#show-what-the-bot-is-doing) |
-| <code>bot.update_voice_state(...)</code> | [`app.gateway.update_voice_state(...)`](guides/voice.md) |
-| <code>bot.cache</code> | [a `cache.Cache` that you add](#nothing-is-remembered) |
+| <code>bot.heartbeat_latency</code> | [`app.latency`](guides/bot.md#what-the-bot-has), also in seconds |
+| <code>activity=</code>, <code>bot.update_presence(...)</code> | [`bot.Bot(presence=gateway.playing("chess"))`](guides/bot.md#show-what-the-bot-is-doing), and later `app.gateway.update_presence(...)` |
+| <code>bot.update_voice_state(...)</code> | [`async with app.join_call(channel) as call:`][phobos.bot.Bot.join_call], or `app.gateway.update_voice_state(...)` |
+| <code>bot.cache</code> | `app.cache`, [if you give the bot one](#nothing-is-remembered) |
 | <code>logs=</code>, <code>banner=</code> | the same names in `bot.Bot(...)`. The banner is only `True` or `False` |
 
 ### Events
@@ -268,7 +265,7 @@ In hikari, an event has a name that says what happened. In Phobos, it has [the n
 | `hikari.ReactionAddEvent`, `hikari.ReactionDeleteEvent` | `events.MessageReactionAdd`, `events.MessageReactionRemove` |
 | `hikari.MemberCreateEvent`, `hikari.MemberDeleteEvent` | `events.GuildMemberAdd`, `events.GuildMemberRemove` |
 | `hikari.BanCreateEvent` | `events.GuildBanAdd` |
-| `hikari.GuildAvailableEvent`, `hikari.GuildJoinEvent` | `events.GuildCreate` for both. See [below](#one-event-for-old-and-new-servers) |
+| `hikari.GuildAvailableEvent`, `hikari.GuildJoinEvent` | `events.GuildCreate` for both, with `event.is_new`. See [below](#one-event-for-old-and-new-servers) |
 | `hikari.GuildLeaveEvent`, `hikari.GuildUnavailableEvent` | `events.GuildDelete` for both, with `event.is_outage` |
 | `hikari.GuildChannelCreateEvent` | `events.ChannelCreate` |
 | `hikari.GuildThreadCreateEvent`, `hikari.GuildThreadAccessEvent` | `events.ThreadCreate` for both. `event.newly_created` is `True` if the thread is new |
@@ -278,8 +275,8 @@ In hikari, an event has a name that says what happened. In Phobos, it has [the n
 | `hikari.InteractionCreateEvent` and its kinds | `events.InteractionCreate`. Commands and buttons need no event |
 | `hikari.ShardPayloadEvent` | nothing. An event that Phobos does not know arrives as `events.UnknownEvent` |
 | `hikari.ExceptionEvent` | nothing. See [below](#an-error-in-a-listener-goes-to-the-log) |
-| <code>await bot.wait_for(..., timeout=30, predicate=...)</code> | [`await app.dispatcher.wait_for(..., check, seconds=30)`](guides/events.md#wait-for-the-next-event). After that time, both raise `TimeoutError` |
-| <code>with bot.stream(..., timeout=30)</code> | `with app.dispatcher.stream(...)`. It has no timeout and no `filter`. Use `asyncio.timeout` and `if` |
+| <code>await bot.wait_for(..., timeout=30, predicate=...)</code> | [`await app.wait_for(events.MessageCreate, author=context.user, seconds=30)`](guides/events.md#wait-for-the-next-event). A function works too. After that time, both raise `TimeoutError` |
+| <code>with bot.stream(..., timeout=30)</code> | `with app.stream(...)`. It has no timeout, so use `asyncio.timeout`. What <code>filter</code> does, [a field or a function](guides/events.md#wait-for-the-next-event) does here |
 | <code>await bot.dispatch(...)</code> | `app.dispatcher.dispatch(...)` without `await`, with [a class of your own](guides/events.md#events-of-your-own) |
 
 ### Intents and permissions
@@ -300,15 +297,17 @@ In hikari, an event has a name that says what happened. In Phobos, it has [the n
     | --- | --- |
     | `@client.include` and `@arc.slash_command("roll", "Roll a die")` | `@app.command()` |
     | `arc.Option[int, arc.IntParams("How many", min=1)]` | [`Annotated[int, commands.integer("How many", min_value=1)]`](guides/commands.md#set-limits) |
-    | `arc.StrParams(autocomplete_with=...)` | [`autocomplete=True` and `@roll.suggests`](guides/commands.md#suggest-while-someone-types) |
-    | `client.include_slash_group(...)`, `@arc.slash_subcommand(...)` | [`commands.Group`][phobos.commands.Group] |
+    | `arc.StrParams(autocomplete_with=...)` | [`@roll.suggests("sides")`](guides/commands.md#suggest-while-someone-types) |
+    | `client.include_slash_group(...)`, `@arc.slash_subcommand(...)` | [`app.group("admin", "...")`](guides/commands.md#put-commands-into-a-group), and `@admin.command()` |
     | `@arc.user_command("...")`, `@arc.message_command("...")` | `@app.user_command("...")`, `@app.message_command("...")` |
     | `flags=hikari.MessageFlag.EPHEMERAL` | `private=True`, or `ephemeral=True` for the whole command |
     | `autodefer`, `await ctx.defer()` | nothing. After 2 seconds, [Phobos tells Discord](guides/commands.md#answer) that the bot is thinking |
-    | `response = await ctx.respond(...)`, `await response.edit(...)` | `await context.update(...)` |
-    | `@arc.with_hook(arc.has_permissions(...))` | [`checks=[hooks.Needs(...)]`](guides/permissions-and-checks.md#ask-for-a-permission) |
-    | `arc.guild_only` | `checks=[hooks.guild_only]` |
-    | `arc.owner_only`, your own hook with `arc.HookResult(abort=True)` | [a check of your own](guides/permissions-and-checks.md#a-check-of-your-own) |
+    | `response = await ctx.respond(...)`, `await response.edit(...)` | `answer = await context.respond(...)`, `await answer.edit(...)` |
+    | `@arc.with_hook(arc.has_permissions(...))`, `default_permissions=` | [`needs=`](guides/commands.md#who-may-use-it), which checks the person and hides the command |
+    | `arc.bot_has_permissions(...)` | [`checks=[hooks.BotNeeds(...)]`](guides/permissions-and-checks.md#ready-checks) |
+    | `arc.guild_only`, `is_nsfw=` | [`guild_only=True`, `nsfw=True`](guides/commands.md#who-may-use-it) |
+    | `arc.owner_only` | [`checks=[hooks.OnlyFor(YOUR_ID)]`](guides/permissions-and-checks.md#ready-checks) |
+    | your own hook with `arc.HookResult(abort=True)` | [a check of your own](guides/permissions-and-checks.md#a-check-of-your-own) |
     | `arc.user_limiter(60, 2)` | [`checks=[hooks.Cooldown(2, seconds=60)]`](guides/permissions-and-checks.md#not-too-often) |
     | `@arc.with_concurrency_limit(arc.user_concurrency(1))` | [`hooks=[hooks.Limit(1)]`](guides/permissions-and-checks.md#not-twice-at-the-same-time) |
     | `@arc.with_hook(...)` and `@arc.with_post_hook(...)` | [one hook for both](guides/permissions-and-checks.md#do-something-before-and-after) |
@@ -317,7 +316,6 @@ In hikari, an event has a name that says what happened. In Phobos, it has [the n
     | `arc.GatewayPlugin("games")` and `@arc.loader` | [`plugin = plugins.Plugin("games")`](guides/plugins.md) |
     | `client.load_extensions_from("extensions")` | [`await app.plugins.load_folder("features")`](guides/plugins.md#three-ways-to-load) |
     | `arc.utils.interval_loop(...)`, `arc.utils.cron_loop(...)` | [`@app.every(...)`, `@app.daily(...)`](guides/timers.md) |
-    | `default_permissions=`, `is_nsfw=` | [`to_model` in a class](guides/commands.md#who-may-use-it) |
     | `guilds=`, `default_enabled_guilds=` | [an upload by hand](guides/commands.md#when-discord-gets-your-commands) |
     | `client.add_startup_hook(...)` | a function for [`app.run(prepare)`](guides/bot.md#do-something-before-it-connects) |
 
@@ -327,13 +325,13 @@ In hikari, an event has a name that says what happened. In Phobos, it has [the n
     | --- | --- |
     | `@client.include` and `@crescent.command` | `@app.command()`, or a class with `commands.Command` and `app.add(Roll())` |
     | `crescent.option(int, "How many", min_value=1)` in a class | `commands.integer("How many", min_value=1)` in a class |
-    | `crescent.option(str, autocomplete=...)` | [`autocomplete=True`, and the method `suggest`](guides/commands.md#suggest-while-someone-types) |
-    | `crescent.Group("admin")`, `@admin.child` | [`commands.Group`][phobos.commands.Group] |
+    | `crescent.option(str, autocomplete=...)` | [`autocomplete=True`, and the method `suggest_for`](guides/commands.md#suggest-while-someone-types), or `@roll.suggests("sides")` for a function |
+    | `crescent.Group("admin")`, `@admin.child` | [`app.group("admin", "...")`](guides/commands.md#put-commands-into-a-group), and `@admin.command()` |
     | `@crescent.user_command`, `@crescent.message_command` | `@app.user_command("...")`, `@app.message_command("...")` |
     | `ephemeral=True` | `private=True`, or `ephemeral=True` for the whole command |
     | `await ctx.defer()` | nothing. After 2 seconds, [Phobos tells Discord](guides/commands.md#answer) that the bot is thinking |
     | `await ctx.edit(...)` | `await context.update(...)` |
-    | `@crescent.hook(...)` with `crescent.HookResult(exit=True)` | [a check of your own](guides/permissions-and-checks.md#a-check-of-your-own). For permissions, there is `hooks.Needs(...)` |
+    | `@crescent.hook(...)` with `crescent.HookResult(exit=True)` | [a check of your own](guides/permissions-and-checks.md#a-check-of-your-own). For permissions, there is `needs=` |
     | `crescent.ext.cooldowns.cooldown(2, ...)` | [`checks=[hooks.Cooldown(2, seconds=60)]`](guides/permissions-and-checks.md#not-too-often) |
     | `@crescent.hook(..., after=True)` | [one hook for both](guides/permissions-and-checks.md#do-something-before-and-after) |
     | `@crescent.catch_command(...)` | [`@app.handles_errors`](guides/errors-and-logging.md#handle-an-error-yourself), and `isinstance` for the kind of error |
@@ -343,7 +341,7 @@ In hikari, an event has a name that says what happened. In Phobos, it has [the n
     | `@plugin.load_hook`, `@plugin.unload_hook` | [`@plugin.when_loaded`](guides/plugins.md#open-something-and-close-it-again), with a scope that closes everything again |
     | `@crescent.event` | `@app.listen()`, or `@plugin.listen()` |
     | `crescent.ext.tasks.loop(...)`, `crescent.ext.tasks.cronjob(...)` | [`@app.every(...)`, `@app.daily(...)`](guides/timers.md) |
-    | `default_member_permissions=`, `nsfw=`, `crescent.LocaleBuilder` | [`to_model` in a class](guides/commands.md#who-may-use-it) |
+    | `default_member_permissions=`, `nsfw=`, `crescent.LocaleBuilder` | [`needs=`](guides/commands.md#who-may-use-it), which also checks the person, `nsfw=True`, and `to_model` for other languages |
     | `guild=`, `default_guild=` | [an upload by hand](guides/commands.md#when-discord-gets-your-commands) |
 
 === "Lightbulb"
@@ -353,14 +351,15 @@ In hikari, an event has a name that says what happened. In Phobos, it has [the n
     | `@client.register` and a class with `lightbulb.SlashCommand` | `app.add(Roll())` and a class with `commands.Command`, or a function with `@app.command()` |
     | `@lightbulb.invoke` | nothing. The method is called `run` |
     | `lightbulb.integer("sides", "How many", min_value=1)` | `commands.integer("How many", min_value=1)`. The name is the one of the attribute |
-    | `lightbulb.string(..., autocomplete=...)` | [`autocomplete=True`, and the method `suggest`](guides/commands.md#suggest-while-someone-types) |
-    | `lightbulb.Group("admin", "...")`, `@admin.register` | [`commands.Group`][phobos.commands.Group] |
+    | `lightbulb.string(..., autocomplete=...)` | [`autocomplete=True`, and the method `suggest_for`](guides/commands.md#suggest-while-someone-types), or `@roll.suggests("sides")` for a function |
+    | `lightbulb.Group("admin", "...")`, `@admin.register` | [`admin = app.group("admin", "...")`](guides/commands.md#put-commands-into-a-group), and `admin.add(Roll())` |
     | `lightbulb.UserCommand`, `lightbulb.MessageCommand` | `commands.UserCommand`, `commands.MessageCommand` |
     | `ephemeral=True` | `private=True`, or `ephemeral=True` for the whole command |
     | `await ctx.defer()` | nothing. After 2 seconds, [Phobos tells Discord](guides/commands.md#answer) that the bot is thinking |
     | `await ctx.edit_response(...)` | `await context.update(...)` |
-    | `lightbulb.prefab.has_permissions(...)` | [`checks=[hooks.Needs(...)]`](guides/permissions-and-checks.md#ask-for-a-permission) |
-    | `lightbulb.prefab.owner_only`, `lightbulb.prefab.has_roles(...)` | [a check of your own](guides/permissions-and-checks.md#a-check-of-your-own) |
+    | `lightbulb.prefab.has_permissions(...)`, `default_member_permissions=` | [`needs=`](guides/commands.md#who-may-use-it), which checks the person and hides the command |
+    | `lightbulb.prefab.bot_has_permissions(...)` | [`checks=[hooks.BotNeeds(...)]`](guides/permissions-and-checks.md#ready-checks) |
+    | `lightbulb.prefab.owner_only`, `lightbulb.prefab.has_roles(...)` | [`hooks.OnlyFor(YOUR_ID)`, `hooks.HasRole(...)`](guides/permissions-and-checks.md#ready-checks). One of the roles is enough |
     | `lightbulb.prefab.sliding_window(60, 2, "user")` | [`checks=[hooks.Cooldown(2, seconds=60)]`](guides/permissions-and-checks.md#not-too-often) |
     | `lightbulb.prefab.max_concurrency(1, "user")` | [`hooks=[hooks.Limit(1)]`](guides/permissions-and-checks.md#not-twice-at-the-same-time) |
     | `@lightbulb.hook(lightbulb.ExecutionSteps.CHECKS)` | [a check of your own](guides/permissions-and-checks.md#a-check-of-your-own) |
@@ -371,7 +370,7 @@ In hikari, an event has a name that says what happened. In Phobos, it has [the n
     | `client.load_extensions(...)`, `client.load_extensions_from_package(...)` | [`await app.plugins.load_folder("features")`](guides/plugins.md#three-ways-to-load) |
     | `client.reload_extensions(...)` | [`await app.plugins.reload(...)`](guides/plugins.md#change-the-code-while-the-bot-runs) |
     | `@client.task(lightbulb.uniformtrigger(hours=1))`, `lightbulb.crontrigger(...)` | [`@app.every(...)`, `@app.daily(...)`](guides/timers.md) |
-    | `default_member_permissions=`, `nsfw=`, `localize=` | [`to_model` in a class](guides/commands.md#who-may-use-it) |
+    | `nsfw=`, `localize=` | [`nsfw=True`](guides/commands.md#who-may-use-it), and `to_model` for other languages |
     | `guilds=`, `default_enabled_guilds=` | [an upload by hand](guides/commands.md#when-discord-gets-your-commands) |
 
 === "Tanjun"
@@ -381,15 +380,17 @@ In hikari, an event has a name that says what happened. In Phobos, it has [the n
     | `@component.with_command` and `@tanjun.as_slash_command("roll", "Roll a die")` | `@app.command()` |
     | `@tanjun.as_message_command("roll")`, `client.add_prefix("!")` | the same function, and [`prefix="!"`](guides/chat-commands.md) for the bot |
     | `@tanjun.with_int_slash_option("sides", "How many", min_value=1)` | [`Annotated[int, commands.integer("How many", min_value=1)]`](guides/commands.md#set-limits) |
-    | `@tanjun.with_str_slash_option(..., autocomplete=...)` | [`autocomplete=True` and `@roll.suggests`](guides/commands.md#suggest-while-someone-types) |
-    | `tanjun.slash_command_group("admin", "...")`, `@admin.as_sub_command(...)` | [`commands.Group`][phobos.commands.Group] |
+    | `@tanjun.with_str_slash_option(..., autocomplete=...)` | [`@roll.suggests("sides")`](guides/commands.md#suggest-while-someone-types) |
+    | `tanjun.slash_command_group("admin", "...")`, `@admin.as_sub_command(...)` | [`app.group("admin", "...")`](guides/commands.md#put-commands-into-a-group), and `@admin.command()` |
     | `@tanjun.as_user_menu("...")`, `@tanjun.as_message_menu("...")` | `@app.user_command("...")`, `@app.message_command("...")` |
     | `default_to_ephemeral=True`, `ctx.create_initial_response(..., ephemeral=True)` | `ephemeral=True` for the whole command, `private=True` for one answer |
     | `await ctx.defer()` | nothing. After 2 seconds, [Phobos tells Discord](guides/commands.md#answer) that the bot is thinking |
     | `await ctx.edit_initial_response(...)` | `await context.update(...)` |
-    | `@tanjun.with_author_permission_check(...)` | [`checks=[hooks.Needs(...)]`](guides/permissions-and-checks.md#ask-for-a-permission) |
-    | `@tanjun.with_guild_check` | `checks=[hooks.guild_only]` |
-    | `@tanjun.with_owner_check`, `@tanjun.with_check(...)` | [a check of your own](guides/permissions-and-checks.md#a-check-of-your-own) |
+    | `@tanjun.with_author_permission_check(...)`, `default_member_permissions=` | [`needs=`](guides/commands.md#who-may-use-it), which checks the person and hides the command |
+    | `@tanjun.with_own_permission_check(...)` | [`checks=[hooks.BotNeeds(...)]`](guides/permissions-and-checks.md#ready-checks) |
+    | `@tanjun.with_guild_check`, `dm_enabled=`, `nsfw=` | [`guild_only=True`, `nsfw=True`](guides/commands.md#who-may-use-it) |
+    | `@tanjun.with_owner_check` | [`checks=[hooks.OnlyFor(YOUR_ID)]`](guides/permissions-and-checks.md#ready-checks) |
+    | `@tanjun.with_check(...)` | [a check of your own](guides/permissions-and-checks.md#a-check-of-your-own) |
     | `tanjun.InMemoryCooldownManager`, `@tanjun.with_cooldown("...")` | [`checks=[hooks.Cooldown(2, seconds=60)]`](guides/permissions-and-checks.md#not-too-often) |
     | `@tanjun.with_concurrency_limit("...")` | [`hooks=[hooks.Limit(1)]`](guides/permissions-and-checks.md#not-twice-at-the-same-time) |
     | `tanjun.Hooks` with `with_pre_execution`, `with_post_execution` | [one hook for both](guides/permissions-and-checks.md#do-something-before-and-after) |
@@ -400,8 +401,7 @@ In hikari, an event has a name that says what happened. In Phobos, it has [the n
     | `client.load_modules("...")`, `client.load_directory("...")` | [`await app.plugins.load_folder("features")`](guides/plugins.md#three-ways-to-load) |
     | `tanjun.HotReloader` | [`await app.plugins.reload(...)`](guides/plugins.md#change-the-code-while-the-bot-runs). Nothing watches the files |
     | `@tanjun.as_interval(...)`, `@tanjun.as_time_schedule(...)` | [`@app.every(...)`, `@app.daily(...)`](guides/timers.md) |
-    | `default_member_permissions=`, `dm_enabled=`, `nsfw=` | [`to_model` in a class](guides/commands.md#who-may-use-it) |
-    | `tanjun.to_color`, `tanjun.to_datetime` and other converters | take a `str`, read it in the command, and raise [`errors.BadValueError`][phobos.errors.BadValueError] if it does not fit |
+    | `tanjun.to_color`, `tanjun.to_datetime` and other converters | for a length of time, the type `datetime.timedelta`. People write `10m` or `2h30m`. For all others, take a `str`, read it in the command, and raise [`errors.BadValueError`][phobos.errors.BadValueError] if it does not fit |
 
 The checks and hooks of Phobos are a list. `checks=[one, two]` stands in `@app.command(...)`, in a class, in a group, in a plugin, or [in the bot itself](guides/permissions-and-checks.md#for-many-commands-at-once).
 
@@ -412,18 +412,18 @@ What the libraries call `ctx` is the `context` in Phobos:
 | `ctx.user`, `ctx.author` | `context.user` |
 | `ctx.member` | `context.member`, which is `None` in a direct message |
 | `ctx.member.permissions` | `await context.fetch_permissions()` |
-| `ctx.get_guild()` | `context.guild_id`, or `await context.fetch_guild()` |
+| `ctx.get_guild()`, `ctx.get_channel()` | `await context.fetch_guild()`, `await context.fetch_channel()`, or the IDs in `context.guild_id` and `context.channel_id` |
 | `ctx.respond_with_modal(...)`, `ctx.create_modal_response(...)` | [`await context.open_form(...)`](guides/components.md#a-form) |
 
-In the types of the options, a person, a channel or a role is mostly an ID:
+The types of the options are the models of Phobos:
 
 | hikari | Phobos | What you get |
 | --- | --- | --- |
 | `hikari.Member` | `models.Member` | the member, with the IDs of their roles |
-| `hikari.User` | `commands.UserId` | an ID |
-| `hikari.PartialChannel` and its kinds | `commands.ChannelId` | an ID |
-| `hikari.Role` | `commands.RoleId` | an ID |
-| `hikari.Attachment` | `models.Attachment` | the address and the size, [but not what is inside](guides/commands.md#take-a-file) |
+| `hikari.User` | `models.User` | the person, also if they are not in the server |
+| `hikari.PartialChannel` and its kinds | `models.Channel` | the channel. [`channel_types=`](guides/commands.md#set-limits) says which kinds |
+| `hikari.Role` | `models.Role` | the role |
+| `hikari.Attachment` | `models.Attachment` | the name and the size. [`await file.read()`](guides/commands.md#take-a-file) returns what is inside |
 
 ### Messages and embeds
 
@@ -432,13 +432,13 @@ In the types of the options, a person, a channel or a role is mostly an ID:
 | <code>message.respond("Hi")</code> | `await event.respond("Hi")` |
 | <code>message.respond("Hi", reply=True)</code> | `await event.reply("Hi")` |
 | <code>message.add_reaction(...)</code> | `await event.react(...)` |
-| <code>respond("Hi", embed=embed)</code> | `respond(layouts.Message(content="Hi", embeds=[embed]))` |
-| `hikari.Embed(title="Score")` | [`layouts.Embed(title="Score")`](guides/layouts.md#an-embed) |
-| `embed.add_field("Coins", "7", inline=True)` | `fields=[layouts.Field(name="Coins", value="7", inline=True)]` |
-| `embed.set_footer("Bye")` | `footer=layouts.Footer(text="Bye")` |
+| <code>respond("Hi", embed=embed)</code> | `respond("Hi", embeds=[embed])`, or only `respond(embed)` |
+| `hikari.Embed(title="Score")` | [`layouts.Embed("Score")`](guides/layouts.md#an-embed) |
+| `embed.add_field("Coins", "7", inline=True)` | `fields=[layouts.Field("Coins", "7", inline=True)]` |
+| `embed.set_footer("Bye")` | `footer="Bye"` |
 | `embed.set_image("https://...")` | `image="https://..."` |
-| `hikari.Color(0xDD88CC)` | the number, here `0xDD88CC` |
-| `hikari.File("cat.png")`, `hikari.Bytes(data, "cat.png")` | [`layouts.File(name="cat.png", data=data)`](guides/layouts.md#files-and-pictures), always with the bytes |
+| `hikari.Color(0xDD88CC)` | only the number, or a name such as `layouts.Color.GREEN` |
+| `hikari.File("cat.png")`, `hikari.Bytes(data, "cat.png")` | [`layouts.File.from_path("cat.png")`, `layouts.File("cat.png", data)`](guides/layouts.md#files-and-pictures) |
 | `hikari.impl.PollBuilder` | [`layouts.Poll`](guides/layouts.md#a-poll) |
 | <code>user_mentions=</code>, <code>role_mentions=</code>, <code>mentions_everyone=</code> | [`mentions=layouts.Mentions(...)`](#people-in-a-text-get-a-ping) |
 
@@ -446,20 +446,20 @@ In the types of the options, a person, a channel or a role is mostly an ID:
 
 | hikari and Miru | Phobos |
 | --- | --- |
-| `miru.View` with `@miru.button(label="Pay")` | [`@app.button("pay", "Pay", ...)`](guides/components.md#a-button) for each button |
+| `miru.View` with `@miru.button(label="Pay")` | [`@app.button("pay", "Pay")`](guides/components.md#a-button) for each button, and `components=[pay.build()]` in the message |
 | `client.start_view(view)` | nothing. The bot knows the button from the start |
 | `miru.View(timeout=None)` with your own `custom_id` | nothing. Every button works after a restart |
-| `@miru.text_select(...)`, `@miru.user_select(...)` | [`components.Menu`](guides/components.md#a-menu) with a [`components.MenuKind`][phobos.components.MenuKind] |
+| `@miru.text_select(...)`, `@miru.user_select(...)` | [`@app.menu(...)`](guides/components.md#a-menu). The type of the parameter says what people pick |
 | `miru.Modal` with `miru.TextInput` | [`@app.form(...)`](guides/components.md#a-form) with `components.TextField` |
 | `ctx.edit_response(...)` | `await context.update(...)` |
-| `view_check` | `checks=` of the button, the same ones as for commands |
+| `view_check` | `build(only_for=person)`, or `checks=` of the button, the same ones as for commands |
 | `on_timeout`, `view.stop()` | nothing. [Put an end into the state](guides/components.md#a-button-that-remembers) of the button |
 | `await view.wait()` | nothing. What comes after the click goes into the function of the button |
-| `miru.ext.nav.NavigatorView` | [`components.Pages`](guides/components.md#pages-to-turn) |
-| <code>bot.rest.build_message_action_row()</code> | `layouts.row(...)` |
+| `miru.ext.nav.NavigatorView` | [`components.Pages`, `components.StatefulPages`](guides/components.md#pages-to-turn) |
+| <code>bot.rest.build_message_action_row()</code> | nothing. Write `components=[one.build(), two.build()]`, or `layouts.row(...)` if you want to choose the rows |
 | `row.add_interactive_button(style, "vote:7", label="Vote")` | `vote.build(Vote(song_id=7))`. See [below](#a-button-keeps-its-data-in-itself) |
-| `row.add_link_button(url, label="Read")` | [`models.Button`](guides/components.md#a-button) with a `url` |
-| `hikari.impl.InteractionModalBuilder` | [`components.Form`](guides/components.md#a-form) |
+| `row.add_link_button(url, label="Read")` | `layouts.link("Read", url)` |
+| `hikari.impl.InteractionModalBuilder` | [`@app.form(...)`](guides/components.md#a-form) |
 | `hikari.impl.ContainerComponentBuilder` | [`layouts.box(...)`](guides/layouts.md#a-layout) |
 | `hikari.impl.TextDisplayComponentBuilder` | `layouts.text(...)` |
 | `hikari.impl.SectionComponentBuilder`, `hikari.impl.SeparatorComponentBuilder` | `layouts.section(...)`, `layouts.separator(...)` |
@@ -478,11 +478,11 @@ The calls of Phobos have [the names from Discord's documentation](guides/rest.md
 | <code>fetch_my_user</code>, <code>fetch_application</code> | `get_current_user`, `get_current_application` |
 | <code>fetch_messages(...).limit(50)</code> | `history(channel_id, most=50)` |
 | <code>fetch_members</code>, <code>fetch_bans</code> | `guild_members`, `guild_bans` |
-| <code>create_message</code> | `send_message` for text, and `send` for a whole message |
+| <code>create_message</code> | `send_message`, or `send`, which is the same |
 | <code>edit_message</code>, <code>delete_message</code> | the same names |
-| <code>delete_messages</code> | `bulk_delete_messages` |
+| <code>delete_messages</code> | `channel.delete_messages(...)` for any number, or `bulk_delete_messages` for 2 to 100 |
 | <code>add_reaction</code> | `react` |
-| <code>trigger_typing</code> | `show_typing`, for ten seconds |
+| <code>trigger_typing</code> | `show_typing`, for ten seconds, or `async with channel.typing():` |
 | <code>create_dm_channel</code> | `open_direct_message` |
 | <code>create_message_thread</code> | `start_thread` |
 | <code>create_guild_text_channel</code>, <code>create_guild_voice_channel</code> and others | `create_guild_channel`, with a `type=` |
@@ -505,58 +505,44 @@ The objects can act, as in hikari. Some can do more: a role has `role.edit(...)`
 
 | hikari | Phobos |
 | --- | --- |
-| <code>event.get_guild()</code>, <code>event.get_channel()</code> | [the cache](guides/cache.md) with `event.guild_id` and `event.channel_id` |
-| <code>bot.cache.get_guild(...)</code>, <code>bot.cache.get_role(...)</code> | `memory.guilds.get(...)`, `memory.roles.get(...)`, if your cache is called `memory` |
-| <code>bot.cache.get_member(guild, user)</code> | `memory.members.get(guild_id, {}).get(user_id)` |
-| <code>event.old_message</code>, <code>event.old_role</code> | [the cache and the right order](guides/cache.md#messages-and-what-was-there-before) |
-| <code>member.id</code> | `member.user_id` |
+| <code>event.get_guild()</code>, <code>event.get_channel()</code> | `await event.fetch_guild()`, `await event.fetch_channel()`, or [the cache](guides/cache.md) |
+| <code>bot.cache.get_guild(...)</code>, <code>bot.cache.get_role(...)</code> | `app.cache.guilds.get(...)`, `app.cache.roles.get(...)` |
+| <code>bot.cache.get_member(guild, user)</code> | `app.cache.members.get(guild_id, {}).get(user_id)` |
+| <code>event.old_message</code>, <code>event.old_role</code> | [`app.cache.before(event)`](guides/cache.md#messages-and-what-was-there-before) |
 | <code>member.username</code> | `member.user.username`. The `user` can be `None`, so `member.display_name` is often easier |
 | <code>member.role_ids</code> | `member.roles`. These are IDs too, but without the one of `@everyone` |
 | <code>member.nickname</code> | `member.nick` |
-| <code>member.edit(communication_disabled_until=...)</code> | `member.timeout(...)` |
+| <code>member.edit(communication_disabled_until=...)</code> | `member.timeout(...)`. [Moderation](guides/moderation.md) has the whole command |
 | <code>guild.create_text_channel("news")</code> | `guild.create_channel(name="news")` |
 | <code>user.send("Hi")</code>, <code>member.send("Hi")</code> | the same |
 | <code>user.make_avatar_url(size=256)</code> | `models.with_size(user.avatar_url, 256)` |
 
 ## The differences that bite
 
-The first ones are the worst, because nothing tells you about them. Everything looks fine, and the bot does the wrong thing.
+The first ones are the worst, because no person sees them. Everything looks fine, and the bot does the wrong thing.
 
-### A check raises an error
+### A check that returns nothing lets people in
 
-In Tanjun and in the <code>view_check</code> of Miru, a check says no with `return False`. In Arc and Crescent, it returns a <code>HookResult</code>. Phobos does not look at what a check returns, so this one lets **everybody** in:
+In Tanjun and in the <code>view_check</code> of Miru, a check says no with `return False`. The same works in Phobos: everything that counts as false refuses. But `None` lets people **in**, because a check without `return` gives that. So this one opens in a direct message, where `context.member` is `None`:
 
 ```python
-OWNER_ID = 1100000000000000000  # Your own user ID.
+STAFF_ID = 1100000000000000000  # The ID of a role.
 
 
-async def wrong(context: interactions.Context) -> bool:
-    return context.user.id == OWNER_ID
+async def wrong(context: bot.Context) -> object:
+    return context.member and context.member.has_role(STAFF_ID)
 
 
-async def right(context: interactions.Context) -> None:
-    if context.user.id != OWNER_ID:
-        raise errors.CheckFailedError("Only my owner may do that.")
+async def right(context: bot.Context) -> None:
+    if context.member is None or not context.member.has_role(STAFF_ID):
+        raise errors.CheckFailedError("Only the staff may do that.")
 ```
 
-Go through all your checks, one by one, and test that they say no.
+For a permission or a role, take [a ready check](guides/permissions-and-checks.md#ready-checks). Go through all your own checks, one by one, and test that they say no.
 
 A hook in Lightbulb raises an error too, but it can be any error. In Phobos, take [`errors.CheckFailedError`][phobos.errors.CheckFailedError]. The person reads its text, so you do not need a handler for it. Most other errors count as a failure, and then they read only "Something went wrong."
 
-### A member is not equal to a user
-
-hikari compares only the IDs of people, so <code>member == ctx.user</code> works. In Phobos, a member and a user are two different things. `who == context.user` is always false, and a rule such as "not yourself" does nothing. Compare the IDs:
-
-```python
-@app.command()
-async def gift(context: interactions.Context, who: models.Member) -> None:
-    """Give somebody a coin."""
-    if who.user_id == context.user.id:
-        raise errors.CheckFailedError("Give it to somebody else.")
-    await context.respond(f"One coin for {who.mention}.")
-```
-
-Do not wait for your type checker here. Mypy says nothing about this and about `return False` in a check, and pyright finds only the first one, in its strict mode.
+Do not wait for your type checker here. Mypy and pyright say nothing about a check that returns `None`.
 
 ### People in a text get a ping
 
@@ -565,11 +551,9 @@ A message of hikari pings nobody, until you write <code>user_mentions=True</code
 So look at every place where your bot shows a name with `mention`: a list of winners, a log, the text that somebody has written. If nobody should get a ping, say so:
 
 ```python
-quiet = layouts.Message(
-    content=f"{user.mention} has 7 coins.",
-    mentions=layouts.Mentions(users=False),
+await channel.send(
+    f"{user.mention} has 7 coins.", mentions=layouts.Mentions(users=False)
 )
-await channel.send(quiet)
 ```
 
 [Whom a message pings](guides/layouts.md#whom-a-message-pings) has the rest.
@@ -599,16 +583,12 @@ async def remove_old_commands() -> None:
 
 ### One event for old and new servers
 
-hikari has `GuildAvailableEvent` for the servers that the bot is in already, and `GuildJoinEvent` for a new one. Phobos has only `events.GuildCreate`. It comes for **every** server at each start. If you send a greeting there, all servers get it again after every restart. Look at the time first:
+hikari has `GuildAvailableEvent` for the servers that the bot is in already, and `GuildJoinEvent` for a new one. Phobos has only `events.GuildCreate`. It comes for **every** server at each start. If you send a greeting there, all servers get it again after every restart. Look at `event.is_new` first:
 
 ```python
 @app.listen()
 async def say_hello(event: events.GuildCreate) -> None:
-    now = datetime.datetime.now(datetime.UTC)
-    joined = event.joined_at
-    if joined is None or now - joined > datetime.timedelta(minutes=1):
-        return
-    if event.system_channel_id is not None:
+    if event.is_new and event.system_channel_id is not None:
         await app.rest.send_message(event.system_channel_id, "Hello!")
 ```
 
@@ -616,20 +596,19 @@ In the same way, `events.GuildDelete` also comes when Discord has a problem. Loo
 
 ### Nothing is remembered
 
-hikari remembers servers, channels, roles, members, voice states and 300 messages from the start. A bot of Phobos remembers nothing, until you [add a cache](guides/cache.md):
+hikari remembers servers, channels, roles, members, voice states and 300 messages from the start. A bot of Phobos remembers nothing, until you [give it a cache](guides/cache.md):
 
 ```python
-memory = cache.Cache(messages=300)
-app.add_listener(memory)
+app = bot.Bot(cache=cache.Cache(messages=300, voice_states=True))
 ```
 
-This is the other way round than `hikari.impl.CacheSettings`, where you turn things off. And there is less in it: no voice states, no presences and no invites. [What it does not know](guides/cache.md#what-it-does-not-know) shows how to remember more. For `cache.Cache(members=True)`, you also have to [ask for the members](guides/cache.md#the-people-of-a-server) yourself.
+This is the other way round than `hikari.impl.CacheSettings`, where you turn things off. And there is less in it: no presences and no invites. [What it does not know](guides/cache.md#what-it-does-not-know) shows how to remember more. With `cache.Cache(members=True)`, the bot [asks for all members](guides/cache.md#the-people-of-a-server) by itself.
 
 Many bots need no cache, because an ID is enough. `await app.rest.send_message(event.channel_id, "Hi")` needs no channel.
 
 ### A timer waits before its first run
 
-`@app.every(datetime.timedelta(hours=1))` runs for the first time [after one hour](guides/timers.md#when-the-first-run-comes). In Lightbulb and Tanjun, it is the same. But <code>arc.utils.interval_loop</code> and <code>crescent.ext.tasks.loop</code> run at once.
+`@app.every(hours=1)` runs for the first time [after one hour](guides/timers.md#when-the-first-run-comes). In Lightbulb and Tanjun, it is the same. But <code>arc.utils.interval_loop</code> and <code>crescent.ext.tasks.loop</code> run at once. For that, write `now=True`.
 
 An error is different too. A loop of Arc stops after its fourth error, and a task of Lightbulb after its first one, if you do not set <code>max_failures</code>. A timer of Phobos writes the error into the log, and comes back the next time.
 
@@ -663,14 +642,14 @@ await app.rest.send_message(channel.id, "Hi")
 If you give it the channel itself, you get an error:
 
 ```text
-TypeError: unsupported format string passed to Channel.__format__
+ValueError: An ID must be a number, but this is Channel. Write channel.id.
 ```
 
 Mypy and pyright find this mistake before you start the bot. If you have the object, its methods are often shorter: `await channel.send("Hi")`.
 
-### An answer returns nothing
+### An answer is no message
 
-`context.respond` does not return a message or an ID. To change the first answer, call `context.update`. If you need the message itself, [send it with `app.rest`](guides/commands.md#answer).
+`context.respond` returns [an answer][phobos.interactions.Answer] and not a message or an ID, because Discord does not send one back. Change it with `answer.edit(...)`, and take it back with `answer.delete()`. If you need the message itself, `await answer.fetch_message()` [asks for it](guides/commands.md#answer).
 
 ### An object does not change
 
@@ -679,11 +658,10 @@ A model in Phobos stays as it was when it came from Discord, and so do the thing
 ```python
 coins = {"Ada": 7, "Grace": 9}
 fields = [
-    layouts.Field(name=name, value=str(number), inline=True)
+    layouts.Field(name, str(number), inline=True)
     for name, number in coins.items()
 ]
-embed = layouts.Embed(title="Coins", color=0xDD88CC, fields=fields)
-await channel.send(layouts.Message(embeds=[embed]))
+await channel.send(layouts.Embed("Coins", fields=fields))
 ```
 
 ### A button keeps its data in itself
@@ -696,19 +674,18 @@ class Vote(models.Model, frozen=True, kw_only=True):
 
 
 @app.button("vote", "I like it", Vote)
-async def vote(context: interactions.Context, state: Vote) -> None:
+async def vote(context: bot.Context, state: Vote) -> None:
     await context.respond(f"One more for {state.song_id}.", private=True)
 
 
-row = layouts.row(vote.build(Vote(song_id=7)))
-await channel.send(layouts.Message(content="Song 7", components=[row]))
+await channel.send("Song 7", components=[vote.build(Vote(song_id=7))])
 ```
 
 Maybe you have done this by hand in hikari, with a `custom_id` such as `vote:7`. Then this is the same idea, and Phobos writes and reads the text for you.
 
 There is little space, because a `custom_id` has at most 100 characters. If you have put a list or an open game into <code>self</code>, store it in a database, and put only its number into the state.
 
-Everybody can click a button for as long as the message exists. So a button that belongs to one person [needs their ID](guides/components.md#a-button-that-remembers).
+Everybody can click a button for as long as the message exists. If it belongs to one person, write `vote.build(state, only_for=context.user)`. Everybody else then reads "This is not for you."
 
 ### A function asks for a value by its type
 
@@ -725,14 +702,14 @@ app.share(Database, Database())
 
 @app.command()
 async def balance(
-    context: interactions.Context, database: shared.Shared[Database]
+    context: bot.Context, database: shared.Shared[Database]
 ) -> None:
     """See how many coins you have."""
     number = await database.count_coins(context.user.id)
     await context.respond(f"You have {number}.")
 ```
 
-- It works for commands, buttons, forms and events, but [not for checks, hooks and timers](guides/shared-values.md#who-can-ask). Make those with a function that has the value already.
+- It works for commands, buttons, forms, events and timers, but [not for checks and hooks](guides/shared-values.md#who-can-ask). Make those with a function that has the value already.
 - The parameter has no default value. Leave out `arc.inject()` and <code>INJECTED</code>. If nobody has shared the value, the bot does not start, and it says which command is waiting for it.
 - For a value that is new for each call, there is [`put_opener`](guides/shared-values.md#something-new-for-each-call).
 
@@ -742,29 +719,29 @@ hikari and its libraries can do all this, and Phobos cannot, or you have to writ
 
 - **The gateway**
     - No bot that chooses the number of its shards by itself. [A few lines](guides/sharding.md#let-discord-choose-the-number) do it.
-    - No <code>heartbeat_latency</code>, and no settings for a proxy, as `hikari.impl.ProxySettings` has them.
+    - No settings for a proxy, as `hikari.impl.ProxySettings` has them.
 - **REST**
     - No web server of its own, as `hikari.RESTBot` has one. [You bring the server](guides/http-endpoint.md).
     - No bot calls with the token of a person. In the place of `hikari.RESTApp` with a <code>Bearer</code> token, Phobos has [a client of its own](guides/people.md), with only the calls that such a token may make.
     - No <code>forward_message</code> and no <code>create_voice_message</code>.
     - No `RateLimitTooLongError` for a bot. Its calls wait for as long as Discord says. Only [calls for a person](guides/people.md#limits) give up after ten seconds.
 - **The cache**
-    - No voice states, presences, invites, users or direct channels. For one voice state, ask Discord with `app.rest.get_user_voice_state(...)`.
+    - No presences, invites, users or direct channels.
 - **Commands**
-    - No ready check for a role, for the owner of the bot, or for the permissions of the bot. [The first two](guides/permissions-and-checks.md#a-check-of-your-own) are examples in the guide.
-    - No option for "a person or a role", and no shortest length for a text. An option for a channel shows all kinds of channels.
+    - No check that finds the owner of the bot by itself. `hooks.OnlyFor` wants the ID.
+    - No option for "a person or a role".
     - No commands for only some servers, except [by hand](guides/commands.md#when-discord-gets-your-commands).
-    - No setting for the permissions, for other languages, or for direct messages. You can write them into [`to_model`](guides/commands.md#who-may-use-it).
-    - No converters for options, as in Lightbulb and Tanjun.
+    - No setting for other languages. You can write them into [`to_model`](guides/commands.md#who-may-use-it).
+    - No converters of your own for options, as in Lightbulb and Tanjun.
 - **Buttons and forms**
     - No class that holds several buttons together, as `miru.View` does.
-    - A text field cannot have a text in it at the beginning.
+    - A form has no menus for people, roles or channels.
 - **Timers and plugins**
     - No times such as `0 9 * * 1`. There are `every`, `daily` and [a rule of your own](guides/timers.md#a-rule-of-your-own).
     - Nothing that loads a plugin again when its file changes, as `tanjun.HotReloader` does.
 - **Voice**
-    - Nothing that plays from the internet, as Lavalink can. `audio.open_file` opens files on your computer.
-    - No setting for the loudness, and no jump to another place in the song. [The guide](guides/voice.md#songs-one-after-the-other) has a player with a queue that can skip and pause.
+    - Nothing that plays from the internet, as Lavalink can. `audio.open_file` opens files on your computer, or in memory.
+    - No jump to another place in the song. [`voice.Player`][phobos.voice.Player] is a queue that can skip, pause and change the volume.
 - **Around it**
     - No Python older than 3.12. hikari works from 3.11.
 
@@ -791,15 +768,10 @@ Phobos needs Python 3.12 or newer. Make a new folder with `uv init`, and add Pho
 ### 3. Start with an empty bot
 
 ```python title="bot.py"
-import os
-
 from phobos import bot
 from phobos import intents
 
-app = bot.Bot(
-    os.environ["DISCORD_TOKEN"],
-    intents=intents.UNPRIVILEGED | intents.Intents.MESSAGE_CONTENT,
-)
+app = bot.Bot(intents=intents.UNPRIVILEGED | intents.Intents.MESSAGE_CONTENT)
 
 
 async def prepare() -> None:
@@ -937,7 +909,6 @@ In Phobos, it is a plugin:
 import collections
 
 from phobos import events
-from phobos import interactions
 from phobos import plugins
 
 plugin = plugins.Plugin("activity")
@@ -950,7 +921,7 @@ async def count(event: events.MessageCreate) -> None:
 
 
 @plugin.command()
-async def activity(context: interactions.Context) -> None:
+async def activity(context: plugins.Context) -> None:
     """See how much you write."""
     await context.respond(f"{messages[context.user.id]} messages.")
 ```
@@ -960,28 +931,27 @@ async def activity(context: interactions.Context) -> None:
 For each extension, look at these things:
 
 1. Every command: `ctx` becomes `context`, and the types of the options change as in [the table](#commands). It also needs a description. Arc and Crescent take a command without one, and Phobos does not.
-2. Every check: it [raises an error](#a-check-raises-an-error).
-3. Every `==` with a person: compare [the IDs](#a-member-is-not-equal-to-a-user).
-4. Every text with a `mention`: [who gets a ping](#people-in-a-text-get-a-ping)?
-5. Every `edit`: name everything that should stay.
-6. Every event: change the name, and look for <code>get_guild()</code>, <code>get_channel()</code> and <code>old_message</code>.
-7. Every call of <code>bot.rest</code>: change the name, and give it IDs.
+2. Every check: no way through it may [return nothing](#a-check-that-returns-nothing-lets-people-in) by accident.
+3. Every text with a `mention`: [who gets a ping](#people-in-a-text-get-a-ping)?
+4. Every `edit`: name everything that should stay.
+5. Every event: change the name, and look for <code>get_guild()</code>, <code>get_channel()</code> and <code>old_message</code>.
+6. Every call of <code>bot.rest</code>: change the name, and give it IDs.
 
 ### 5. Write tests
 
-This is new, and it saves much time. A test runs a command without Discord and without a token. Begin with the commands that not everybody may use. This one has the check from [above](#a-check-raises-an-error):
+This is new, and it saves much time. A test runs a command without Discord and without a token. Begin with the commands that not everybody may use. This one has the check from [above](#a-check-that-returns-nothing-lets-people-in):
 
 ```python
 @commands.command(checks=[right])
-async def secrets(context: interactions.Context) -> None:
-    """Show what only the owner may see."""
+async def secrets(context: bot.Context) -> None:
+    """Show what only the staff may see."""
     await context.respond("Here they are.", private=True)
 
 
 async def test_a_stranger_gets_nothing() -> None:
     answers = await testing.run(secrets)
 
-    assert answers[0].content == "Only my owner may do that."
+    assert answers[0].content == "Only the staff may do that."
 ```
 
 [Testing](guides/testing.md) shows how to start it, and what else you can test: options, buttons, events and plugins. Let mypy or pyright read the program too. They find most names that have changed.
@@ -1017,5 +987,6 @@ If something goes wrong, stop the new bot and start the old one. It uploads its 
 
 - [Your first bot](tutorial/first-bot.md): the tutorial starts from zero, and it is short if you know Discord
 - [Plugins](guides/plugins.md): what an extension becomes
+- [Moderation](guides/moderation.md): a whole plugin, with its tests
 - [Buttons, menus and forms](guides/components.md): the part that differs most
 - [Security](guides/security.md): what a bot must not do by accident

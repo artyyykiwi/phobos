@@ -13,6 +13,9 @@ type Problems = Iterator[tuple[str, str]]
 """The place of each problem, and Discord's complaint."""
 
 ROW, BUTTON, TEXT_MENU, TEXT_INPUT = 1, 2, 3, 4
+MENU_LINE = 26
+"""One line in an overflow menu. People click it like a button."""
+
 TEXT, LABEL, UPLOAD, RADIO, CHECKBOX = 10, 18, 19, 21, 23
 MENUS = {
     3: "options",
@@ -32,7 +35,8 @@ def list_parts(parts: list[Json]) -> Iterator[Json]:
         inner = [part.get("component"), part.get("accessory")]
         yield from list_parts([one for one in inner if one])
         yield from list_parts(part.get("components") or [])
-        for item in part.get("items") or []:  # Titles that hide parts.
+        hidden = [*(part.get("items") or []), *(part.get("groups") or [])]
+        for item in hidden:  # Titles that hide parts, and overflow menus.
             yield from list_parts(item.get("components") or [])
 
 

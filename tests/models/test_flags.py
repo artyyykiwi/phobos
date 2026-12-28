@@ -54,3 +54,21 @@ def test_names_for_people() -> None:
     both = permissions.Permissions.BAN_MEMBERS | permissions.Permissions.SPEAK
 
     assert both.titles() == ["Ban Members", "Speak"]
+
+
+def test_the_names_are_those_in_the_app_of_discord() -> None:
+    every = permissions.Permissions
+    known = every.MANAGE_GUILD | every.MODERATE_MEMBERS | every.STREAM
+
+    # A person looks for these words in the settings of the server.
+    assert set(known.titles()) == {"Manage Server", "Timeout Members", "Video"}
+    assert every.USE_VAD.titles() == ["Use Voice Activity"]
+    titles = [flag.titles() for flag in every]
+    assert all(len(one) == 1 and one[0] for one in titles)
+    # Two switches with one name would send people to the wrong one.
+    assert len({one[0] for one in titles}) == len(titles)
+    assert not any("Guild" in one[0] or "_" in one[0] for one in titles)
+
+
+def test_a_permission_that_is_newer_has_no_name() -> None:
+    assert permissions.Permissions(1 << 60).titles() == []

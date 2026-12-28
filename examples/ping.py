@@ -4,13 +4,10 @@ Put the token of a bot into DISCORD_TOKEN, and run this file. Then write
 `/ping` in a server where the bot is, or mention the bot.
 """
 
-import os
-
 from phobos import bot
 from phobos import events
-from phobos import interactions
 
-app = bot.Bot(os.environ["DISCORD_TOKEN"])
+app = bot.Bot()
 
 
 @app.listen()
@@ -21,7 +18,7 @@ async def greet(event: events.MessageCreate) -> None:
 
 
 @app.command()
-async def ping(context: interactions.Context) -> None:
+async def ping(context: bot.Context) -> None:
     """Check that the bot is awake."""
     await context.respond("Pong!")
 

@@ -4,6 +4,8 @@ A bot sends the same `ApplicationCommand` to Discord that it gets back.
 """
 
 from collections.abc import Mapping
+import datetime
+from typing import override
 
 import msgspec
 
@@ -12,6 +14,7 @@ from phobos.models.applications import applications
 from phobos.models.basics import base
 from phobos.models.basics import enums
 from phobos.models.basics import locales
+from phobos.models.basics import mentions
 from phobos.models.basics import snowflakes
 from phobos.models.channels import channels
 
@@ -156,7 +159,11 @@ class CommandOption(base.Model, frozen=True, kw_only=True, omit_defaults=True):
 
 
 class ApplicationCommand(
-    base.Model, frozen=True, kw_only=True, omit_defaults=True
+    mentions.Mentionable,
+    base.Model,
+    frozen=True,
+    kw_only=True,
+    omit_defaults=True,
 ):
     """One command of a bot. It has a slash, or it is a right click."""
 
@@ -233,6 +240,7 @@ class ApplicationCommand(
     """Only for the command that opens the activity of the app."""
 
     @property
+    @override
     def mention(self) -> str | None:
         """Text that becomes a link to this command in a message.
 
@@ -242,6 +250,16 @@ class ApplicationCommand(
         if self.type != CommandType.CHAT_INPUT or self.id is None:
             return None
         return f"</{self.name}:{int(self.id)}>"
+
+    @property
+    def created_at(self) -> datetime.datetime | None:
+        """When Discord got it. None if it was never there."""
+        return self.id.created_at if self.id else None
+
+    @override
+    def _describe(self) -> str:
+        is_slash = self.type == CommandType.CHAT_INPUT
+        return f"/{self.name}" if is_slash else self.name
 
 
 class ApplicationCommandPermissionType(enums.OpenEnum):

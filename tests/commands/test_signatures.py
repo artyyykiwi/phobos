@@ -1,5 +1,7 @@
 """Phobos reads plain functions, and says so when it cannot."""
 
+from collections.abc import Sequence
+import datetime
 import functools
 import sys
 import typing
@@ -26,6 +28,8 @@ class Database:
 
 type Size = Literal["small", "large"]
 type Limited = Annotated[int, options.integer(max_value=3)]
+type Song = Annotated[str, "Which song"]
+SIZES = ["small", "large"]
 
 
 async def roll(context, sides: int = 6) -> None:
@@ -99,7 +103,36 @@ def function_with(annotation, **parameters):
         ),
         ("int", options.integer()),
         ("options.UserId | None", options.user(default=None)),
-        (Annotated[str, "a note for another tool"], options.string()),
+        (Annotated[str, "Which song"], options.string("Which song")),
+        (
+            Annotated[models.Member | None, "Who"],
+            options.member("Who", default=None),
+        ),
+        (
+            Annotated[str, "Which song"] | None,
+            options.string("Which song", default=None),
+        ),
+        (Annotated[Size, "How"], options.string("How", choices=SIZES)),
+        (Song, options.string("Which song")),
+        # Notes for other tools have never disturbed anybody.
+        (Annotated[int, b"x", object(), print], options.integer()),
+        (Annotated[int, "", " "], options.integer()),
+        (Annotated[int, b"x", "How many"], options.integer("How many")),
+        (models.User, options.whole_user()),
+        (models.Channel, options.whole_channel()),
+        (models.Role | None, options.whole_role(default=None)),
+        (datetime.timedelta, options.duration()),
+        (
+            Annotated[
+                models.Channel,
+                options.whole_channel(
+                    channel_types=[models.ChannelType.GUILD_TEXT]
+                ),
+            ],
+            options.whole_channel(
+                channel_types=[models.ChannelType.GUILD_TEXT]
+            ),
+        ),
     ],
 )
 def test_every_option_type_is_found(annotation, option) -> None:
@@ -196,6 +229,47 @@ def test_a_text_in_the_option_wins_over_the_docstring() -> None:
     assert signatures.read(play).options["x"].description == "Near"
 
 
+def test_a_text_in_annotated_is_what_people_read() -> None:
+    async def play(
+        context, song: Annotated[str, "Which song."], volume: int = 50
+    ) -> None:
+        """Play.
+
+        Args:
+            song:
+            volume: How loud
+        """
+
+    found = signatures.read(play).options
+
+    # It stays exactly as somebody wrote it.
+    assert found["song"].description == "Which song."
+    assert found["volume"].description == "How loud"
+
+
+def test_a_listed_option_and_a_text_do_not_go_together() -> None:
+    async def play(context, song: Annotated[str, "Which"]) -> None: ...
+
+    with pytest.raises(errors.SignatureError, match="a text beside its opt"):
+        signatures.read(play, options={"song": options.string()})
+
+
+def test_a_text_on_something_else_is_only_a_note() -> None:
+    async def handle(
+        event: Annotated[events.MessageCreate, "What came"],
+        database: Annotated[shared.Shared[Database], "Where", "it is"],
+    ) -> None: ...
+
+    async def play(
+        context: Annotated[object, "Who"],
+        database: Annotated[shared.Shared[Database], "Where", "it is"],
+    ) -> None: ...
+
+    assert signatures.read_handler(handle).takes == (events.MessageCreate,)
+    assert signatures.read_handler(handle).shared == {"database": Database}
+    assert signatures.read(play).shared == {"database": Database}
+
+
 def test_a_function_without_a_docstring_works() -> None:
     found = signatures.read(function_with(int))
 
@@ -290,6 +364,16 @@ async def dashed(context, sides: int) -> None:
     """
 
 
+async def twice_explained(
+    context, sides: Annotated[int, "How many sides"]
+) -> None:
+    """Roll.
+
+    Args:
+        sides: How many sides
+    """
+
+
 class Greeter:
     """Holds a method."""
 
@@ -327,7 +411,39 @@ talkative.__doc__ = f"Roll.\n\nArgs:\n    sides: {'x' * 101}\n"
         (function_with(bytes), r"play: 'x' .*bytes.*Shared\[bytes\]"),
         (function_with(list[int]), r"play: 'x' .*list\[int\].*Use str"),
         (function_with(int | str), r"play: 'x' .*int \| str"),
-        (function_with(models.User), r"play: 'x' .*User\..*commands\.UserId"),
+        (
+            function_with(Annotated[models.User, options.user("Who")]),
+            r"play: 'x' .*User.*commands\.whole_user.*not commands\.user\(",
+        ),
+        (
+            function_with(Annotated[options.RoleId, options.whole_role()]),
+            r"play: 'x' .*RoleId.*commands\.role\(.*not commands\.whole_role",
+        ),
+        (
+            function_with(Annotated[datetime.timedelta, options.string()]),
+            r"play: 'x' .*timedelta.*commands\.duration\(.*commands\.string",
+        ),
+        (
+            function_with(Annotated[str, options.duration()]),
+            r"play: 'x' .*str.*commands\.string\(.*commands\.duration",
+        ),
+        (
+            function_with(Annotated[int, "Text", options.integer()]),
+            "play: 'x' has a text beside its option. Write the text into",
+        ),
+        (
+            function_with(Annotated[int, "One", "Two"]),
+            "play: 'x' has two texts in Annotated",
+        ),
+        (
+            function_with(Annotated[Song, "Another one"]),
+            "play: 'x' has two texts in Annotated",
+        ),
+        (
+            function_with(Annotated[int, "x" * 101]),
+            "play: 'x' is wrong. The text has 101 characters",
+        ),
+        (twice_explained, "twice_explained: 'sides' has a text in Annotated"),
         (
             # Discord sees no difference, but the function gets an ID.
             function_with(Annotated[models.Member, options.user("Who")]),
@@ -337,8 +453,7 @@ talkative.__doc__ = f"Roll.\n\nArgs:\n    sides: {'x' * 101}\n"
             function_with(Annotated[options.UserId, options.member("Who")]),
             r"play: 'x' .*UserId.*commands\.user.*not commands\.member",
         ),
-        (function_with(models.Channel), r"play: 'x' .*commands\.ChannelId"),
-        (function_with(models.Role), r"play: 'x' .*commands\.RoleId"),
+        (function_with(models.Guild), r"play: 'x' .*Guild\..*Shared\[Guild"),
         (function_with([int]), r"play: 'x' .*\[<class 'int'>\]"),
         (function_with(Literal["a", 1]), "play: 'x' .*Literal"),
         (function_with(Literal[True]), "play: 'x' .*Literal"),
@@ -747,3 +862,44 @@ def test_a_function_for_another_value_is_refused() -> None:
     signatures.SharedFunction(handler, given=(str, int))
     with pytest.raises(errors.SignatureError, match=r"gets str.*int"):
         signatures.SharedFunction(handler, given=(str, str))
+
+
+def test_every_value_but_the_first_is_compared() -> None:
+    async def handler(
+        context: "only_for_types.X", number: int, *words: str
+    ) -> None: ...
+
+    # Nobody has to import the context for more than the type checker.
+    signatures.SharedFunction(handler, given=(str, int))
+    signatures.SharedFunction(handler, given=(str, int, str, str))
+    for given, expected in [
+        ((str, str, str), "handler gets str, but .* the type int"),
+        ((str, int, int), "handler gets int, but .* the type str"),
+        ((str, int, str, int), "handler gets int, but .* the type str"),
+    ]:
+        with pytest.raises(errors.SignatureError, match=expected):
+            signatures.SharedFunction(handler, given=given)
+
+
+def test_every_parameter_can_be_looked_at() -> None:
+    async def handler(
+        context,
+        picked: Sequence[models.User],
+        untyped,
+        database: shared.Shared[Database],
+        number: int | None = None,
+    ) -> None: ...
+
+    found = signatures.read_parameters(handler)
+
+    assert [each.name for each in found] == [
+        "context",
+        "picked",
+        "untyped",
+        "database",
+        "number",
+    ]
+    assert found[1].type == Sequence[models.User]
+    assert found[2].type is object
+    assert [each.is_shared for each in found] == [False] * 3 + [True, False]
+    assert [each.is_required for each in found] == [True] * 4 + [False]

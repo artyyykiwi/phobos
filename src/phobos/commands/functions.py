@@ -1,15 +1,16 @@
 """Commands that are made of functions."""
 
 from collections.abc import Callable, Coroutine, Mapping, Sequence
-from typing import Any, Concatenate, Unpack, cast, override
+from typing import Any, Concatenate, Unpack, cast, overload, override
 
 import msgspec
 
+from phobos import callables
 from phobos import errors
-from phobos import hooks as hooks_lib
 from phobos import interactions
 from phobos import options as options_lib
 from phobos import signatures
+from phobos.commands import base
 from phobos.commands import classes
 from phobos.commands import rules
 
@@ -23,8 +24,14 @@ type SuggestFunction = Callable[
 ]
 """An `async def` that takes an option's name, and what is written."""
 
+type SuggestForFunction = Callable[
+    Concatenate[interactions.Context, str, ...],
+    Coroutine[Any, Any, classes.Suggestions],
+]
+"""An `async def` that takes the context, and what is written."""
 
-class CommandSettings(hooks_lib.BaseSettings, total=False):
+
+class CommandSettings(base.AnyCommandSettings, total=False):
     """What `command` can set."""
 
     options: Mapping[str, options_lib.Option[Any]]
@@ -40,7 +47,7 @@ class CommandSettings(hooks_lib.BaseSettings, total=False):
     """Whether `!name` works, if the bot has a prefix."""
 
 
-class FunctionCommand(hooks_lib.FunctionBased, classes.Command):
+class FunctionCommand(base.FunctionBased, classes.Command):
     """A command made of a function. `commands.command` makes one."""
 
     known_settings = CommandSettings.__optional_keys__
@@ -78,34 +85,107 @@ class FunctionCommand(hooks_lib.FunctionBased, classes.Command):
         self.slash = settings.get("slash", True)
         self.chat = settings.get("chat", True)
         self._function = function
-        self._needs = signature.shared
+        self._shared = signature.shared
         self._suggester: signatures.SharedFunction | None = None
+        self._suggesters: dict[str, signatures.SharedFunction] = {}
+        """The functions that suggest values for one option."""
+
         self._entered: Mapping[str, Any] = {}
 
     @override
     async def run(self, context: interactions.Context) -> None:
-        async with self._values.open(self._needs) as opened:
+        async with self._values.open(self._shared) as opened:
             await self._function(context, **self._collect(), **opened)
 
-    def suggests[F: SuggestFunction](self, function: F) -> F:
+    @overload
+    def suggests[F: SuggestFunction](self, function: F) -> F: ...
+    @overload
+    def suggests[F: SuggestForFunction](
+        self, function: str, /
+    ) -> Callable[[F], F]: ...
+    def suggests[F: SuggestFunction | SuggestForFunction](
+        self, function: F | str
+    ) -> F | Callable[[F], F]:
         """Marks the function that suggests values while someone types.
 
+        With the name of an option in brackets, the function gets the
+        context and what the person wrote. This also turns the
+        suggestions on, so the option needs no `autocomplete=True`. The
+        context cannot send anything yet.
+
+        Example:
+            @play.suggests("song")
+            async def find(context, text: str) -> list[str]:
+                return [song for song in SONGS if text in song]
+
+        Without brackets, one function serves every option with
+        `autocomplete=True`. It gets the name of the option and what the
+        person wrote.
+
         Args:
-            function: An `async def`. It gets the name of the option and
-                what the person wrote. After them, it can ask for shared
-                values.
+            function: An `async def`, or the name of an option. After
+                the two values, the function can ask for shared values.
 
         Raises:
-            errors.CommandError: No option has `autocomplete=True`.
+            errors.CommandError: There is no such option, or it cannot
+                have suggestions.
             errors.SignatureError: Phobos could not call the function.
         """
-        if not self.list_autocomplete():
+        if isinstance(function, str):
+            return self._suggest_for_one(function)
+        others = [
+            name
+            for name in self.list_autocomplete()
+            if name not in self._suggesters
+        ]
+        if not others:
             raise errors.CommandError(
-                f"{self.describe()} has nothing to suggest values for. Give "
-                "one of its options autocomplete=True."
+                f"{self.describe()} has nothing to suggest values for. Write "
+                "the name of the option into the brackets, such as "
+                f'@{self.name}.suggests("song"), or give one of its options '
+                "autocomplete=True."
+            )
+        if signatures.takes_text_first(function) is False:
+            raise errors.SignatureError(
+                f"{callables.get_name(function)}: its first parameter is the "
+                "name of the option. To get the context instead, write the "
+                f"name into the brackets, such as @{self.name}.suggests("
+                f'"{others[0]}").'
             )
         self._suggester = signatures.SharedFunction(function, given=(str, str))
         return function
+
+    def _suggest_for_one[F: SuggestFunction | SuggestForFunction](
+        self, name: str
+    ) -> Callable[[F], F]:
+        """Turns the suggestions of one option on."""
+        option = self.options.get(name)
+        if option is None:
+            known = errors.did_you_mean(name, self.options)
+            raise errors.CommandError(
+                f"{self.describe()} has no option {name!r}.{known}"
+            )
+        if name in self._suggesters:
+            raise errors.CommandError(
+                f"{self.describe()}: two functions suggest values for "
+                f"{name!r}. Remove one of them."
+            )
+        suggesting = classes.allow_suggestions(self.describe(), name, option)
+
+        def mark(function: F) -> F:
+            if signatures.takes_text_first(function):
+                raise errors.SignatureError(
+                    f"{callables.get_name(function)}: its first parameter is "
+                    "the context, and not the name of the option. Write "
+                    "context before the text."
+                )
+            self._suggesters[name] = signatures.SharedFunction(
+                function, given=(interactions.Context, str)
+            )
+            self.options = {**self.options, name: suggesting}
+            return function
+
+        return mark
 
     @override
     async def suggest(self, option: str, text: str) -> classes.Suggestions:
@@ -114,16 +194,32 @@ class FunctionCommand(hooks_lib.FunctionBased, classes.Command):
         found = await self._suggester.call(self._values, option, text)
         return cast("classes.Suggestions", found)
 
+    @override
+    async def suggest_for(
+        self, context: interactions.Context, option: str, text: str
+    ) -> classes.Suggestions:
+        suggester = self._suggesters.get(option)
+        if suggester is None:
+            return await self.suggest(option, text)
+        found = await suggester.call(self._values, context, text)
+        return cast("classes.Suggestions", found)
+
     @property
     @override
     def can_suggest(self) -> bool:
-        return self._suggester is not None
+        return self._suggester is not None or bool(self._suggesters)
+
+    @override
+    def can_suggest_for(self, option: str) -> bool:
+        return self._suggester is not None or option in self._suggesters
 
     @override
     def list_needs(self) -> list[Mapping[str, type]]:
-        suggester = self._suggester
-        needs = [] if suggester is None else [suggester.needs]
-        return [self._needs, *needs, *super().list_needs()]
+        suggesters = [*self._suggesters.values()]
+        if self._suggester is not None:
+            suggesters.append(self._suggester)
+        needs = [suggester.needs for suggester in suggesters]
+        return [self._shared, *needs, *super().list_needs()]
 
     @override
     def fill_in(self, values: Mapping[str, Any]) -> None:

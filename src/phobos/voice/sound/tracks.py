@@ -2,11 +2,12 @@
 
 import asyncio
 import collections
-from collections.abc import AsyncGenerator, AsyncIterable
+from collections.abc import AsyncIterable
 import time
 from typing import Final
 
 from phobos.voice import threads
+from phobos.voice.sound import sources
 
 _FRAMES_AHEAD: Final = 50  # One second, in case the user's loop is busy.
 
@@ -18,12 +19,15 @@ class Track:
     thread takes them out, and everything below `take` belongs to it.
     """
 
-    def __init__(self, *, user: threads.Loop, voice: threads.Loop) -> None:
+    def __init__(
+        self, *, user: threads.Loop, voice: threads.Loop, is_paused: bool
+    ) -> None:
         """Starts empty.
 
         Args:
             user: The loop that has the frames.
             voice: The loop that sends them.
+            is_paused: Whether it waits for a `hold(False)` first.
         """
         self._user = user
         self._voice = voice
@@ -33,7 +37,8 @@ class Track:
         self._end = asyncio.get_running_loop().create_future()
 
         # These belong to the call's thread.
-        self.is_complete = False
+        self.is_paused = is_paused
+        self._is_complete = False
         self._frames = collections.deque[bytes]()
         self._changed = asyncio.Event()
 
@@ -68,26 +73,42 @@ class Track:
     async def _feed(self, source: AsyncIterable[bytes]) -> None:
         """Takes frames from the user, as fast as there is room."""
         frames = aiter(source)
+        is_first = True
         try:
             async for frame in frames:
+                if is_first:
+                    sources.check_frame(frame)
+                    is_first = False
                 await self._room.acquire()
                 self._voice.call(self._add, bytes(frame))
             self._voice.call(self._complete)
         finally:
             # Leaving the loop does not close a generator, and it may
             # hold an open file.
-            if isinstance(frames, AsyncGenerator):
-                await frames.aclose()
+            await sources.close(frames)
+
+    @property
+    def is_over(self) -> bool:
+        """Whether nothing is left, and nothing more comes.
+
+        During a pause too, a track that somebody stopped is over.
+        """
+        return self._is_complete and not self._frames
+
+    def hold(self, is_on: bool) -> None:
+        """Pauses at once, or goes on where it was."""
+        self.is_paused = is_on
+        self._changed.set()
 
     def take(self) -> bytes | None:
         """Returns the next frame, or `None` if there is none now."""
-        if not self._frames:
+        if self.is_paused or not self._frames:
             return None
         self._user.call(self._room.release)
         return self._frames.popleft()
 
     async def wait(self) -> float:
-        """Waits for another frame, or for the end of the track.
+        """Waits for a frame, for the end, or for the end of a pause.
 
         Returns:
             How many seconds the user's loop was blocked at first. A
@@ -113,7 +134,7 @@ class Track:
 
     def _complete(self) -> None:
         """Notes that no more frames come."""
-        self.is_complete = True
+        self._is_complete = True
         self._changed.set()
 
     def _stop(self) -> None:

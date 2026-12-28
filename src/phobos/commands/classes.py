@@ -6,12 +6,14 @@ from typing import Any, Final, TypeGuard, override
 
 import msgspec
 
+from phobos import callables
 from phobos import errors
 from phobos import hooks as hooks_lib
 from phobos import interactions
 from phobos import models
 from phobos import options as options_lib
 from phobos import shared as shared_lib
+from phobos import signatures
 from phobos.commands import base
 from phobos.commands import rules
 
@@ -56,6 +58,8 @@ class Command(base.RunnableCommand):
     Phobos fills this in.
     """
 
+    _typing: interactions.Context | None = None
+
     def __init_subclass__(cls) -> None:
         """Collects the options, so a mistake shows up at once.
 
@@ -83,10 +87,44 @@ class Command(base.RunnableCommand):
         del option, text
         return ()
 
+    async def suggest_for(
+        self, context: interactions.Context, option: str, text: str
+    ) -> Suggestions:
+        """Suggests values to one person while they type.
+
+        This is `suggest` with the context, for commands that must know
+        who types, or in which server. If you do not override it, it
+        calls `suggest`.
+
+        Example:
+            async def suggest_for(self, context, option, text):
+                return self.notes.find(context.user.id, text)
+
+        Args:
+            context: Who types. It cannot send anything yet.
+            option: The name of the option.
+            text: What the person wrote so far.
+        """
+        del context
+        return await self.suggest(option, text)
+
     @property
     def can_suggest(self) -> bool:
-        """Whether somebody wrote a `suggest` for this command."""
-        return type(self).suggest is not Command.suggest
+        """Whether somebody wrote a function that suggests values."""
+        kind = type(self)
+        return (
+            kind.suggest is not Command.suggest
+            or kind.suggest_for is not Command.suggest_for
+        )
+
+    def can_suggest_for(self, option: str) -> bool:
+        """Whether there are suggestions for this option.
+
+        Args:
+            option: The name of the option.
+        """
+        del option  # In a class, one method serves all of them.
+        return self.can_suggest
 
     def list_autocomplete(self) -> list[str]:
         """Returns the options that show suggestions."""
@@ -105,6 +143,14 @@ class Command(base.RunnableCommand):
         """
         vars(self).update(values)
 
+    def remember_context(self, context: interactions.Context) -> None:
+        """Keeps who types, for `suggest_for`. Only a copy may get this.
+
+        Args:
+            context: Who types.
+        """
+        self._typing = context
+
     async def find_choices(
         self, name: str, text: str
     ) -> tuple[models.CommandChoice[Any], ...]:
@@ -118,7 +164,11 @@ class Command(base.RunnableCommand):
             errors.CommandError: Discord would refuse a value.
         """
         option = self.options[name]
-        values = options_lib.choices_from(await self.suggest(name, text))
+        if self._typing is None:  # Somebody calls this without a person.
+            found = await self.suggest(name, text)
+        else:
+            found = await self.suggest_for(self._typing, name, text)
+        values = options_lib.choices_from(found)
         try:
             # The option itself knows what a choice can be.
             checked = msgspec.structs.replace(
@@ -146,22 +196,38 @@ class Command(base.RunnableCommand):
     def to_model(self) -> models.ApplicationCommand | None:
         if not self.slash:
             return None
-        return models.ApplicationCommand(
-            type=self.command_type,
-            name=self.name,
-            description=self.description,
-            options=tuple(
-                option.to_model(name) for name, option in self.options.items()
-            ),
+        return self.add_limits(
+            models.ApplicationCommand(
+                type=self.command_type,
+                name=self.name,
+                description=self.description,
+                options=tuple(
+                    option.to_model(name)
+                    for name, option in self.options.items()
+                ),
+            )
         )
 
     @override
     def validate(self) -> None:
         super().validate()
         owner = self.describe()
+        for problem in signatures.find_lost_options(self).values():
+            raise errors.CommandError(f"{owner}: {problem}")
         hooks_lib.check_methods(
-            owner, self, ("suggest",), called_by="find_choices"
+            owner,
+            self,
+            ("suggest", "suggest_for"),
+            called_by="find_choices",
         )
+        if (
+            not callables.is_from_phobos(self.suggest_for)
+            and not self.list_autocomplete()
+        ):
+            raise errors.CommandError(
+                f"{owner}: nobody would call suggest_for. Give one of the "
+                "options autocomplete=True."
+            )
         rules.check_texts(owner, self.name, getattr(self, "description", ""))
         hooks_lib.check_list(owner, "aliases", self.aliases)
         for alias in self.aliases:
@@ -186,8 +252,34 @@ class Command(base.RunnableCommand):
             "values. Override suggest, or mark a function with "
             f"@{self.name}.suggests."
             for name in self.list_autocomplete()
-            if not self.can_suggest
+            if not self.can_suggest_for(name)
         ]
+
+
+def allow_suggestions(
+    owner: str, name: str, option: options_lib.Option[Any]
+) -> options_lib.Option[Any]:
+    """Returns the same option with `autocomplete=True`.
+
+    Args:
+        owner: What the command is called, for the error.
+        name: What the option is called.
+        option: The option.
+
+    Raises:
+        errors.CommandError: Discord allows no suggestions for it.
+    """
+    if not _has_choices(option):
+        raise errors.CommandError(
+            f"{owner}: {name!r} cannot have suggestions. Discord allows them "
+            "only for text and for numbers."
+        )
+    if option.choices:
+        raise errors.CommandError(
+            f"{owner}: {name!r} has choices, and Discord allows choices or "
+            "suggestions, not both. Remove one of them."
+        )
+    return msgspec.structs.replace(option, autocomplete=True)
 
 
 def _find_options(owner: type[Command]) -> dict[str, options_lib.Option[Any]]:

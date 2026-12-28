@@ -32,6 +32,12 @@ SOON = datetime.timedelta(milliseconds=2)
 OFF = "This is turned off in this server."
 
 
+class Topic(models.Model, frozen=True, kw_only=True):
+    """What a menu is about."""
+
+    name: str
+
+
 class Note(components.Form[components.Empty]):
     name = "note"
     title = "A note"
@@ -349,6 +355,79 @@ def test_a_holder_of_your_own_gets_every_style() -> None:
     assert [*go.checks, *ask.checks] == [hooks.guild_only] * 2
     assert every.schedule.interval == SOON
     assert daily.schedule.time == nine
+
+
+def test_a_holder_passes_on_every_setting_of_a_component() -> None:
+    book = Notebook()
+    heart = "\N{BLACK HEART SUIT}"
+
+    @book.button("go", "Go", emoji=heart)
+    async def go(context: interactions.Context) -> None: ...
+
+    @book.menu(
+        "color",
+        "Pick",
+        choices=["Red", "Blue"],
+        min_values=0,
+        max_values=2,
+        checks=[hooks.guild_only],
+    )
+    async def color(
+        context: interactions.Context, picked: Sequence[str]
+    ) -> None: ...
+
+    @book.menu(
+        "where",
+        "Where?",
+        Topic,
+        channel_types=[models.ChannelType.GUILD_TEXT],
+        ephemeral=True,
+    )
+    async def where(
+        context: interactions.Context,
+        topic: Topic,
+        picked: Sequence[models.Channel],
+    ) -> None: ...
+
+    @book.form("ask", "Ask", fields={"text": components.TextField("Text")})
+    async def ask(context: interactions.Context, text: str) -> None: ...
+
+    assert book.parts == [go, color, where, ask]
+    assert go.build().emoji == models.PartialEmoji(name=heart)
+    menu = color.build()
+    assert isinstance(menu, models.StringSelect)
+    assert [option.label for option in menu.options] == ["Red", "Blue"]
+    assert (menu.min_values, menu.max_values) == (0, 2)
+    assert (menu.placeholder, color.checks) == ("Pick", [hooks.guild_only])
+    channels = where.build(Topic(name="news"))
+    assert isinstance(channels, models.ChannelSelect)
+    assert channels.channel_types == (models.ChannelType.GUILD_TEXT,)
+    assert where.ephemeral
+    assert ask.build().custom_id == "ask~"
+
+
+async def test_a_plugin_can_have_a_menu(room) -> None:
+    fun = plugins.Plugin("fun")
+
+    @fun.menu("color", choices=["Red", "Blue"])
+    async def color(
+        context: interactions.Context, picked: Sequence[str]
+    ) -> None:
+        await context.respond(f"You picked {picked[0]}")
+
+    @fun.command()
+    async def paint(context: interactions.Context) -> None:
+        """Paint it."""
+        row = layouts.row(color.build(only_for=room.ada.id))
+        await context.respond("What color?", components=[row])
+
+    await room.plugins.load(fun)
+    message = await room.use("paint")
+    await room.do(room.ada.pick(message, "Blue"))
+    assert room.later() == ["You picked Blue"]
+
+    await room.plugins.unload("fun")
+    assert room.leftovers() == []
 
 
 # All or nothing.

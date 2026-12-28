@@ -90,7 +90,12 @@ async def two_people(
         yield call, friend
 
 
-async def song(count: int = 5, name: str = "sound") -> AsyncGenerator[bytes]:
+async def song(count: int = 5, name: str = "hum") -> AsyncGenerator[bytes]:
+    """Yields what looks like Opus.
+
+    The first byte says how long a frame lasts. With one of the letters
+    b, e, f, h, l and x, that is 20 ms.
+    """
     for number in range(count):
         yield f"{name} {number}".encode()
 
@@ -237,14 +242,14 @@ async def test_even_a_hasty_player_sends_nothing_without_keys(
     server, monkeypatch
 ):
     # The last check is right before the line, whatever happens above.
-    real = players.Player.__init__
+    real = players.TrackPlayer.__init__
 
     def prepare(self, tracks, **named) -> None:
         always = asyncio.Event()
         always.set()
         real(self, tracks, **named | {"keys": always})
 
-    monkeypatch.setattr(players.Player, "__init__", prepare)
+    monkeypatch.setattr(players.TrackPlayer, "__init__", prepare)
     async with join(server, BOT) as call:
         await asyncio.wait_for(call.play(song()), 5)
         assert not server.sounds
@@ -262,7 +267,7 @@ async def test_a_sound_that_is_faster_than_its_name_is_kept(server):
         await server.name_speakers()
         await fake_discord.until(lambda: len(heard) == 10)
 
-    assert sounds(heard) == [b"sound %d" % number for number in range(5)]
+    assert sounds(heard) == [b"hum %d" % number for number in range(5)]
 
 
 async def test_a_packet_knows_its_place_in_the_sound(server):
@@ -312,13 +317,13 @@ async def test_a_loop_hears_only_what_is_said_after_its_start(server):
         two_people(server) as (call, friend),
         listening(call) as all_the_time,
     ):
-        await friend.play(song(name="private"))
+        await friend.play(song(name="hidden"))
         await fake_discord.until(lambda: len(all_the_time) == 10)
         async with listening(call) as heard:
-            await friend.play(song(name="public"))
+            await friend.play(song(name="heard"))
             await fake_discord.until(lambda: len(all_the_time) == 20)
 
-    assert sounds(heard) == [b"public %d" % number for number in range(5)]
+    assert sounds(heard) == [b"heard %d" % number for number in range(5)]
 
 
 async def test_frames_leave_every_20_ms_and_never_drift(server):
@@ -431,9 +436,9 @@ async def test_a_third_person_hears_the_rest_of_the_song(server):
         ):
             await fake_discord.until(lambda: len(by_guest) > 3)
             await asyncio.wait_for(guest.wait_until_encrypted(), 5)
-            await guest.play(song(2, "guest"))
+            await guest.play(song(2, "hello"))
             await fake_discord.until(
-                lambda: b"guest 1" in sounds(by_friend[-40:])
+                lambda: b"hello 1" in sounds(by_friend[-40:])
             )
         await fake_discord.until(lambda: call.members == {FRIEND})
         count = len(by_friend)
@@ -462,7 +467,7 @@ async def test_a_song_waits_while_the_bot_is_alone(server):
 
         async with join(server, FRIEND) as friend, listening(friend) as rest:
             await music
-            await fake_discord.until(lambda: b"sound 39" in sounds(rest))
+            await fake_discord.until(lambda: b"hum 39" in sounds(rest))
 
     assert len(server.sounds) == 45  # Nothing was thrown away.
 
@@ -884,7 +889,7 @@ async def test_a_frame_that_is_far_too_long_ends_the_call(server):
 
 async def test_a_broken_source_raises_and_the_call_goes_on(server):
     async def broken() -> AsyncGenerator[bytes]:
-        yield b"one"
+        yield b"high"
         raise ZeroDivisionError
 
     async def text() -> AsyncGenerator[str]:
@@ -904,9 +909,9 @@ async def test_a_broken_source_raises_and_the_call_goes_on(server):
 
 async def test_a_slow_source_leaves_silence_and_goes_on(server):
     async def slow() -> AsyncGenerator[bytes]:
-        yield b"one"
+        yield b"high"
         await fake_discord.until(lambda: len(server.sounds) == 6)
-        yield b"two"
+        yield b"low"
 
     async with two_people(server) as (call, _):
         await call.play(slow())
@@ -919,12 +924,12 @@ async def test_a_slow_source_leaves_silence_and_goes_on(server):
 
 async def test_after_a_break_the_sound_does_not_hurry(server):
     async def radio() -> AsyncGenerator[bytes]:
-        yield b"one"
+        yield b"high"
         await fake_discord.until(lambda: len(server.sounds) == 6)
         start = time.monotonic()
         await fake_discord.until(lambda: time.monotonic() > start + 0.5)
         for _ in range(10):
-            yield b"two"
+            yield b"low"
 
     async with two_people(server) as (call, _):
         await call.play(radio())

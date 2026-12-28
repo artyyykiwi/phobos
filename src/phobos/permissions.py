@@ -1,6 +1,8 @@
 """What people and bots may do in a server."""
 
+from collections.abc import Mapping
 import enum
+from typing import Final
 
 
 class Permissions(enum.IntFlag):
@@ -68,5 +70,32 @@ class Permissions(enum.IntFlag):
         return bool(self & Permissions.ADMINISTRATOR) or needed in self
 
     def titles(self) -> list[str]:
-        """Returns names for people, such as `Ban Members`."""
-        return [(flag.name or "").replace("_", " ").title() for flag in self]
+        """Returns names for people, such as `Ban Members`.
+
+        Discord's app shows the same names, so people find the switch.
+        """
+        return [
+            _TITLES.get(flag) or (flag.name or "").replace("_", " ").title()
+            for flag in self
+        ]
+
+
+_TITLES: Final[Mapping[Permissions, str]] = {
+    Permissions.CREATE_INSTANT_INVITE: "Create Invite",
+    Permissions.MANAGE_GUILD: "Manage Server",
+    Permissions.STREAM: "Video",
+    Permissions.SEND_TTS_MESSAGES: "Send Text-to-Speech Messages",
+    Permissions.MENTION_EVERYONE: "Mention @everyone, @here, and All Roles",
+    Permissions.USE_EXTERNAL_EMOJIS: "Use External Emoji",
+    Permissions.VIEW_GUILD_INSIGHTS: "View Server Insights",
+    Permissions.USE_VAD: "Use Voice Activity",
+    Permissions.MANAGE_GUILD_EXPRESSIONS: "Manage Expressions",
+    Permissions.MODERATE_MEMBERS: "Timeout Members",
+    Permissions.CREATE_GUILD_EXPRESSIONS: "Create Expressions",
+    Permissions.SEND_POLLS: "Create Polls",
+}
+"""Names that differ from those in Discord's API.
+
+They are from its reference and from its help pages, such as "Channel
+Permissions Settings 101". It does not document a few others.
+"""

@@ -1,7 +1,6 @@
 """Lets people report each other: `/report`, or `!report` in chat."""
 
 from collections.abc import Sequence
-import datetime
 import logging
 from typing import override
 
@@ -9,8 +8,7 @@ from phobos import bot
 from phobos import commands
 from phobos import components
 from phobos import events
-from phobos import interactions
-from phobos import layouts
+from phobos import hooks
 from phobos import listeners
 from phobos import models
 from phobos import plugins
@@ -32,17 +30,18 @@ class Report(commands.Command):
     description = "Report a member to the moderators"
     aliases = ("rep",)
     ephemeral = True
-    checks = (commands.guild_only, commands.Cooldown(2, seconds=60))
+    guild_only = True
+    checks = (hooks.Cooldown(2, seconds=60),)
 
     member = commands.user("Who to report")
     note = commands.string("A short note", default="", max_length=200)
 
     @override
-    async def run(self, context: interactions.Context) -> None:
+    async def run(self, context: plugins.Context) -> None:
         case = Case(member_id=self.member)
         await context.respond(
             f"Reporting <@{self.member}>. {self.note}",
-            components=[layouts.row(Explain.build(case))],
+            components=[Explain.build(case)],
         )
 
 
@@ -54,7 +53,7 @@ class Explain(components.Button[Case]):
     state_type = Case
 
     @override
-    async def click(self, context: interactions.Context, state: Case) -> None:
+    async def click(self, context: plugins.Context, state: Case) -> None:
         await context.open_form(Reason.build(state))
 
 
@@ -73,7 +72,7 @@ class Reason(components.Form[Case]):
         self.reports = reports
 
     @override
-    async def submit(self, context: interactions.Context, state: Case) -> None:
+    async def submit(self, context: plugins.Context, state: Case) -> None:
         self.reports.open_reports += 1
         await context.update(f"<@{state.member_id}> was reported: {self.text}")
 
@@ -103,7 +102,7 @@ class Reports(plugins.Plugin):
         if not event.author.bot:
             self.messages_seen += 1
 
-    @tasks.every(datetime.timedelta(hours=1))
+    @tasks.every(hours=1)
     async def remind(self) -> None:
         """Writes into the log how much there is to do."""
         _log.info(

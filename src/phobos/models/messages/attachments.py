@@ -7,6 +7,7 @@ import msgspec
 
 from phobos.models.applications import applications
 from phobos.models.basics import unique
+from phobos.models.messages import attachment_actions
 from phobos.models.users import users
 
 _SPOILER_NAME = "SPOILER_"
@@ -40,7 +41,12 @@ _SENSITIVE = (
 )
 
 
-class Attachment(unique.Unique, frozen=True, kw_only=True):
+class Attachment(
+    attachment_actions.AttachmentActions,
+    unique.Unique,
+    frozen=True,
+    kw_only=True,
+):
     """A file on a message, or one from a command or a form."""
 
     filename: str = ""

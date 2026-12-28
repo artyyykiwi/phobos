@@ -243,11 +243,7 @@ async def test_the_command_of_an_activity_goes_back_as_it_was(
 
     await rest.set_commands(APP, [play])
 
-    # A bot sends permissions as a number, and Discord as text.
-    assert discord.commands == [
-        play,
-        launch | {"default_member_permissions": 0},
-    ]
+    assert discord.commands == [play, launch]
     assert [call.method for call in discord.calls] == ["PUT", "GET", "PUT"]
 
 
@@ -354,7 +350,7 @@ async def test_request_reaches_every_call(discord, rest) -> None:
         "POST",
         "/guilds/1/stickers",
         json={"name": "cat"},
-        files={"file": layouts.File(name="cat.png", data=b"1")},
+        files={"file": layouts.File(name="cat.png", data=b"\x89PNG")},
     )
 
     assert empty == b""
@@ -455,6 +451,59 @@ async def test_an_answer_can_be_deleted_also_twice(discord, rest) -> None:
     assert discord.answers["one-time"]["message"] is None
     assert [call.method for call in discord.calls[1:]] == ["DELETE"] * 2
     assert discord.calls[1].path == "/webhooks/9/one-time/messages/@original"
+
+
+async def test_each_answer_can_be_read_and_deleted_alone(
+    discord, rest
+) -> None:
+    await rest.create_answer(1, ONE_TIME, 4, "One")
+    extra = await rest.send_follow_up(APP, ONE_TIME, "Two", private=True)
+
+    first = await rest.get_answer(APP, ONE_TIME)
+    second = await rest.get_answer(APP, ONE_TIME, message_id=extra.id)
+    assert (first.content, second.content) == ("One", "Two")
+    await rest.delete_answer(APP, ONE_TIME, message_id=extra.id)
+    assert discord.channels[0] == []
+    assert discord.answers["one-time"]["message"]["content"] == "One"
+    for call in (rest.get_answer, rest.edit_answer):
+        words = ("Three",) if call == rest.edit_answer else ()
+        with pytest.raises(errors.NotFoundError):
+            await call(APP, ONE_TIME, *words, message_id=extra.id)
+
+    place = "/webhooks/9/one-time/messages"
+    assert [(call.method, call.path) for call in discord.calls[2:5]] == [
+        ("GET", f"{place}/@original"),
+        ("GET", f"{place}/{extra.id}"),
+        ("DELETE", f"{place}/{extra.id}"),
+    ]
+    # The token of the bot has no business there.
+    assert not any("Authorization" in call.headers for call in discord.calls)
+
+
+async def test_the_end_of_an_interaction_says_nothing_about_the_bot(
+    discord, rest
+) -> None:
+    await rest.create_answer(1, ONE_TIME, 4, "One")
+    discord.ended.add("one-time")
+
+    for call in (
+        rest.get_answer(APP, ONE_TIME),
+        rest.get_answer(APP, ONE_TIME, message_id=7),
+        rest.edit_answer(APP, ONE_TIME, "Two"),
+        rest.delete_answer(APP, ONE_TIME),
+        rest.delete_answer(APP, ONE_TIME, message_id=7),
+        rest.send_follow_up(APP, ONE_TIME, "Two"),
+    ):
+        with pytest.raises(errors.UnauthorizedError) as caught:
+            await call
+        text = str(caught.value)
+        assert (caught.value.status, caught.value.code) == (401, 50027)
+        assert "works for 15 minutes" in text
+        assert "RESTClient.send" in text
+        assert "one-time" not in text
+
+    # After a 401 for the bot, every other call would be refused here.
+    await rest.send(5, "Still here")
 
 
 async def test_every_kind_of_first_answer(discord, rest) -> None:
@@ -862,6 +911,48 @@ async def test_an_error_has_the_status_code_and_text(
     assert len(discord.calls) == 1
 
 
+@pytest.mark.parametrize(
+    ("status", "code", "advice"),
+    [
+        (403, 50001, "needs the permission VIEW_CHANNEL"),
+        (403, 50005, "only its own messages"),
+        (403, 50007, "No permission of the bot changes that"),
+        (403, 50278, "share no server with it"),
+        (403, 50013, "must also stand above them"),
+        (400, 50034, "one by one"),
+        (403, 40001, "Give the bot the permission that this needs."),
+        (404, 10003, ""),
+        (400, 50035, ""),
+    ],
+)
+async def test_an_error_says_what_helps(
+    status, code, advice, discord, rest
+) -> None:
+    discord.refuse_next(status, code, "No")
+
+    with pytest.raises(errors.HTTPError) as caught:
+        await rest.send_message(5, "x")
+
+    assert advice in caught.value.advice
+    assert bool(caught.value.advice) == bool(advice)
+    assert str(caught.value).endswith(f"No. {caught.value.advice}".strip())
+    # Nobody should look for a switch that is not there.
+    if code in {50005, 50007, 50278}:
+        assert "Give the bot" not in str(caught.value)
+
+
+async def test_trouble_at_discord_gets_no_advice_about_the_bot(
+    discord, rest, monkeypatch
+) -> None:
+    monkeypatch.setattr("phobos.restful.transport.PAUSES", ())
+    discord.refuse_next(500, 50001, "No")
+
+    with pytest.raises(errors.ServerError) as caught:
+        await rest.send_message(5, "x")
+
+    assert caught.value.advice == errors.ServerError.advice
+
+
 async def test_a_null_in_an_error_hides_nothing_else(discord, rest) -> None:
     refused = fake_rest.RefusedError(400, 0, "")
     refused.body = {"message": "Unknown Message", "code": None, "global": None}
@@ -1019,7 +1110,9 @@ async def test_what_could_happen_twice_is_not_tried_again(
 ) -> None:
     discord.fail_next(after=True)
     with pytest.raises(errors.ServerError):
-        await rest.request(method, "/channels/5/messages", json={"content": 1})
+        await rest.request(
+            method, "/channels/5/messages", json={"content": "Hi"}
+        )
 
     await rest.create_answer(1, ONE_TIME, 5)
     discord.drop_next(after=True)

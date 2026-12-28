@@ -8,6 +8,7 @@ from typing import Final
 
 from phobos import errors
 from phobos import models
+from phobos.restful import values
 from phobos.restful.methods import commands
 
 _LEFT_OUT: Final = 50_240
@@ -31,9 +32,9 @@ async def replace_commands(
     Raises:
         errors.HTTPError: Discord refused the commands.
     """
-    path = f"/applications/{application_id:d}/commands"
+    path = f"/applications/{values.number(application_id)}/commands"
     try:
-        await client.request("PUT", path, json=payload)
+        await client.request("PUT", path, json=values.permissions(payload))
     except errors.HTTPError as error:
         if error.code != _LEFT_OUT:
             raise
@@ -50,4 +51,5 @@ async def replace_commands(
         ]
         if not kept:
             raise
-        await client.request("PUT", path, json=[*payload, *kept])
+        together = values.permissions([*payload, *kept])
+        await client.request("PUT", path, json=together)

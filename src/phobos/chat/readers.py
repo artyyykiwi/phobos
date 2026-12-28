@@ -1,10 +1,10 @@
 """Finds commands in chat messages."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Coroutine, Sequence
 import inspect
 import logging
 import textwrap
-from typing import Final, override
+from typing import Any, Final, override
 
 import msgspec
 
@@ -15,6 +15,7 @@ from phobos import events
 from phobos import interactions
 from phobos import listeners
 from phobos import models
+from phobos.chat import answers
 from phobos.chat import contexts
 from phobos.chat import places
 from phobos.chat import reading
@@ -54,7 +55,7 @@ class ChatReader(listeners.Listener):
     def __init__(
         self,
         registry: commands.CommandRegistry,
-        rest: contexts.ChatCalls,
+        rest: answers.ChatCalls,
         *,
         prefix: Prefix = (),
     ) -> None:
@@ -176,43 +177,77 @@ class ChatReader(listeners.Listener):
     ) -> None:
         """Runs the command, or explains how to write it."""
         context = self.build_context(event)
-        if isinstance(found, commands.FoundGroup):
-            name = order.opening + " ".join(found.path)
-            names = ", ".join(found.names)
-            await self._explain(
-                f"`{name}` needs one of these after it: {names}.",
-                found,
-                context,
-            )
-            return
-        size = len(found.path)
-        text = "".join(order.text.split(maxsplit=size)[size:])
-        options = found.command.options
-        # What the command itself refuses goes the same way.
-        context.is_private = found.command.ephemeral
+        if isinstance(context, contexts.ChatContext) and self.user:
+            # Here, so that nobody forgets it in a `build_context`.
+            context.meet_bot(self.user.id)
+        if not isinstance(found, commands.FoundGroup):
+            # What the command itself refuses goes the same way.
+            context.is_private = found.command.ephemeral
         try:
-            values = reading.read_all(
-                options, text, event.attachments, event.mentions
-            )
-            await interactions.perform(
-                places.check_channels(values, event, self._rest)
-            )
+            if found.is_nsfw:
+                await interactions.perform(places.check_age(event, self._rest))
+            if isinstance(found, commands.FoundGroup):
+                name = order.opening + " ".join(found.path)
+                names = ", ".join(found.names)
+                raise errors.BadValueError(
+                    f"`{name}` needs one of these after it: {names}."
+                )
+            values = await self._read(order, found, event)
         except errors.BadValueError as refusal:
-            usage = order.opening + reading.write_usage(found.path, options)
-            await self._explain(f"{refusal} Usage: `{usage}`", found, context)
+            await self._explain(str(refusal), found, context)
         except Exception as error:  # `ChatCalls` can be any object.
+            # This also tells the person what `check_age` refuses.
             await self._refuse(error, found, context)
         else:
             await self._registry.run(found, context, values)
 
+    async def _read(
+        self,
+        order: _Order,
+        found: commands.FoundCommand[commands.Command],
+        event: events.MessageCreate,
+    ) -> dict[str, Any]:
+        """Returns the values for the options.
+
+        Raises:
+            errors.BadValueError: One of them is wrong. The text also
+                says how to write the command.
+        """
+        size = len(found.path)
+        text = "".join(order.text.split(maxsplit=size)[size:])
+        options = found.command.options
+        try:
+            values = reading.read_all(
+                options, text, event.attachments, event.mentions
+            )
+            return await interactions.perform(
+                places.find_things(options, values, event, self._rest)
+            )
+        except errors.BadValueError as refusal:
+            usage = order.opening + reading.write_usage(found.path, options)
+            raise errors.BadValueError(f"{refusal} Usage: `{usage}`") from None
+
     async def _explain(
         self, text: str, found: _Found, context: interactions.Context
     ) -> None:
-        """Tells the person what is wrong, if the command is on here."""
+        """Tells the person what is wrong, if they may use it here.
+
+        The text says what there is and what it takes. So whoever may
+        not use it reads only that. This is no use, so no cooldown
+        starts.
+        """
         # The problem comes first, so the end can go. This also shortens
         # all the space that someone wrote after the prefix.
         short = textwrap.shorten(text, _LONGEST_ANSWER, placeholder=" ...")
-        await self._refuse(errors.BadValueError(short), found, context)
+
+        async def explain() -> None:
+            found.check_server(context)
+            # A check can need what a plugin has opened.
+            async with found.track_suggestions(context):
+                await found.check(context, is_use=False)
+            raise errors.BadValueError(short)
+
+        await self._supervise(explain, found, context)
 
     async def _refuse(
         self, problem: Exception, found: _Found, context: interactions.Context
@@ -226,8 +261,17 @@ class ChatReader(listeners.Listener):
             found.check_server(context)
             raise problem
 
+        await self._supervise(refuse, found, context)
+
+    async def _supervise(
+        self,
+        work: Callable[[], Coroutine[Any, Any, None]],
+        found: _Found,
+        context: interactions.Context,
+    ) -> None:
+        """Does the work, and tells the person what it raises."""
         await self._supervisor.run(
-            refuse, context, name=f"!{' '.join(found.path)}"
+            work, context, name=f"!{' '.join(found.path)}"
         )
 
 

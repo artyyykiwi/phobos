@@ -1,18 +1,24 @@
-"""Menus, where people pick from a list."""
+"""Menus, where people pick from a list, as classes or functions."""
 
 import abc
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Coroutine, Mapping, Sequence
 import enum
-from typing import Final, override
+import typing
+from typing import Any, Concatenate, Final, Unpack, overload, override
 
 import msgspec
 
+from phobos import callables
 from phobos import errors
 from phobos import events
+from phobos import hooks as hooks_lib
 from phobos import interactions
 from phobos import models
-from phobos import options as options_lib
+from phobos import signatures
 from phobos.components import base
+from phobos.components import carrying
+from phobos.components import choices as choices_lib
+from phobos.components import states
 
 
 class MenuKind(enum.IntEnum):
@@ -28,6 +34,44 @@ class MenuKind(enum.IntEnum):
 
     CHANNEL = 8
 
+
+type _Pick[T] = Callable[
+    Concatenate[interactions.Context, list[T], ...],
+    Coroutine[Any, Any, object],
+]
+type _StatePick[S, T] = Callable[
+    Concatenate[interactions.Context, S, list[T], ...],
+    Coroutine[Any, Any, object],
+]
+
+type PickFunction = (
+    _Pick[str]
+    | _Pick[models.User]
+    | _Pick[models.Role]
+    | _Pick[models.Channel]
+)
+"""An `async def` that takes the context and what somebody picked.
+
+Shared values can follow. The type of the list, such as `list[str]` or
+`list[models.User]`, says what the menu offers. `Sequence[str]` is fine
+too.
+"""
+
+type StatePickFunction[S] = (
+    _StatePick[S, str]
+    | _StatePick[S, models.User]
+    | _StatePick[S, models.Role]
+    | _StatePick[S, models.Channel]
+)
+"""The same with a state between the context and the list."""
+
+_KINDS: Final[Mapping[object, MenuKind]] = {
+    str: MenuKind.TEXT,
+    models.User: MenuKind.USER,
+    models.Role: MenuKind.ROLE,
+    models.Channel: MenuKind.CHANNEL,
+}
+"""What the type in the list of a function stands for."""
 
 _FILLED: Final[Mapping[MenuKind, type[models.SelectMenu]]] = {
     MenuKind.USER: models.UserSelect,
@@ -45,15 +89,17 @@ class Menu[S: models.Model](base.StatefulComponent[S]):
     """A menu. `build` makes one for a message."""
 
     type_name = "menu"
+    setting_advice = base.ADVICE_WITH_OWNER
 
     kind: MenuKind = MenuKind.TEXT
     """What people pick. Discord fills every other kind by itself."""
 
-    choices: options_lib.Choices[str] = ()
+    choices: choices_lib.MenuChoices = ()
     """Up to 25, such as `{"Red": "r"}`. `pick` gets the `"r"`.
 
-    Leave it out if they are different each time, and give them to
-    `build`.
+    For a description or an emoji, put `models.SelectOption` objects
+    into a list. Leave `choices` out if they are different each time,
+    and give them to `build`.
     """
 
     placeholder: str = ""
@@ -62,6 +108,9 @@ class Menu[S: models.Model](base.StatefulComponent[S]):
     min_values: int = 1
     max_values: int = 1
     """How many they can pick, up to 25."""
+
+    channel_types: Sequence[models.ChannelType] = ()
+    """Which channels to offer, for `MenuKind.CHANNEL`. Empty is all."""
 
     users: Sequence[models.User] = ()
     """In `pick`, the people that someone picked."""
@@ -74,7 +123,7 @@ class Menu[S: models.Model](base.StatefulComponent[S]):
 
     @abc.abstractmethod
     async def pick(
-        self, context: interactions.Context, state: S, values: Sequence[str]
+        self, context: interactions.Context, state: S, values: list[str]
     ) -> None:
         """Does the work. `context.update` changes the message.
 
@@ -86,38 +135,66 @@ class Menu[S: models.Model](base.StatefulComponent[S]):
                 are the IDs, and `self.users` and so on have the rest.
         """
 
+    @overload
     @classmethod
     def build(
-        cls, state: S, *, choices: options_lib.Choices[str] | None = None
+        cls: "type[Menu[states.Empty]]",
+        state: states.Empty = ...,
+        *,
+        choices: choices_lib.MenuChoices | None = ...,
+        only_for: carrying.Owner = ...,
+    ) -> models.SelectMenu: ...
+    @overload
+    @classmethod
+    def build(
+        cls,
+        state: S,
+        *,
+        choices: choices_lib.MenuChoices | None = ...,
+        only_for: carrying.Owner = ...,
+    ) -> models.SelectMenu: ...
+    @classmethod
+    def build(
+        cls,
+        state: Any = None,
+        *,
+        choices: choices_lib.MenuChoices | None = None,
+        only_for: carrying.Owner = msgspec.UNSET,
     ) -> models.SelectMenu:
-        """Makes a menu for a message. It needs a `layouts.row` alone.
+        """Makes a menu for a message. It stands alone in its row.
 
         Args:
-            state: What `pick` gets.
+            state: What `pick` gets. Leave it out if the menu carries
+                none.
             choices: What to pick from, if the class does not say it.
+            only_for: The only person who may pick: a user, a member or
+                an ID. Everybody else reads "This is not for you.", and
+                no code runs. Without it, everybody who sees the menu
+                can use it. It takes 11 of the 100 characters that the
+                name and the state have together.
 
         Raises:
             errors.PayloadTooLargeError: The state is too large.
             errors.ComponentError: A value cannot travel in it, it is
-                not clear what people can pick, or there are fewer
-                choices than `min_values`.
+                not clear what people can pick, there are fewer choices
+                than `min_values`, or `only_for` is no person.
         """
         if choices is not None and cls.choices:
             raise errors.ComponentError(
                 f"The menu {cls.name!r} has its choices already. Remove "
                 "them here, or in the class."
             )
-        custom_id = base.pack(cls, state, cls.state_type)
+        custom_id = carrying.pack(
+            cls, state, cls.state_type, only_for=only_for
+        )
         return cls._draw(custom_id, choices or cls.choices)
 
     @classmethod
     def _draw(
-        cls, custom_id: str, choices: options_lib.Choices[str]
+        cls, custom_id: str, choices: choices_lib.MenuChoices
     ) -> models.SelectMenu:
         try:
-            menu = _begin(
-                cls.kind, choices, least=cls.min_values, most=cls.max_values
-            )
+            menu = cls._begin(choices)
         except ValueError as error:
             raise errors.ComponentError(
                 f"The menu {cls.name!r} cannot work. {error}"
@@ -130,6 +207,49 @@ class Menu[S: models.Model](base.StatefulComponent[S]):
             required=cls.min_values > 0,
         )
 
+    @classmethod
+    def _begin(cls, choices: choices_lib.MenuChoices) -> models.SelectMenu:
+        """Makes a menu that only knows what people can pick.
+
+        Raises:
+            ValueError: The choices are missing, wrong, too many or too
+                few.
+        """
+        least, most = cls.min_values, cls.max_values
+        options = choices_lib.list_options(choices)
+        if cls.channel_types and cls.kind is not MenuKind.CHANNEL:
+            raise ValueError(
+                "Only a menu for channels can have channel_types. Remove "
+                "them, or ask for channels."
+            )
+        if cls.kind in _FILLED:
+            if options:
+                raise ValueError(
+                    "Discord fills this kind of menu, so remove its choices."
+                )
+            menu = _FILLED[cls.kind](max_values=most)
+            if isinstance(menu, models.ChannelSelect):
+                wanted = _list_types(cls.channel_types)
+                return msgspec.structs.replace(menu, channel_types=wanted)
+            return menu
+        if not options:
+            raise ValueError(
+                "It has no choices. Write them into the class, or give them "
+                "to build."
+            )
+        # If `least` itself is wrong, more choices would not help. The
+        # check of the whole menu finds that.
+        if len(options) < least <= min(most, _MOST_CHOICES):
+            raise ValueError(
+                f"People must pick at least {least}, but it offers only "
+                f"{len(options)}. Give it more choices, or lower min_values."
+            )
+        choices_lib.check_defaults(options, most=most)
+        # With choices from a database, there can be fewer.
+        return models.StringSelect(
+            options=options, max_values=min(most, len(options))
+        )
+
     @override
     def fits(self, event: events.InteractionCreate) -> bool:
         return event.data.component_type == models.ComponentType(self.kind)
@@ -138,7 +258,7 @@ class Menu[S: models.Model](base.StatefulComponent[S]):
     async def receive(
         self, context: interactions.Context, event: events.InteractionCreate
     ) -> None:
-        state = base.unpack(self, event.data.custom_id, self.state_type)
+        state = carrying.unpack(self, event.data.custom_id, self.state_type)
         values = event.data.values
         if (
             not self.min_values <= len(values) <= self.max_values
@@ -147,27 +267,40 @@ class Menu[S: models.Model](base.StatefulComponent[S]):
         ):
             raise base.refuse(self, "It does not offer this.")
         found = event.data.resolved
-        self.users = find_picked(values, found.users)
-        self.roles = find_picked(values, found.roles)
-        self.channels = find_picked(values, found.channels)
-        await self.pick(context, state, values)
+        self.users = choices_lib.find_picked(values, found.users)
+        self.roles = choices_lib.find_picked(values, found.roles)
+        self.channels = choices_lib.find_picked(values, found.channels)
+        await self.pick(context, state, list(values))
 
     def _list_offers(self, event: events.InteractionCreate) -> set[str]:
         """Returns every value that the code can get."""
         if self.kind in _FILLED:
             found = event.data.resolved
+            channels = {
+                key: channel
+                for key, channel in found.channels.items()
+                if not self.channel_types or channel.type in self.channel_types
+            }
             return {
                 str(key)
-                for objects in (found.users, found.roles, found.channels)
+                for objects in (found.users, found.roles, channels)
                 for key in objects
             }
-        options = list_options(self.choices) or _find_options(event)
+        options = choices_lib.list_options(
+            self.choices
+        ) or choices_lib.find_options(event)
         return {option.value for option in options}
 
     @override
     def validate(self) -> None:
         super().validate()
         base.check_methods(self, "pick", called_by="receive")
+        base.check_names(
+            self,
+            models.StringSelect,
+            models.ChannelSelect,
+            instead={"custom_id": "name", "options": "choices"},
+        )
         if self.kind not in tuple(MenuKind):
             raise base.mistake(
                 self,
@@ -183,110 +316,155 @@ class Menu[S: models.Model](base.StatefulComponent[S]):
         base.check_look(self, self._draw(self.name, choices))
 
 
-def _begin(
-    kind: MenuKind,
-    choices: options_lib.Choices[str],
+class FunctionMenu[S: models.Model](base.FunctionComponent[S], Menu[S]):
+    """A menu made of a function. `components.menu` makes one."""
+
+    def __init__(
+        self, function: signatures.Function, settings: hooks_lib.BaseSettings
+    ) -> None:
+        """Reads the function.
+
+        Raises:
+            errors.SignatureError: Phobos could not call the function,
+                or it wants another state.
+        """
+        super().__init__(function, settings, more=(list,))
+
+    @override
+    async def pick(
+        self, context: interactions.Context, state: S, values: list[str]
+    ) -> None:
+        picked: Mapping[MenuKind, Sequence[object]] = {
+            MenuKind.USER: self.users,
+            MenuKind.ROLE: self.roles,
+            MenuKind.CHANNEL: self.channels,
+        }
+        await self._call_function(
+            context, state, list(picked.get(self.kind, values))
+        )
+
+
+@overload
+def menu(
+    name: str,
+    placeholder: str = "",
+    state_type: None = None,
     *,
-    least: int,
-    most: int,
-) -> models.SelectMenu:
-    """Makes a menu that only knows what people can pick.
+    choices: choices_lib.MenuChoices = (),
+    min_values: int = 1,
+    max_values: int = 1,
+    channel_types: Sequence[models.ChannelType] = (),
+    **settings: Unpack[hooks_lib.BaseSettings],
+) -> Callable[[PickFunction], FunctionMenu[states.Empty]]: ...
+@overload
+def menu[S: models.Model](
+    name: str,
+    placeholder: str,
+    state_type: type[S],
+    *,
+    choices: choices_lib.MenuChoices = (),
+    min_values: int = 1,
+    max_values: int = 1,
+    channel_types: Sequence[models.ChannelType] = (),
+    **settings: Unpack[hooks_lib.BaseSettings],
+) -> Callable[[StatePickFunction[S]], FunctionMenu[S]]: ...
+def menu(
+    name: str,
+    placeholder: str = "",
+    state_type: type[Any] | None = None,
+    *,
+    choices: choices_lib.MenuChoices = (),
+    min_values: int = 1,
+    max_values: int = 1,
+    channel_types: Sequence[models.ChannelType] = (),
+    **settings: Unpack[hooks_lib.BaseSettings],
+) -> Callable[[signatures.Function], FunctionMenu[Any]]:
+    """Makes a menu of the function below it.
 
-    Raises:
-        ValueError: The choices are missing, wrong, too many or too few.
-    """
-    options = list_options(choices)
-    if kind in _FILLED:
-        if options:
-            raise ValueError(
-                "Discord fills this kind of menu, so remove its choices."
-            )
-        return _FILLED[kind](max_values=most)
-    if not options:
-        raise ValueError(
-            "It has no choices. Write them into the class, or give them to "
-            "build."
-        )
-    # If `least` itself is wrong, more choices would not help. The check
-    # of the whole menu finds that.
-    if len(options) < least <= min(most, _MOST_CHOICES):
-        raise ValueError(
-            f"People must pick at least {least}, but it offers only "
-            f"{len(options)}. Give it more choices, or lower min_values."
-        )
-    # With choices from a database, there can be fewer.
-    return models.StringSelect(
-        options=options, max_values=min(most, len(options))
-    )
+        @components.menu("color", "Pick one", choices=["Red", "Blue"])
+        async def color(
+            context: interactions.Context, picked: list[str]
+        ) -> None: ...
 
-
-def list_options(
-    choices: options_lib.Choices[str],
-) -> tuple[models.SelectOption, ...]:
-    """Turns `{"Red": "r"}` or `["red"]` into the lines of a menu.
-
-    Raises:
-        ValueError: These are no choices.
-    """
-    found = options_lib.choices_from(choices) if _is_list(choices) else None
-    # Type checkers find this too, but not everybody has one.
-    if found is None or not all(
-        _is_text(choice.name) and _is_text(choice.value) for choice in found
-    ):
-        raise ValueError(
-            'choices must be a list of texts, or a dict such as {"Red": "r"}.'
-        )
-    return tuple(
-        models.SelectOption(label=choice.name, value=choice.value)
-        for choice in found
-    )
-
-
-def find_picked[T](
-    values: Iterable[str], found: Mapping[models.Snowflake, T]
-) -> tuple[T, ...]:
-    """Returns what belongs to some IDs, in the order of the person.
+    The type of the list says what people pick: `list[str]` for your
+    own choices, and `models.User`, `models.Role` or `models.Channel` in
+    the place of `str` for a menu that Discord fills. For people and
+    roles in one menu, write a class. This does not add it anywhere. The
+    `menu` of a bot or a plugin does that too.
 
     Args:
-        values: The IDs. What is not there stays out of the result.
-        found: The objects behind them. Discord promises no order.
+        name: Comes back with each click. People never see it.
+        placeholder: What people read before they pick.
+        state_type: The class of the state. The function then gets the
+            state before the list. Without it, the menu carries none.
+        choices: What people can pick. See `Menu.choices`.
+        min_values: How many they must pick.
+        max_values: How many they can pick, up to 25.
+        channel_types: Which channels to offer. Empty means all.
+        **settings: See `hooks.BaseSettings`.
+
+    Raises:
+        errors.SignatureError: Phobos could not call the function, or it
+            wants something that no menu can give.
     """
-    known = {str(key): each for key, each in found.items()}
-    return tuple(known[value] for value in values if value in known)
+    state = (state_type or states.Empty, state_type is not None)
+    look = (name, placeholder, choices, min_values, max_values)
+    channels, place = channel_types, 1 if state_type is None else 2
+
+    def make(function: signatures.Function) -> FunctionMenu[Any]:
+        class Made(FunctionMenu[Any]):
+            """`build` looks at the class, so each one has its own."""
+
+            state_type, _takes_state = state
+            name, placeholder, choices, min_values, max_values = look
+            channel_types = channels
+            kind = _read_kind(function, place=place)
+
+        return Made(function, settings)
+
+    return make
 
 
-def _is_list(value: object) -> bool:
-    """Whether this is a list or a `dict`. A text alone is neither."""
-    return isinstance(value, Sequence | Mapping) and not isinstance(value, str)
+def _read_kind(function: signatures.Function, *, place: int) -> MenuKind:
+    """Finds out what a function wants people to pick.
 
+    Args:
+        function: What stands below the decorator.
+        place: Which of its parameters gets the list.
 
-def _is_text(value: object) -> bool:
-    return isinstance(value, str)
-
-
-def _find_options(
-    event: events.InteractionCreate,
-) -> tuple[models.SelectOption, ...]:
-    """Returns what the menu in the message offers.
-
-    The message comes from Discord, so nobody could change it.
+    Raises:
+        errors.SignatureError: No menu can give this.
     """
-    if event.message is not None:
-        for part in _flatten(event.message.components):
-            if (
-                isinstance(part, models.StringSelect)
-                and part.custom_id == event.data.custom_id
-            ):
-                return part.options
-    return ()
+    parameters = signatures.read_parameters(function)
+    for parameter in parameters[place : place + 1]:
+        # With only one class in the brackets, this finds nothing in a
+        # `tuple[str, ...]` or in a list without brackets.
+        inside = typing.get_args(parameter.type)
+        if len(inside) == 1 and inside[0] in _KINDS:
+            return _KINDS[inside[0]]
+        if place == 1 and base.is_model(parameter.type):
+            base.check_no_state(function)
+    before = "the context" if place == 1 else "the context and the state"
+    raise errors.SignatureError(
+        f"{callables.get_name(function)}: a menu gives a list of what "
+        f"somebody picked. Write picked: list[str] after {before}, or "
+        "models.User, models.Role or models.Channel in the place of str."
+    )
 
 
-def _flatten(parts: Iterable[models.Component]) -> Iterator[models.Component]:
-    """Returns every part that a menu can be or stand in."""
-    for part in parts:
-        yield part
-        if isinstance(part, models.ActionRow | models.Container):
-            yield from _flatten(part.components)
-        elif isinstance(part, models.Collapsible):
-            for item in part.items:
-                yield from _flatten(item.components)
+def _list_types(channel_types: object) -> tuple[models.ChannelType, ...]:
+    """Refuses what is no list of kinds of channels.
+
+    Raises:
+        ValueError: The text says what to write.
+    """
+    listed = channel_types if choices_lib.is_list(channel_types) else [None]
+    found = tuple(
+        each for each in listed if isinstance(each, models.ChannelType)
+    )
+    if len(found) < len(listed):
+        raise ValueError(
+            "channel_types must be a list, such as "
+            "[models.ChannelType.GUILD_TEXT]."
+        )
+    return found

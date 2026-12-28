@@ -5,16 +5,13 @@ A [`bot.Bot`][phobos.bot.Bot] is your whole bot in one object. It connects to Di
 ## The smallest bot
 
 ```python title="bot.py"
-import os
-
 from phobos import bot
-from phobos import interactions
 
-app = bot.Bot(os.environ["DISCORD_TOKEN"])
+app = bot.Bot()
 
 
 @app.command()
-async def ping(context: interactions.Context) -> None:
+async def ping(context: bot.Context) -> None:
     """Check that the bot is awake."""
     await context.respond("Pong!")
 
@@ -30,7 +27,9 @@ Every bot has these three steps:
 
 The name `app` is free, but all pages here use it. The name `bot` is taken already, because it is the part that you import.
 
-The token comes from an environment variable, and not from the file. [Your first bot](../tutorial/first-bot.md#7-start-it) shows how to set it.
+The token comes from the environment variable `DISCORD_TOKEN`, and not from the file. [Your first bot](../tutorial/first-bot.md#7-start-it) shows how to set it. If your variable has another name, pass the token on: `bot.Bot(os.environ["MOON_TOKEN"])`.
+
+`bot.Context` is the same class as `interactions.Context`. So a small bot needs only one import.
 
 ## What you can choose
 
@@ -38,7 +37,6 @@ All settings have a good default. You write only what you want to change:
 
 ```python
 app = bot.Bot(
-    os.environ["DISCORD_TOKEN"],
     intents=intents.UNPRIVILEGED | intents.Intents.MESSAGE_CONTENT,
     prefix="!",
 )
@@ -47,6 +45,8 @@ app = bot.Bot(
 | Setting | What it does | Without it |
 | --- | --- | --- |
 | `intents` | which events Discord sends you, see [Intents](intents.md) | all that need no permission |
+| `presence` | [what people see below the name](#show-what-the-bot-is-doing) | the bot is online, and does nothing |
+| `cache` | what the bot remembers, see [Cache](cache.md) | nothing |
 | `prefix` | makes your commands work in messages such as `!ping`, see [Chat commands](chat-commands.md) | only slash commands |
 | `checks`, `hooks` | run for every command, button and form, see [Permissions and checks](permissions-and-checks.md) | none |
 | `logs` | how much the log shows | `"INFO"` |
@@ -62,9 +62,13 @@ You add things with the methods of `app`: `listen`, `command`, `button`, `every`
 | --- | --- | --- |
 | hear an event | `@app.listen()`, `app.add_listener(...)`, `app.subscribe(...)` | [Events](events.md) |
 | add a command | `@app.command()`, `@app.user_command(...)`, `@app.message_command(...)`, `app.add(...)` | [Commands](commands.md) |
-| answer a button or a form | `@app.button(...)`, `@app.form(...)`, `app.add_component(...)` | [Buttons, menus and forms](components.md) |
+| answer a button or a form | `@app.button(...)`, `@app.menu(...)`, `@app.form(...)`, `app.add_component(...)` | [Buttons, menus and forms](components.md) |
 | do something again and again | `@app.every(...)`, `@app.daily(...)`, `@app.scheduled(...)`, `app.add_timer(...)` | [Timers](timers.md) |
 | give your functions a database | `app.share(...)` | [Shared values](shared-values.md) |
+| wait for one event, or for several | `app.wait_for(...)`, `app.stream(...)` | [Events](events.md#wait-for-the-next-event) |
+| do something in the background | `app.spawn(...)` | [below](#do-something-in-the-background) |
+| play a song in a call | `app.join_call(...)` | [Voice](voice.md) |
+| put commands into a group | `app.group(...)`, `app.add(...)` | [Commands](commands.md) |
 | answer when a command fails | `@app.handles_errors` | [Errors and logging](errors-and-logging.md#handle-an-error-yourself) |
 
 `app.subscribe` and all methods with `add` in their name return a function. Call it, and the thing is gone again.
@@ -76,11 +80,13 @@ The parts of the bot are attributes. You need them inside your functions:
 | `app.rest` | all calls that you can make to Discord, see [REST calls](rest.md) |
 | `app.me` | the user account of the bot itself |
 | `app.gateway` | the connection that brings the events. It also changes the status of the bot |
-| `app.dispatcher` | gives the events to your functions, and can [wait for one](events.md#wait-for-the-next-event) |
+| `app.latency` | how many seconds Discord needs for an answer on this connection. It is `nan`, which means "not a number", until the first one has come |
+| `app.is_connected` | whether the connection stands right now |
+| `app.dispatcher` | gives the events to your functions |
 | `app.commands`, `app.components` | every command, button and form of the bot |
 | `app.plugins` | loads and unloads [plugins](plugins.md) |
 
-This timer writes into a channel. No event is there that could answer, so it uses `app.rest`:
+This timer writes into a channel. Nobody has asked for anything, so there is no `context`, and it uses `app.rest`:
 
 ```python
 NEWS_ID = 1100000000000000000  # The ID of a channel of yours.
@@ -91,16 +97,34 @@ async def greet() -> None:
     await app.rest.send_message(NEWS_ID, "Good morning.")
 ```
 
+## Do something in the background
+
+A command that waits for ten minutes is no problem, because everything else goes on. But sometimes the work should go on after the command, or start later. `app.spawn` runs it beside everything else:
+
+```python
+async def wake(person: models.User) -> None:
+    await person.send("Wake up!")
+
+
+@app.command()
+async def nap(context: bot.Context) -> None:
+    """Sleep for 20 minutes."""
+    app.spawn(wake(context.user), after=20 * 60)
+    await context.respond("Sleep well.")
+```
+
+`after` is a number of seconds or a `datetime.timedelta`. Without it, the work starts at once. An error goes to the log, and when the bot ends, the work is cancelled. It is only in memory, so a restart forgets it. For everything longer, [write it down](timers.md#once-but-later).
+
+In a plugin, take [`scope.spawn`](plugins.md#open-something-and-close-it-again). Then the work also ends when the plugin unloads.
+
 ## Do something before it connects
 
 A bot often has to load plugins or open a database first. Give `app.run` a function for that:
 
 ```python title="bot.py"
-import os
-
 from phobos import bot
 
-app = bot.Bot(os.environ["DISCORD_TOKEN"])
+app = bot.Bot()
 
 
 async def prepare() -> None:
@@ -115,27 +139,33 @@ app.run(prepare)
 
 In `prepare`, `app.rest` works already. `app.me` does not, because Discord sends the account of the bot only after it has connected.
 
+For something that needs the servers, take the event [`bot.Started`][phobos.bot.Started]. It comes once, when the bot is online and knows where it is:
+
+```python
+@app.listen()
+async def count_servers(event: bot.Started) -> None:
+    print(f"Online in {len(event.guild_ids)} servers")
+```
+
 ## Run it inside a program of your own
 
 `app.run()` starts an event loop, which is the thing that runs all `async` code. If your program has a loop already, or if you want an `async with` around the bot, use `await app.start()`:
 
 ```python title="bot.py"
 import asyncio
-import os
 
 import aiohttp
 
 from phobos import bot
-from phobos import interactions
 from phobos import logs
 from phobos import shared
 
-app = bot.Bot(os.environ["DISCORD_TOKEN"])
+app = bot.Bot()
 
 
 @app.command()
 async def website(
-    context: interactions.Context,
+    context: bot.Context,
     web: shared.Shared[aiohttp.ClientSession],
 ) -> None:
     """See whether my website works."""
@@ -166,28 +196,29 @@ The session is open as long as the bot runs, and Python closes it afterwards. [S
 | ends calmly after Ctrl+C | yes | yes, with a traceback of Python |
 | ends calmly when the system stops it | yes | no |
 
-To stop a bot that runs with `start`, cancel its task:
+`start` returns when the bot has ended. To end it from your own code, call `app.stop()`:
 
 ```python
 async def run_for_an_hour() -> None:
-    task = asyncio.create_task(app.start())
-    await asyncio.sleep(3600)
-    task.cancel()
-    await asyncio.wait([task])
+    asyncio.get_running_loop().call_later(3600, app.stop)
+    await app.start()
 ```
+
+If you cancel the task in which `start` runs, the bot ends in the same way.
 
 ## What happens at the start
 
 1. Phobos opens the client for REST, and looks for mistakes that it can see without Discord. A function for an event that can never come, or a group without commands: all of them stand in one error, and the bot does not connect.
 2. Your `prepare` runs. After it, Phobos looks again, because a plugin may have brought new commands. From now on, a database that nobody shared is a mistake too.
-3. The [timers](timers.md) start.
+3. The [timers](timers.md) start, also those of plugins.
 4. The bot connects. Discord sends the event `Ready`, and then a `GuildCreate` for each server. (Discord's code calls a server a guild.)
 5. Discord gets your commands. If they change while the bot runs, it gets them again.
+6. All servers have come, so your functions for `bot.Started` run. If a server is missing, the bot does not wait longer than 10 seconds for the next one.
 
 The log shows most of it:
 
 ```text
-2026-12-27 12:31:05 INFO    phobos.bot       Phobos 0.0.3 on Python 3.14.6
+2026-12-27 12:31:05 INFO    phobos.bot       Phobos 0.0.4 on Python 3.14.6
 2026-12-27 12:31:05 INFO    phobos.gateway   Connecting to Discord
 2026-12-27 12:31:06 INFO    phobos.gateway   Connected to Discord
 2026-12-27 12:31:06 INFO    phobos.bot       Online as my-bot in 1 server
@@ -203,93 +234,87 @@ Press Ctrl+C in the terminal. Programs that look after a bot on a server, such a
 1. The timers stop.
 2. The plugins unload, and close what they have opened.
 3. Functions that still work on an event or a command get 5 seconds. After that, Phobos cancels them.
-4. The bot leaves the gateway, and people see it as offline.
-5. The REST client closes.
+4. What you have started with `app.spawn` is cancelled. It gets 5 seconds to clean up.
+5. The bot leaves the gateway, and people see it as offline.
+6. The REST client closes.
 
 Are you in a hurry? Wait a second and press Ctrl+C again. Phobos then cancels everything at once, and some work is not done.
 
 `app.run()` returns after all this. So the line below it is a good place for your own goodbye.
 
-A command can stop the bot too. It sends the program the same signal as Ctrl+C. This one works only for one person:
+A command can stop the bot too, with `app.stop()`. It returns at once, and the command can still finish its work:
 
 ```python
 OWNER_ID = 1100000000000000000  # Your own user ID.
 
 
-@app.command(ephemeral=True)
-async def shutdown(context: interactions.Context) -> None:
+@app.command(ephemeral=True, checks=[hooks.OnlyFor(OWNER_ID)])
+async def shutdown(context: bot.Context) -> None:
     """Stop the bot."""
-    if context.user.id != OWNER_ID:
-        await context.respond("Only my owner can do that.")
-        return
     await context.respond("Good night.")
-    signal.raise_signal(signal.SIGINT)
+    app.stop()
 ```
+
+Do not leave out the [check](permissions-and-checks.md). It answers "This is not for you." to everybody else. Without it, anybody could stop your bot.
 
 A bot object works for one start. If you want to start again in the same program, make a new one.
 
 ## Show what the bot is doing
 
-The colored dot and the text below the name of a bot are its presence. Give the first one to a gateway client:
+The colored dot and the text below the name of a bot are its presence. This is the one from the start:
 
 ```python title="bot.py"
-import os
-
 from phobos import bot
 from phobos import gateway
-from phobos import intents
-from phobos import models
 
-TOKEN = os.environ["DISCORD_TOKEN"]
-chess = models.Activity(name="chess")
-
-app = bot.Bot(
-    TOKEN,
-    gateway_client=gateway.GatewayClient(
-        TOKEN,
-        intents=intents.UNPRIVILEGED,
-        presence=gateway.Presence(activity=chess),
-    ),
-)
+app = bot.Bot(presence=gateway.playing("chess"))
 
 app.run()
 ```
 
-People see "Playing chess". While the bot runs, `update_presence` changes it:
+People see "Playing chess". There is a function for each kind:
+
+| You write | People see |
+| --- | --- |
+| `gateway.playing("chess")` | Playing chess |
+| `gateway.watching("the stars")` | Watching the stars |
+| `gateway.listening("jazz")` | Listening to jazz |
+| `gateway.competing("a race")` | Competing in a race |
+| `gateway.streaming("chess", url="https://www.twitch.tv/...")` | Streaming chess, with a link |
+| `gateway.saying("Taking a break")` | only your text |
+
+While the bot runs, `update_presence` changes it. `status=` is the color of the dot:
 
 ```python
 @app.command()
-async def rest_now(context: interactions.Context) -> None:
+async def rest_now(context: bot.Context) -> None:
     """Let the bot take a break."""
-    text = models.Activity(
-        type=models.ActivityType.CUSTOM, state="Taking a break"
-    )
     await app.gateway.update_presence(
-        gateway.Presence(status=models.Status.IDLE, activity=text)
+        gateway.saying("Taking a break", status=models.Status.IDLE)
     )
     await context.respond("Good idea.")
 ```
 
-The type `CUSTOM` shows only your text, without a word such as "Playing". The reference has [all types][phobos.models.ActivityType] and [all states][phobos.models.Status].
+The reference has [all states][phobos.models.Status]. For the dot alone, write `gateway.Presence(status=models.Status.DND)`. Discord allows 5 changes in 20 seconds. If there are more, Phobos sends only the newest one, a little later.
 
 ## Use a client of your own
 
-The bot makes two clients: `app.gateway` for the events, and `app.rest` for the calls. You can make them yourself and pass them in, as above. This is useful in three cases:
+The bot makes two clients: `app.gateway` for the events, and `app.rest` for the calls. You can make them yourself and pass them in. This is useful in three cases:
 
-- You want a setting that the bot does not have, such as the presence.
+- You want a setting that the bot does not have, such as `compress=False` of the gateway client.
 - Your bot is in very many servers and needs several connections. Then `gateway_client` is a `sharding.ShardedGateway`, see [Sharding](sharding.md).
 - A test should talk to another address.
 
-The intents then belong to the gateway client, so leave them out of the bot. Do not open the clients. The bot opens and closes them.
+The intents and the presence then belong to the gateway client, so leave them out of the bot. Do not open the clients. The bot opens and closes them.
 
 ## The log and the moon
 
 `app.run()` sets up a log in your terminal, and in color if the terminal can show it. You can change both:
 
 ```python
-quiet = bot.Bot(token, logs="WARNING", banner=False)
-everything = bot.Bot(token, logs="DEBUG")
-nothing = bot.Bot(token, logs=None)
+quiet = bot.Bot(logs="WARNING", banner=False)
+everything = bot.Bot(logs="DEBUG")
+nothing = bot.Bot(logs=None)
 ```
 
 The moon appears only in a terminal, and only when Phobos has found no mistake. So it never gets into a file.
@@ -311,11 +336,24 @@ if __name__ == "__main__":
 
 The file still reads the token, also in a test. Any word in `DISCORD_TOKEN` is enough there, because nothing connects.
 
+`app.check()` looks for the same mistakes as `app.run()`, but it never connects. So a test can tell you that the bot would start:
+
+```python
+async def test_the_bot_can_start() -> None:
+    await app.check()
+```
+
+If your bot has a function `prepare`, write `app.check(prepare)`. It really runs, but what it asks of Discord fails, and no timer runs. If it calls `app.stop()`, the check ends without an error. After the check, its plugins are unloaded again.
+
 ## What goes wrong
+
+### `The bot has no token. Set the environment variable DISCORD_TOKEN, or write bot.Bot(token).`
+
+The terminal in which you start the bot does not know the token. Set the variable [in the same terminal](../tutorial/first-bot.md#7-start-it), and start the bot again. Is the token in a file `.env`? Phobos does not read it, but uv does: `uv run --env-file .env bot.py`.
 
 ### `KeyError: 'DISCORD_TOKEN'`
 
-This error is from Python. The terminal in which you start the bot does not know the token. Set the variable [in the same terminal](../tutorial/first-bot.md#7-start-it), and start the bot again.
+This is the same mistake. It looks like this if the file has `os.environ["DISCORD_TOKEN"]` in it, because then the error is from Python.
 
 ### `The token is missing, or it has a space or a line break in it. Check DISCORD_TOKEN.`
 
@@ -328,6 +366,10 @@ It looks like a token, but Discord does not know it. Most of the time somebody h
 ### `This bot has nothing to do. Write app.run() below all handlers and commands, as the last line`
 
 This is a warning in the log. The bot is online, but nothing was added before `app.run()`. Your functions stand below that line, so Python has not reached them yet. Move `app.run()` to the end of the file.
+
+### `app.run() takes the function that prepares the bot, but this is a text.`
+
+You have written the token into `app.run(...)`, as other libraries want it. Phobos wants it one step earlier, in `bot.Bot(token)`.
 
 ### `app.run() starts an event loop, but one runs already.`
 

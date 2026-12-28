@@ -1,6 +1,97 @@
 # Changelog
 
-What is new in each version. Phobos is young, so a new version can also change names. If one does, it stands here.
+What is new in each version.
+
+From 0.0.4 on, no public name goes away without a warning. If a name has to go, Phobos says so for one version first, and it still works in that time. What changes in other ways stands under "Look at your program".
+
+## 0.0.4
+
+This version makes bots shorter to write. No name from 0.0.3 was removed or changed.
+
+**Update soon if one of these fits your bot**
+
+- **A sound file could open other files.** [`audio.open_file`][phobos.audio.open_file] with a path also followed playlists. So if a bot saved a file from a person and played it, that file could play other sounds from the computer of the bot. Now it opens only the file that you name, and playlists such as `.m3u8` no longer play.
+- **Phobos did not read some guards, and said nothing.** With `permissions = ...`, `cooldown = hooks.Cooldown(...)` or `owner_only = True` in the class of a command, everybody could use it. Now this is an error that says what to write, also for groups, buttons, menus, pages and forms. If such a name is for your own code, begin it with an underscore.
+
+**Look at your program**
+
+- **A check that returns `False` now refuses the person.** Before, it let everybody in. Everything that counts as false refuses, such as `0` or an empty list, and the person reads "You may not use this." Only `None` lets people in, because a check without `return` gives that. So look out for `return context.member and ...`, which is `None` in a direct message.
+- A check that forgets an `await` also refuses, and the log says so. Before, it let everybody in.
+- **Two objects for the same person are equal now**, also a `Member` and a `User`. So `old != new` no longer shows that something about a member has changed. Compare the fields, such as `old.roles != new.roles`. And in a `dict` or a `set`, a person is there once for all servers. For one server, use `(guild_id, user.id)` as the key.
+- An object in a text is now its mention: `f"Hello, {user}!"` pings the person, and `f"{channel}"` is a link to the channel. Before, the text showed the whole object. A server gives its name. `repr` still shows everything, but no longer the email address of a user.
+- Permissions have the words of Discord's app now, such as "Manage Server" and "Timeout Members". If you compare such a text in a test, change it.
+- An ID has to be a number everywhere. A text such as `"123"` in a list of IDs worked before, and now the error says to write `int(...)`.
+- A menu in which nobody picked anything gives an empty list and no longer an empty tuple. Write `if not values`.
+- A plugin with a method that has the name of an event, such as `async def on_message`, but no `@listeners.listen()`, does not load any more.
+- The timers of a plugin start only after the bot has passed its check.
+- In a [chat command](guides/chat-commands.md), people who may not use a group or a command no longer read what is in it or how to write it.
+
+These were mistakes before, but nobody told you. Now they are errors that say what to write, most of them before the bot starts:
+
+- Names that Phobos does not read in the class of a command, a group, a button, a menu, pages, a form or a plugin, such as `default_member_permissions`, `custom_id`, `guild_only` in a plugin or `only_for`.
+- A type in the place of an option, such as `who = models.Member`, and a limit in `Annotated` that is no option, such as `range(1, 101)`.
+- `hooks.Needs([...])` with a list, `None` for a setting of a group, and `Mentions(everyone="no")`, which pinged everybody.
+- Pictures of an embed without `https://`, `http://` or `attachment://`, colors above `0xFFFFFF`, and a file that is not made of bytes.
+- A sound of your own that is not made of Opus frames of 20 ms. Before, people heard noise or nothing.
+
+**Look at your own classes**
+
+- Phobos now reads `needs`, `guild_only` and `nsfw` in a command, and `needs` in a button or a form. An option or an attribute with this name needs another one.
+- An attribute of yours with the name of something new, such as `message`, `delete`, `stop`, `group` or `check`, replaces the new one in your class.
+- If your own class extends `layouts.Embed`, `Field`, `File`, `Message` or `Poll` and adds fields, it needs `kw_only=True`.
+- Your own [`models.ModelCalls`][phobos.models.ModelCalls] needs `download` and `get_user_voice_state`. Your own [`chat.ChatCalls`][phobos.chat.ChatCalls] needs `get_user` and `get_guild_role`. Your own [`interactions.AnswerCalls`][phobos.interactions.AnswerCalls] needs `get_answer` before `Answer.fetch_message` works.
+- A `models.GuildJoinRequest` is no `models.Unique` any more, because its `created_at` can be missing.
+- For a damaged file, `audio.open_file` raises only a `ValueError`, and no error of PyAV.
+- Type checkers want new parameters in a class that replaces `RESTClient.send` or `send_message`. And `embed.footer` and `embed.author` can be a text now.
+
+**Easier to write**
+
+- `bot.Bot()` takes the token from the environment variable `DISCORD_TOKEN` by itself. And [`bot.Context`][phobos.interactions.Context] is the context, so one import fewer.
+- Everything that sends takes the parts of a message directly: `await context.respond(card)`, `await channel.send("The map", files=[file])`, `await message.reply(embeds=[card], components=[yes, no])`. Buttons need no row around them.
+- Commands can take whole objects: `who: models.User`, `role: models.Role`, `place: models.Channel` and `how_long: datetime.timedelta`, for which people write `10m` or `2 days`.
+- `needs=permissions.Permissions.BAN_MEMBERS` hides a command from people who may not use it, and refuses them too. `guild_only=True` and `nsfw=True` do the same for places. All three also work for a whole [group](guides/commands.md), which `app.group(...)` makes.
+- Suggestions stand beside their command: `@play.suggests("song")`.
+- Buttons and forms need no state, and [`components.menu`][phobos.components.menu] makes a menu out of a function. `only_for=user` keeps everybody else away from a button.
+- `who == context.user`, `role in member.roles` and `event.emoji == "👍"` do what they say. Before, they were always false.
+- `context.respond` returns the [answer][phobos.interactions.Answer], so you can `edit` and `delete` it.
+- `@app.every(minutes=5, now=True)`, `presence=gateway.playing("chess")`, `member.has_role(role)`, `models.find(roles, name="Helper")`.
+
+**New**
+
+- [`Bot.join_call`][phobos.bot.Bot.join_call] joins a voice channel in one line, and [`voice.Player`][phobos.voice.Player] is the queue for it. Sounds can pause, and their volume can change while they play.
+- [`bot.Bot(cache=...)`][phobos.bot.Bot] feeds the [cache](guides/cache.md) and loads the members by itself. [`Cache.before`][phobos.cache.Cache.before] gives what was there before an edit or a delete, and `voice_states=True` remembers who is in which call.
+- [`bot.Started`][phobos.bot.Started] comes once, when the bot knows all its servers. [`Bot.stop`][phobos.bot.Bot.stop] ends the bot calmly, [`Bot.spawn`][phobos.bot.Bot.spawn] starts a job that ends with it, and [`Bot.check`][phobos.bot.Bot.check] finds mistakes in a test, without a connection.
+- `app.wait_for(events.MessageCreate, author=user, seconds=60)` waits for one event, and `app.stream(...)` for many. `app.latency` and `app.is_connected` say how the connection is.
+- Ready checks: [`hooks.HasRole`][phobos.hooks.HasRole], [`hooks.OnlyFor`][phobos.hooks.OnlyFor], and [`hooks.BotNeeds`][phobos.hooks.BotNeeds] for what the bot itself needs. [`Context.check_rank`][phobos.interactions.Context.check_rank] refuses a moderator who wants to act on somebody above them, and [`Guild.outranks`][phobos.models.Guild.outranks] compares any two members.
+- [`phobos.markdown`](reference/markdown.md) writes times, links and code, splits long texts, and [`markdown.escape`][phobos.markdown.escape] makes a text from people harmless.
+- [`Channel.purge`][phobos.models.Channel.purge], [`Channel.change_permissions`][phobos.models.Channel.change_permissions], `async with channel.typing():`, and `read` and `save` for files and emojis.
+- [`components.StatefulPages`][phobos.components.StatefulPages] are pages about something, such as a search. A form can be filled in already with `build(filled=...)`.
+- Messages can be `silent=True` or have `previews=False`, and a file can be a `spoiler`.
+- A [webhook](guides/webhooks.md) can send under another name and picture for each message.
+- [`testing.click`][phobos.testing.click], [`testing.pick`][phobos.testing.pick] and [`testing.submit`][phobos.testing.submit] use a button, a menu or a form in a test, with all its checks.
+- [Timers](guides/timers.md) can ask for [shared values](guides/shared-values.md), as commands and listeners do.
+- The log says when messages come without their text, because the bot has no intent `MESSAGE_CONTENT`. `app.wait_for` refuses an event that never comes with the intents of the bot.
+- [`testing.FakeContext`][phobos.testing.FakeContext] has roles, ranks and permissions of the bot, so you can test who may do what.
+- Pages for people who come [from discord.js](coming-from-discordjs.md) or [from JDA](coming-from-jda.md), and a guide for [moderation](guides/moderation.md).
+
+**Repaired**
+
+- If Discord does not let the bot do something, the person who asked reads that the bot needs a permission or a higher role, and not only "Something went wrong."
+- Permissions are sent as text, as Discord wants it, and no longer as numbers.
+- Many errors now say what to write, also for the words of other libraries, such as `ephemeral=True` or `permissions=`.
+- An edit that brings an embed shows it, also if the message had `previews=False`. And a message with a sticker can become a [layout](guides/layouts.md).
+- After a private answer that got lost, `context.update` never writes into a public one.
+- `emoji` and `channel_types` in the class of a button or a menu work. They were ignored.
+- `channel.delete_messages` takes any number of messages, also only one.
+- A reason longer than 512 characters is cut, and no longer refused by Discord.
+- A bot that stops during a song ends at once.
+- A voice join and a new presence never wait behind many questions for members.
+- `audio.open_file` and `VoiceClient.play` say what is wrong with something that is no sound. Before, the others heard nothing.
+- A new sticker is sent with the type of its picture. Without it, Discord is said to refuse it.
+- If the bot leaves a voice channel while its line to Discord is dead, it says so again on the next line. Before, it stayed in the channel.
+- A bot that is stopped twice, for example with Ctrl+C, still unloads its plugins.
+- Errors in the log no longer show a message or a text that somebody entered.
+- A quiet bot no longer keeps the last event in its memory, for example the text of a deleted message.
 
 ## 0.0.3
 

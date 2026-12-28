@@ -16,13 +16,18 @@ class RoleMethods(base.Caller):
     async def get_guild_roles(self, guild_id: int) -> list[models.Role]:
         """Returns all roles of a server."""
         return await self._ask(
-            list[models.Role], "GET", f"/guilds/{guild_id:d}/roles"
+            list[models.Role],
+            "GET",
+            f"/guilds/{values.number(guild_id)}/roles",
         )
 
     async def get_guild_role(self, guild_id: int, role_id: int) -> models.Role:
         """Returns one role of a server."""
         return await self._ask(
-            models.Role, "GET", f"/guilds/{guild_id:d}/roles/{role_id:d}"
+            models.Role,
+            "GET",
+            f"/guilds/{values.number(guild_id)}"
+            f"/roles/{values.number(role_id)}",
         )
 
     async def get_guild_role_member_counts(
@@ -35,7 +40,7 @@ class RoleMethods(base.Caller):
         return await self._ask(
             dict[models.Snowflake, int],
             "GET",
-            f"/guilds/{guild_id:d}/roles/member-counts",
+            f"/guilds/{values.number(guild_id)}/roles/member-counts",
         )
 
     async def get_guild_role_permissions(
@@ -49,7 +54,8 @@ class RoleMethods(base.Caller):
             await self._ask(
                 models.ComputedPermissions,
                 "GET",
-                f"/guilds/{guild_id:d}/permissions/role/{role_id:d}",
+                f"/guilds/{values.number(guild_id)}"
+                f"/permissions/role/{values.number(role_id)}",
             )
         ).permissions
 
@@ -59,6 +65,7 @@ class RoleMethods(base.Caller):
         *,
         name: models.Maybe[str] = msgspec.UNSET,
         permissions: models.Maybe[permissions_lib.Permissions] = msgspec.UNSET,
+        color: models.Maybe[int] = msgspec.UNSET,
         colors: models.Maybe[models.RoleColors] = msgspec.UNSET,
         hoist: models.Maybe[bool] = msgspec.UNSET,
         mentionable: models.Maybe[bool] = msgspec.UNSET,
@@ -77,7 +84,8 @@ class RoleMethods(base.Caller):
             name: Up to 100 characters.
             permissions: What it allows. Without this, the same as
                 everyone may do. `Permissions(0)` allows nothing.
-            colors: The color of the names, or several.
+            color: The color of the names, such as `0xE74C3C`.
+            colors: The same for two colors or three.
             hoist: Whether its people have a group of their own in the
                 list.
             mentionable: Whether everyone can mention it.
@@ -85,15 +93,19 @@ class RoleMethods(base.Caller):
                 feature `ROLE_ICONS`.
             unicode_emoji: A normal emoji instead of a picture.
             reason: The text for the server's audit log.
+
+        Raises:
+            ValueError: `color` and `colors` are both there, or one of
+                them is no color.
         """
         return await self._ask(
             models.Role,
             "POST",
-            f"/guilds/{guild_id:d}/roles",
+            f"/guilds/{values.number(guild_id)}/roles",
             json=values.given(
                 name=name,
-                permissions=permissions,
-                colors=colors,
+                permissions=values.permissions(permissions),
+                colors=values.role_colors(color, colors),
                 hoist=hoist,
                 mentionable=mentionable,
                 icon=values.picture(icon),
@@ -111,6 +123,7 @@ class RoleMethods(base.Caller):
         permissions: models.Maybe[
             permissions_lib.Permissions | None
         ] = msgspec.UNSET,
+        color: models.Maybe[int | None] = msgspec.UNSET,
         colors: models.Maybe[models.RoleColors | None] = msgspec.UNSET,
         hoist: models.Maybe[bool | None] = msgspec.UNSET,
         mentionable: models.Maybe[bool | None] = msgspec.UNSET,
@@ -130,7 +143,8 @@ class RoleMethods(base.Caller):
             name: Up to 100 characters.
             permissions: Everything that it allows from now on, also the
                 old ones.
-            colors: The color of the names, or several.
+            color: The color of the names, such as `0xE74C3C`.
+            colors: The same for two colors or three.
             hoist: Whether its people have a group of their own in the
                 list.
             mentionable: Whether everyone can mention it.
@@ -139,15 +153,20 @@ class RoleMethods(base.Caller):
             unicode_emoji: A normal emoji instead of a picture. None
                 removes it.
             reason: The text for the server's audit log.
+
+        Raises:
+            ValueError: `color` and `colors` are both there, or one of
+                them is no color.
         """
         return await self._ask(
             models.Role,
             "PATCH",
-            f"/guilds/{guild_id:d}/roles/{role_id:d}",
+            f"/guilds/{values.number(guild_id)}"
+            f"/roles/{values.number(role_id)}",
             json=values.given(
                 name=name,
-                permissions=permissions,
-                colors=colors,
+                permissions=values.permissions(permissions),
+                colors=values.role_colors(color, colors),
                 hoist=hoist,
                 mentionable=mentionable,
                 icon=values.picture(icon),
@@ -179,7 +198,7 @@ class RoleMethods(base.Caller):
         return await self._ask(
             list[models.Role],
             "PATCH",
-            f"/guilds/{guild_id:d}/roles",
+            f"/guilds/{values.number(guild_id)}/roles",
             json=positions,
             reason=reason,
         )
@@ -192,5 +211,8 @@ class RoleMethods(base.Caller):
         The bot needs the permission MANAGE_ROLES.
         """
         await self.request(
-            "DELETE", f"/guilds/{guild_id:d}/roles/{role_id:d}", reason=reason
+            "DELETE",
+            f"/guilds/{values.number(guild_id)}"
+            f"/roles/{values.number(role_id)}",
+            reason=reason,
         )

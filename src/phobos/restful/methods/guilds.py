@@ -27,7 +27,7 @@ class GuildMethods(base.Caller):
         return await self._ask(
             models.Guild,
             "GET",
-            f"/guilds/{guild_id:d}",
+            f"/guilds/{values.number(guild_id)}",
             query=values.given(with_counts=with_counts),
         )
 
@@ -38,7 +38,9 @@ class GuildMethods(base.Caller):
         it.
         """
         return await self._ask(
-            models.GuildPreview, "GET", f"/guilds/{guild_id:d}/preview"
+            models.GuildPreview,
+            "GET",
+            f"/guilds/{values.number(guild_id)}/preview",
         )
 
     async def modify_guild(
@@ -120,7 +122,7 @@ class GuildMethods(base.Caller):
         return await self._ask(
             models.Guild,
             "PATCH",
-            f"/guilds/{guild_id:d}",
+            f"/guilds/{values.number(guild_id)}",
             json=values.given(
                 name=name,
                 description=description,
@@ -157,7 +159,9 @@ class GuildMethods(base.Caller):
         The bot needs the permission MANAGE_GUILD.
         """
         return await self._ask(
-            models.VanityURL, "GET", f"/guilds/{guild_id:d}/vanity-url"
+            models.VanityURL,
+            "GET",
+            f"/guilds/{values.number(guild_id)}/vanity-url",
         )
 
     async def get_guild_voice_regions(
@@ -169,7 +173,9 @@ class GuildMethods(base.Caller):
         returns.
         """
         return await self._ask(
-            list[models.VoiceRegion], "GET", f"/guilds/{guild_id:d}/regions"
+            list[models.VoiceRegion],
+            "GET",
+            f"/guilds/{values.number(guild_id)}/regions",
         )
 
     async def get_guild_integrations(
@@ -184,7 +190,7 @@ class GuildMethods(base.Caller):
         return await self._ask(
             list[models.Integration],
             "GET",
-            f"/guilds/{guild_id:d}/integrations",
+            f"/guilds/{values.number(guild_id)}/integrations",
         )
 
     async def delete_guild_integration(
@@ -198,7 +204,8 @@ class GuildMethods(base.Caller):
         """
         await self.request(
             "DELETE",
-            f"/guilds/{guild_id:d}/integrations/{integration_id:d}",
+            f"/guilds/{values.number(guild_id)}"
+            f"/integrations/{values.number(integration_id)}",
             reason=reason,
         )
 
@@ -210,7 +217,9 @@ class GuildMethods(base.Caller):
         The bot needs the permission MANAGE_GUILD.
         """
         return await self._ask(
-            models.GuildWidgetSettings, "GET", f"/guilds/{guild_id:d}/widget"
+            models.GuildWidgetSettings,
+            "GET",
+            f"/guilds/{values.number(guild_id)}/widget",
         )
 
     async def modify_guild_widget(
@@ -235,7 +244,7 @@ class GuildMethods(base.Caller):
         return await self._ask(
             models.GuildWidgetSettings,
             "PATCH",
-            f"/guilds/{guild_id:d}/widget",
+            f"/guilds/{values.number(guild_id)}/widget",
             json=values.given(
                 enabled=enabled, channel_id=values.snowflake(channel_id)
             ),
@@ -249,7 +258,9 @@ class GuildMethods(base.Caller):
         invite.
         """
         return await self._ask(
-            models.GuildWidget, "GET", f"/guilds/{guild_id:d}/widget.json"
+            models.GuildWidget,
+            "GET",
+            f"/guilds/{values.number(guild_id)}/widget.json",
         )
 
     async def get_guild_widget_image(
@@ -266,7 +277,7 @@ class GuildMethods(base.Caller):
         """
         return await self.request(
             "GET",
-            f"/guilds/{guild_id:d}/widget.png",
+            f"/guilds/{values.number(guild_id)}/widget.png",
             query=values.given(style=style),
         )
 
@@ -278,7 +289,9 @@ class GuildMethods(base.Caller):
         While it is off, the bot needs the permission MANAGE_GUILD.
         """
         return await self._ask(
-            models.WelcomeScreen, "GET", f"/guilds/{guild_id:d}/welcome-screen"
+            models.WelcomeScreen,
+            "GET",
+            f"/guilds/{values.number(guild_id)}/welcome-screen",
         )
 
     async def modify_guild_welcome_screen(
@@ -307,7 +320,7 @@ class GuildMethods(base.Caller):
         return await self._ask(
             models.WelcomeScreen,
             "PATCH",
-            f"/guilds/{guild_id:d}/welcome-screen",
+            f"/guilds/{values.number(guild_id)}/welcome-screen",
             json=values.given(
                 enabled=enabled,
                 description=description,
@@ -321,7 +334,9 @@ class GuildMethods(base.Caller):
     ) -> models.GuildOnboarding:
         """Returns the questions that new members answer."""
         return await self._ask(
-            models.GuildOnboarding, "GET", f"/guilds/{guild_id:d}/onboarding"
+            models.GuildOnboarding,
+            "GET",
+            f"/guilds/{values.number(guild_id)}/onboarding",
         )
 
     async def modify_guild_onboarding(
@@ -358,7 +373,7 @@ class GuildMethods(base.Caller):
         return await self._ask(
             models.GuildOnboarding,
             "PUT",
-            f"/guilds/{guild_id:d}/onboarding",
+            f"/guilds/{values.number(guild_id)}/onboarding",
             json=values.given(
                 prompts=values.prompts(prompts),
                 default_channel_ids=values.snowflakes(default_channel_ids),
@@ -375,6 +390,6 @@ class GuildMethods(base.Caller):
 
         Discord does not explain this call in its documentation yet.
         """
-        path = f"/guilds/{guild_id:d}/new-member-welcome"
+        path = f"/guilds/{values.number(guild_id)}/new-member-welcome"
         raw = await self.request("GET", path)
         return self._read(raw, models.GuildHomeSettings, path) if raw else None

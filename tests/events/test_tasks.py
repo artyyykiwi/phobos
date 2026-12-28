@@ -833,6 +833,16 @@ def test_a_marked_function_gives_its_timers():
     assert len(tasks.find_timers(Reports().remind)) == 1
 
 
+@pytest.mark.parametrize("owner", [tidy, Reports()], ids=["function", "class"])
+def test_a_tool_can_make_the_timers_itself(owner):
+    def make(schedule, function):
+        return tasks.Timer(schedule, function, name="mine")
+
+    made = tasks.find_timers(owner, make=make)
+
+    assert [timer.name for timer in made] == ["mine", "mine"]
+
+
 def test_a_subclass_can_replace_and_keep_timers():
     class Louder(Reports):
         async def remind(self) -> None:

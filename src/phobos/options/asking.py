@@ -1,17 +1,18 @@
-"""The functions that people call to ask for something.
+"""The functions that ask for something that people write.
 
 Each one exists twice for the type checker, because `default=None` also
 changes the type of the value.
 """
 
 from collections.abc import Mapping, Sequence
+import datetime
 from typing import Any, overload
 
 import msgspec
 
 from phobos import models
 from phobos.options import base
-from phobos.options import ids
+from phobos.options import durations
 from phobos.options import kinds
 
 type Choices[T] = Sequence[T] | Mapping[str, T]
@@ -37,6 +38,7 @@ def string(
     description: str = "",
     *,
     default: str = ...,
+    min_length: int | None = None,
     max_length: int | None = None,
     choices: Choices[str] = (),
     autocomplete: bool = False,
@@ -46,6 +48,7 @@ def string(
     description: str = "",
     *,
     default: None,
+    min_length: int | None = None,
     max_length: int | None = None,
     choices: Choices[str] = (),
     autocomplete: bool = False,
@@ -54,6 +57,7 @@ def string(
     description: str = "",
     *,
     default: str | msgspec.UnsetType | None = msgspec.UNSET,
+    min_length: int | None = None,
     max_length: int | None = None,
     choices: Choices[str] = (),
     autocomplete: bool = False,
@@ -64,6 +68,7 @@ def string(
         description: What people read beside the option.
         default: What the command gets without an answer. An option with
             a default may be left out.
+        min_length: The fewest characters, up to 6000.
         max_length: The most characters, up to 6000.
         choices: The only values that people can pick, up to 25.
         autocomplete: Whether the command suggests values.
@@ -71,6 +76,7 @@ def string(
     return kinds.StringOption(
         description=description,
         default=default,
+        min_length=min_length,
         max_length=max_length,
         choices=choices_from(choices),
         autocomplete=autocomplete,
@@ -201,107 +207,46 @@ def boolean(
 
 
 @overload
-def user(description: str = "") -> base.Option[ids.UserId]: ...
-@overload
-def user(
-    description: str = "", *, default: None
-) -> base.Option[ids.UserId | None]: ...
-def user(
+def duration(
     description: str = "",
     *,
-    default: msgspec.UnsetType | None = msgspec.UNSET,
+    default: datetime.timedelta = ...,
+    min_value: datetime.timedelta | None = None,
+    max_value: datetime.timedelta | None = None,
+) -> base.Option[datetime.timedelta]: ...
+@overload
+def duration(
+    description: str = "",
+    *,
+    default: None,
+    min_value: datetime.timedelta | None = None,
+    max_value: datetime.timedelta | None = None,
+) -> base.Option[datetime.timedelta | None]: ...
+def duration(
+    description: str = "",
+    *,
+    default: datetime.timedelta | msgspec.UnsetType | None = msgspec.UNSET,
+    min_value: datetime.timedelta | None = None,
+    max_value: datetime.timedelta | None = None,
 ) -> base.Option[Any]:
-    """Asks for a person. The command gets the ID.
+    """Asks for a span of time, such as `10m`, `2h30m` or `1d`.
+
+    People write numbers with `w`, `d`, `h`, `m` or `s` for weeks, days,
+    hours, minutes and seconds. Discord has no such option, so for
+    Discord it is text. Say in the description how to write it.
 
     Args:
         description: What people read beside the option.
-        default: `None` means that people may leave it out.
+        default: What the command gets without an answer. An option with
+            a default may be left out. Only a default can be nothing,
+            which is `datetime.timedelta()`.
+        min_value: The shortest time that people can enter.
+        max_value: The longest time that people can enter. Without it,
+            that is 1000 years.
     """
-    return kinds.UserOption(description=description, default=default)
-
-
-@overload
-def member(description: str = "") -> base.Option[models.Member]: ...
-@overload
-def member(
-    description: str = "", *, default: None
-) -> base.Option[models.Member | None]: ...
-def member(
-    description: str = "",
-    *,
-    default: msgspec.UnsetType | None = msgspec.UNSET,
-) -> base.Option[Any]:
-    """Asks for a person who is in this server.
-
-    The command gets the whole member, so it can use `member.ban()`. In
-    chat, people must mention somebody for that.
-
-    Args:
-        description: What people read beside the option.
-        default: `None` means that people may leave it out.
-    """
-    return kinds.MemberOption(description=description, default=default)
-
-
-@overload
-def channel(description: str = "") -> base.Option[ids.ChannelId]: ...
-@overload
-def channel(
-    description: str = "", *, default: None
-) -> base.Option[ids.ChannelId | None]: ...
-def channel(
-    description: str = "",
-    *,
-    default: msgspec.UnsetType | None = msgspec.UNSET,
-) -> base.Option[Any]:
-    """Asks for a channel. The command gets the ID.
-
-    In chat, it must be a channel of the same server that the person can
-    see. What else they may do there, the command has to ask, because
-    `hooks.Needs` looks only at the channel where they use the command.
-
-    Args:
-        description: What people read beside the option.
-        default: `None` means that people may leave it out.
-    """
-    return kinds.ChannelOption(description=description, default=default)
-
-
-@overload
-def role(description: str = "") -> base.Option[ids.RoleId]: ...
-@overload
-def role(
-    description: str = "", *, default: None
-) -> base.Option[ids.RoleId | None]: ...
-def role(
-    description: str = "",
-    *,
-    default: msgspec.UnsetType | None = msgspec.UNSET,
-) -> base.Option[Any]:
-    """Asks for a role. The command gets the ID.
-
-    Args:
-        description: What people read beside the option.
-        default: `None` means that people may leave it out.
-    """
-    return kinds.RoleOption(description=description, default=default)
-
-
-@overload
-def attachment(description: str = "") -> base.Option[models.Attachment]: ...
-@overload
-def attachment(
-    description: str = "", *, default: None
-) -> base.Option[models.Attachment | None]: ...
-def attachment(
-    description: str = "",
-    *,
-    default: msgspec.UnsetType | None = msgspec.UNSET,
-) -> base.Option[Any]:
-    """Asks for a file.
-
-    Args:
-        description: What people read beside the option.
-        default: `None` means that people may leave it out.
-    """
-    return kinds.AttachmentOption(description=description, default=default)
+    return durations.DurationOption(
+        description=description,
+        default=default,
+        min_value=min_value,
+        max_value=max_value,
+    )

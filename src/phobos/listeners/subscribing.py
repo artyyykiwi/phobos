@@ -2,12 +2,16 @@
 
 import abc
 from collections.abc import Callable, Coroutine
+import inspect
 from typing import Any, Concatenate, Protocol, overload
 
+from phobos import callables
 from phobos import errors
 from phobos import events
 from phobos.listeners import classes
 from phobos.listeners import handlers
+from phobos.listeners import marks
+from phobos.listeners import names
 
 
 class Registrar[E: events.Event](Protocol):
@@ -78,11 +82,14 @@ class Subscriber(abc.ABC):
                 are the same.
 
         Raises:
-            errors.ListenerError: The event is missing or differs.
+            errors.ListenerError: The event is missing or differs, or it
+                is only a name.
             errors.SignatureError: Phobos could not call the function.
         """
         if target is None:
             return self.listen
+        if isinstance(target, str):
+            raise errors.ListenerError(marks.explain_name(target))
         if not isinstance(target, type):
             self.subscribe(handlers.find_event_type(target), target)
             return target
@@ -103,8 +110,8 @@ class Subscriber(abc.ABC):
             A function that removes all of them.
 
         Raises:
-            errors.ListenerError: The object has no handler, or one of
-                them fits no event.
+            errors.ListenerError: This is no such object, or it has no
+                handler, or one of them fits no event.
             errors.SignatureError: Phobos could not call one of them.
         """
         if isinstance(listener, type):
@@ -112,6 +119,8 @@ class Subscriber(abc.ABC):
                 f"{listener.__name__} is a class. Add an object, such as "
                 f"{listener.__name__}()."
             )
+        if problem := _find_problem(listener):
+            raise errors.ListenerError(problem)
         found = listener.provide_handlers()
         if not found:
             raise errors.ListenerError(
@@ -131,3 +140,22 @@ class Subscriber(abc.ABC):
             remove_all()
             raise
         return remove_all
+
+
+def _find_problem(listener: object) -> str:
+    """Says why this is no listener. Type checkers can miss that."""
+    if hasattr(listener, "provide_handlers"):
+        return ""
+    name = callables.get_name(listener)
+    if inspect.isroutine(listener):
+        event = names.write_event(name)
+        return (
+            f"{name} is a function, and add_listener takes an object such as "
+            "Greeter(). Write @app.listen() above the function, or call "
+            f"subscribe with the event, such as app.subscribe({event}, "
+            f"{name})."
+        )
+    return (
+        f"{type(listener).__name__} is no listener. Let the class extend "
+        "listeners.Listener."
+    )

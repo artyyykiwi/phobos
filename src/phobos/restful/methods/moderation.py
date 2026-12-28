@@ -38,7 +38,7 @@ class ModerationMethods(base.Caller):
         return await self._ask(
             list[models.Ban],
             "GET",
-            f"/guilds/{guild_id:d}/bans",
+            f"/guilds/{values.number(guild_id)}/bans",
             query=values.given(before=before, after=after, limit=limit),
         )
 
@@ -71,7 +71,9 @@ class ModerationMethods(base.Caller):
         bot needs the permission BAN_MEMBERS or VIEW_AUDIT_LOG.
         """
         return await self._ask(
-            models.Ban, "GET", f"/guilds/{guild_id:d}/bans/{user_id:d}"
+            models.Ban,
+            "GET",
+            f"/guilds/{values.number(guild_id)}/bans/{values.number(user_id)}",
         )
 
     async def create_guild_ban(
@@ -79,7 +81,9 @@ class ModerationMethods(base.Caller):
         guild_id: int,
         user_id: int,
         *,
-        delete_message_seconds: models.Maybe[int] = msgspec.UNSET,
+        delete_message_seconds: models.Maybe[
+            int | datetime.timedelta
+        ] = msgspec.UNSET,
         reason: str | None = None,
     ) -> None:
         """Bans someone, so that they cannot come back.
@@ -91,15 +95,18 @@ class ModerationMethods(base.Caller):
         Args:
             guild_id: The server.
             user_id: The person.
-            delete_message_seconds: Also delete what they wrote in the
-                last seconds, up to 604,800, which is a week. Nobody can
-                bring that back.
+            delete_message_seconds: Also delete what they wrote in this
+                time before now. This is a `datetime.timedelta` or a
+                number of seconds, up to 604,800, which is a week.
+                Nobody can bring that back.
             reason: The text for the server's audit log.
         """
         await self.request(
             "PUT",
-            f"/guilds/{guild_id:d}/bans/{user_id:d}",
-            json=values.given(delete_message_seconds=delete_message_seconds),
+            f"/guilds/{values.number(guild_id)}/bans/{values.number(user_id)}",
+            json=values.given(
+                delete_message_seconds=values.seconds(delete_message_seconds)
+            ),
             reason=reason,
         )
 
@@ -113,7 +120,9 @@ class ModerationMethods(base.Caller):
         The bot needs the permission BAN_MEMBERS.
         """
         await self.request(
-            "DELETE", f"/guilds/{guild_id:d}/bans/{user_id:d}", reason=reason
+            "DELETE",
+            f"/guilds/{values.number(guild_id)}/bans/{values.number(user_id)}",
+            reason=reason,
         )
 
     async def bulk_guild_ban(
@@ -121,7 +130,9 @@ class ModerationMethods(base.Caller):
         guild_id: int,
         *,
         user_ids: Sequence[int],
-        delete_message_seconds: models.Maybe[int] = msgspec.UNSET,
+        delete_message_seconds: models.Maybe[
+            int | datetime.timedelta
+        ] = msgspec.UNSET,
         reason: str | None = None,
     ) -> models.BulkBan:
         """Bans up to 200 people at once.
@@ -135,18 +146,19 @@ class ModerationMethods(base.Caller):
         Args:
             guild_id: The server.
             user_ids: The people, up to 200.
-            delete_message_seconds: Also delete what they wrote in the
-                last seconds, up to 604,800, which is a week. Nobody can
-                bring that back.
+            delete_message_seconds: Also delete what they wrote in this
+                time before now. This is a `datetime.timedelta` or a
+                number of seconds, up to 604,800, which is a week.
+                Nobody can bring that back.
             reason: The text for the server's audit log.
         """
         return await self._ask(
             models.BulkBan,
             "POST",
-            f"/guilds/{guild_id:d}/bulk-ban",
+            f"/guilds/{values.number(guild_id)}/bulk-ban",
             json=values.given(
                 user_ids=values.snowflakes(user_ids),
-                delete_message_seconds=delete_message_seconds,
+                delete_message_seconds=values.seconds(delete_message_seconds),
             ),
             reason=reason,
         )
@@ -174,7 +186,7 @@ class ModerationMethods(base.Caller):
         return await self._ask(
             models.GuildPrune,
             "GET",
-            f"/guilds/{guild_id:d}/prune",
+            f"/guilds/{values.number(guild_id)}/prune",
             query=values.given(
                 days=days, include_roles=values.commas(include_roles)
             ),
@@ -209,7 +221,7 @@ class ModerationMethods(base.Caller):
         return await self._ask(
             models.GuildPrune,
             "POST",
-            f"/guilds/{guild_id:d}/prune",
+            f"/guilds/{values.number(guild_id)}/prune",
             json=values.given(
                 days=days,
                 include_roles=values.snowflakes(include_roles),
@@ -244,7 +256,7 @@ class ModerationMethods(base.Caller):
         return await self._ask(
             models.IncidentsData,
             "PUT",
-            f"/guilds/{guild_id:d}/incident-actions",
+            f"/guilds/{values.number(guild_id)}/incident-actions",
             json=values.given(
                 invites_disabled_until=invites_disabled_until,
                 dms_disabled_until=dms_disabled_until,
@@ -283,7 +295,7 @@ class ModerationMethods(base.Caller):
         return await self._ask(
             models.AuditLog,
             "GET",
-            f"/guilds/{guild_id:d}/audit-logs",
+            f"/guilds/{values.number(guild_id)}/audit-logs",
             query=values.given(
                 user_id=user_id,
                 target_id=target_id,

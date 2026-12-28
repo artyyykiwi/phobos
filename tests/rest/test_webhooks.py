@@ -12,6 +12,7 @@ from phobos import errors
 from phobos import layouts
 from phobos import models
 from phobos import restful
+from phobos.restful import base
 from phobos.restful import transport
 
 
@@ -65,6 +66,56 @@ async def test_the_name_may_stay_as_it_is(discord) -> None:
 
     assert message.author.username == "Hook"
     assert "username" not in discord.calls[0].json
+
+
+async def test_each_message_can_have_a_name_and_a_picture(
+    discord, hook
+) -> None:
+    ada = await hook.send("Hi", name="Ada", avatar_url="https://x.y/a.png")
+    usual = await hook.send("Hi")
+
+    assert (ada.author.username, usual.author.username) == ("Ada", "Builds")
+    first, second = (call.json for call in discord.calls)
+    assert first["username"] == "Ada"
+    assert first["avatar_url"] == "https://x.y/a.png"
+    assert second["username"] == "Builds"
+    assert "avatar_url" not in second
+
+
+async def test_a_whole_webhook_is_enough(discord, monkeypatch) -> None:
+    monkeypatch.setattr(base, "URL", discord.url)
+    # `create_webhook` returns the token, and a login the URL.
+    for given in (
+        {"token": models.Secret(fake_rest.WEBHOOK_TOKEN)},
+        {"url": models.Secret(discord.webhook_url)},
+    ):
+        webhook = models.Webhook(id=models.Snowflake(77), **given)
+        async with restful.WebhookClient(webhook, name="Bridge") as hook:
+            message = await hook.send("Hello!")
+
+        assert message.author.username == "Bridge"
+        path = f"/webhooks/77/{fake_rest.WEBHOOK_TOKEN}"
+        assert discord.calls[-1].path == path
+        assert fake_rest.WEBHOOK_TOKEN not in f"{webhook} {vars(hook)}"
+
+
+def test_a_webhook_without_its_token_says_why() -> None:
+    for kind in models.WebhookType:
+        webhook = models.Webhook(id=models.Snowflake(7), type=kind)
+        with pytest.raises(ValueError, match="without its token") as caught:
+            restful.WebhookClient(webhook)
+        assert "MANAGE_WEBHOOKS" in str(caught.value)
+
+
+def test_a_strange_webhook_does_not_show_its_token() -> None:
+    webhook = models.Webhook(
+        id=models.Snowflake(7), token=models.Secret("secret/github")
+    )
+
+    with pytest.raises(ValueError, match="webhook URL") as caught:
+        restful.WebhookClient(webhook)
+    assert "secret" not in str(caught.value)
+    assert "secret/github" not in variables.show(caught.value)
 
 
 async def test_embeds_files_and_layouts_work_too(discord, hook) -> None:
@@ -185,6 +236,19 @@ def test_a_wrong_url_raises_and_is_not_shown(url) -> None:
             restful.WebhookClient(form)
         assert "secret" not in str(caught.value)
         assert "secret" not in variables.show(caught.value)
+
+
+def test_a_url_as_bytes_says_what_to_write() -> None:
+    url = b"https://discord.com/api/webhooks/1/secret"
+
+    with pytest.raises(ValueError) as caught:
+        restful.WebhookClient(url)
+
+    assert str(caught.value) == (
+        "The URL of a webhook must be a text, but this is bytes. Write "
+        "url.decode()."
+    )
+    assert "secret" not in variables.show(caught.value)
 
 
 async def test_a_refused_call_leaves_no_secret_in_a_variable(

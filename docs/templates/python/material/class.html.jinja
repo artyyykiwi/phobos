@@ -46,7 +46,8 @@
   {% for owner in [class] + class.mro() %}
     {% set shown = namespace(by=none) %}
     {% if owner is not sameas class and not config.extra.inherited %}
-      {% for base in [owner] + class.mro() if shown.by is none and names.public_name(base) %}
+      {#- The farthest one shows it in full. A nearer one has only a link. -#}
+      {% for base in ([owner] + class.mro()) | reverse if shown.by is none and names.public_name(base) %}
         {% if base is sameas owner or owner in base.mro() %}
           {% set shown.by = base %}
         {% endif %}

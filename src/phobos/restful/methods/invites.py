@@ -61,7 +61,9 @@ class InviteMethods(base.Caller):
         Only with the first one it learns how often each was used.
         """
         return await self._ask(
-            list[models.Invite], "GET", f"/guilds/{guild_id:d}/invites"
+            list[models.Invite],
+            "GET",
+            f"/guilds/{values.number(guild_id)}/invites",
         )
 
     async def get_channel_invites(
@@ -72,7 +74,9 @@ class InviteMethods(base.Caller):
         The bot needs the permission MANAGE_CHANNELS.
         """
         return await self._ask(
-            list[models.Invite], "GET", f"/channels/{channel_id:d}/invites"
+            list[models.Invite],
+            "GET",
+            f"/channels/{values.number(channel_id)}/invites",
         )
 
     async def create_channel_invite(
@@ -121,7 +125,7 @@ class InviteMethods(base.Caller):
         return await self._ask(
             models.Invite,
             "POST",
-            f"/channels/{channel_id:d}/invites",
+            f"/channels/{values.number(channel_id)}/invites",
             json=values.given(
                 max_age=max_age,
                 max_uses=max_uses,
@@ -193,7 +197,8 @@ class InviteMethods(base.Caller):
         """
         await self.request(
             "PUT",
-            f"/invites/{values.part(invite_code)}/target-users/{user_id:d}",
+            f"/invites/{values.part(invite_code)}"
+            f"/target-users/{values.number(user_id)}",
         )
 
     async def remove_invite_target_user(
@@ -206,7 +211,8 @@ class InviteMethods(base.Caller):
         """
         await self.request(
             "DELETE",
-            f"/invites/{values.part(invite_code)}/target-users/{user_id:d}",
+            f"/invites/{values.part(invite_code)}"
+            f"/target-users/{values.number(user_id)}",
         )
 
     async def bulk_add_invite_target_users(

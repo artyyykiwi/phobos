@@ -6,6 +6,12 @@ Runs your commands in a test, as if a person had used them. The guide is [Testin
 
 ## ::: phobos.testing.say
 
+## ::: phobos.testing.click
+
+## ::: phobos.testing.pick
+
+## ::: phobos.testing.submit
+
 ## ::: phobos.testing.message
 
 ## ::: phobos.testing.FakeContext

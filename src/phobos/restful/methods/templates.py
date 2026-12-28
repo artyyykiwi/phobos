@@ -30,7 +30,7 @@ class TemplateMethods(base.Caller):
         return await self._ask(
             list[models.GuildTemplate],
             "GET",
-            f"/guilds/{guild_id:d}/templates",
+            f"/guilds/{values.number(guild_id)}/templates",
         )
 
     async def create_guild_template(
@@ -55,7 +55,7 @@ class TemplateMethods(base.Caller):
         return await self._ask(
             models.GuildTemplate,
             "POST",
-            f"/guilds/{guild_id:d}/templates",
+            f"/guilds/{values.number(guild_id)}/templates",
             json=values.given(name=name, description=description),
         )
 
@@ -69,7 +69,8 @@ class TemplateMethods(base.Caller):
         return await self._ask(
             models.GuildTemplate,
             "PUT",
-            f"/guilds/{guild_id:d}/templates/{values.part(template_code)}",
+            f"/guilds/{values.number(guild_id)}"
+            f"/templates/{values.part(template_code)}",
         )
 
     async def modify_guild_template(
@@ -94,7 +95,8 @@ class TemplateMethods(base.Caller):
         return await self._ask(
             models.GuildTemplate,
             "PATCH",
-            f"/guilds/{guild_id:d}/templates/{values.part(template_code)}",
+            f"/guilds/{values.number(guild_id)}"
+            f"/templates/{values.part(template_code)}",
             json=values.given(name=name, description=description),
         )
 
@@ -108,5 +110,6 @@ class TemplateMethods(base.Caller):
         return await self._ask(
             models.GuildTemplate,
             "DELETE",
-            f"/guilds/{guild_id:d}/templates/{values.part(template_code)}",
+            f"/guilds/{values.number(guild_id)}"
+            f"/templates/{values.part(template_code)}",
         )

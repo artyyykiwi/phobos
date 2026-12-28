@@ -204,99 +204,73 @@ The second file is the bot:
 ```python title="bot.py"
 """Records people in a call, but only those who ask for it."""
 
-import os
+import asyncio
 
 from phobos import bot
 from phobos import errors
-from phobos import events
-from phobos import interactions
-from phobos import voice
 
 import voices
 
-app = bot.Bot(os.environ["DISCORD_TOKEN"])
-files: dict[int, voices.VoiceFile] = {}  # One for each person.
-tickets: dict[int, voice.Handshake] = {}  # One for each server.
+app = bot.Bot()
+files: dict[int, dict[int, voices.VoiceFile]] = {}  # By server and person.
+jobs: dict[int, asyncio.Task[None]] = {}  # One for each server.
 
 
-@app.command()
-async def record(context: interactions.Context) -> None:
+@app.command(guild_only=True)
+async def record(context: bot.Context) -> None:
     """Write what you say in this call into a file."""
-    person, server = context.user, context.guild_id
-    if server is None:
-        await context.respond("This works only in a server.")
-        return
-    if person.id in files:
-        await context.respond("I record you already.")
-        return
-    try:
-        place = await app.rest.get_user_voice_state(server, person.id)
-    except errors.NotFoundError:
+    person, member, server = context.user, context.member, context.guild_id
+    place = await member.fetch_voice_state() if member else None
+    if server is None or place is None or place.channel_id is None:
         await context.respond("Join a voice channel first.")
         return
+    recorded = files.setdefault(server, {})
+    if person.id in recorded:
+        await context.respond("I record you already.")
+        return
     await context.respond(
-        f"From now on I record {person.mention}. I record only "
+        f"From now on I record {person}. I record only "
         "people who ask for it. Write /stop to end it."
     )
-    files[person.id] = voices.VoiceFile(f"{person.id}.wav")
-    if server not in tickets:
-        tickets[server] = voice.Handshake(
-            user_id=app.me.id,
-            guild_id=server,
-        )
-    await app.gateway.update_voice_state(server, place.channel_id)
+    recorded[person.id] = voices.VoiceFile(f"{server}-{person.id}.wav")
+    if server not in jobs:
+        jobs[server] = app.spawn(listen(server, place.channel_id))
 
 
-@app.command()
-async def stop(context: interactions.Context) -> None:
+@app.command(guild_only=True)
+async def stop(context: bot.Context) -> None:
     """Stop writing what you say into a file."""
-    file = files.pop(context.user.id, None)
-    if file is not None:
+    recorded = files.get(context.guild_id or 0, {})
+    if file := recorded.pop(context.user.id, None):
         file.close()
-    if not files and context.guild_id is not None:
-        await app.gateway.update_voice_state(context.guild_id, None)
+    if not recorded and context.guild_id in jobs:
+        jobs[context.guild_id].cancel()
     await context.respond("I do not record you any more.")
 
 
-@app.listen()
-async def on_state(event: events.VoiceStateUpdate) -> None:
-    """Gets the first half of the ticket."""
-    await enter(event)
-
-
-@app.listen()
-async def on_server(event: events.VoiceServerUpdate) -> None:
-    """Gets the second half of the ticket."""
-    await enter(event)
-
-
-async def enter(
-    event: events.VoiceStateUpdate | events.VoiceServerUpdate,
-) -> None:
-    """Listens to the call as soon as the ticket is complete."""
-    if event.guild_id is None or event.guild_id not in tickets:
-        return
-    session = tickets[event.guild_id].feed(event)
-    if session is None:
-        return
+async def listen(server: int, channel: int) -> None:
+    """Listens to a call, until nobody wants to be recorded any more."""
     try:
-        async with voice.VoiceClient(session) as call:
+        async with app.join_call(server, channel) as call:
             async for packet in call:
-                file = files.get(packet.user_id)
-                if file is not None:
+                if file := files[server].get(packet.user_id):
                     file.add(packet.opus)
     except errors.VoiceClosedError as error:
         print(error)
+    finally:
+        del jobs[server]
+        for file in files.pop(server).values():
+            file.close()
 
 
 app.run()
 ```
 
-Start it, join a voice channel, and write `/record`. Moon comes into the call. Say something, and write `/stop`. The file lies beside the program, and its name is your ID. Take it away before the next `/record`, because that writes over it. The bot does not notice when you leave the call, so do not forget the `/stop`.
+Start it, join a voice channel, and write `/record`. Moon comes into the call. Say something, and write `/stop`. The file lies beside the program, and your ID is in its name. Take it away before the next `/record`, because that writes over it. The bot does not notice when you leave the call, so do not forget the `/stop`.
 
-Read `enter` from the end. `files.get(packet.user_id)` looks for the file of the person who speaks. Who has not asked for it has none, so the piece is thrown away in the same moment. Above that is the ticket from [Getting into a call](joining.md), complete when [`feed`][phobos.voice.Handshake.feed] returns something. `guild_id` is the ID of the server, because Discord's code calls a server a guild.
+Look at `listen`. [`app.join_call`][phobos.bot.Bot.join_call] does everything from [Getting into a call](joining.md), and opens both locks. Then the loop takes the packets. `files[server].get(packet.user_id)` looks for the file of the person who speaks. Who has not asked for it has none, so the piece is thrown away in the same moment.
 
-After the last `/stop`, the bot leaves. The terminal then says why the call is over:
+After the last `/stop`, the program cancels `listen`. That ends the `async with`, and the bot leaves. If somebody throws the bot out before that, the terminal says why the call is over:
 
 ```text
 The call is over. Discord closed it with code 4014. The bot was moved or removed, or it left the channel, or its main gateway session is gone.

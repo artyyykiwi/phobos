@@ -22,7 +22,7 @@ class AutoModerationMethods(base.Caller):
         return await self._ask(
             list[models.AutoModerationRule],
             "GET",
-            f"/guilds/{guild_id:d}/auto-moderation/rules",
+            f"/guilds/{values.number(guild_id)}/auto-moderation/rules",
         )
 
     async def get_auto_moderation_rule(
@@ -35,7 +35,8 @@ class AutoModerationMethods(base.Caller):
         return await self._ask(
             models.AutoModerationRule,
             "GET",
-            f"/guilds/{guild_id:d}/auto-moderation/rules/{rule_id:d}",
+            f"/guilds/{values.number(guild_id)}"
+            f"/auto-moderation/rules/{values.number(rule_id)}",
         )
 
     async def create_auto_moderation_rule(
@@ -76,7 +77,7 @@ class AutoModerationMethods(base.Caller):
         return await self._ask(
             models.AutoModerationRule,
             "POST",
-            f"/guilds/{guild_id:d}/auto-moderation/rules",
+            f"/guilds/{values.number(guild_id)}/auto-moderation/rules",
             json=values.given(
                 name=name,
                 event_type=event_type,
@@ -134,7 +135,8 @@ class AutoModerationMethods(base.Caller):
         return await self._ask(
             models.AutoModerationRule,
             "PATCH",
-            f"/guilds/{guild_id:d}/auto-moderation/rules/{rule_id:d}",
+            f"/guilds/{values.number(guild_id)}"
+            f"/auto-moderation/rules/{values.number(rule_id)}",
             json=values.given(
                 name=name,
                 event_type=event_type,
@@ -156,6 +158,7 @@ class AutoModerationMethods(base.Caller):
         """
         await self.request(
             "DELETE",
-            f"/guilds/{guild_id:d}/auto-moderation/rules/{rule_id:d}",
+            f"/guilds/{values.number(guild_id)}"
+            f"/auto-moderation/rules/{values.number(rule_id)}",
             reason=reason,
         )

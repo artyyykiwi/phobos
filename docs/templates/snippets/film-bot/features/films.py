@@ -1,13 +1,10 @@
 """The list of films. The pages show it from line 3 on."""
 
-from collections.abc import Sequence
 from typing import Annotated
 
 from phobos import commands
 from phobos import components
 from phobos import errors
-from phobos import hooks
-from phobos import interactions
 from phobos import layouts
 from phobos import models
 from phobos import permissions
@@ -18,9 +15,9 @@ import storage
 
 RUST = 0xC1543A
 MOST = 10
+MODERATOR = permissions.Permissions.MANAGE_GUILD
 
 plugin = plugins.Plugin("films")
-is_moderator = hooks.Needs(permissions.Permissions.MANAGE_GUILD)
 
 
 class Place(models.Model, frozen=True, kw_only=True):
@@ -31,41 +28,40 @@ class Place(models.Model, frozen=True, kw_only=True):
 
 
 def draw_film(film: storage.Film) -> layouts.Message:
-    """Returns the card of one film."""
-    length = f"{film.minutes} minutes"
-    votes = str(len(film.votes))
+    """Returns the card of one film, with a button."""
     card = layouts.Embed(
-        title=film.title,
-        description="\n".join(film.comments[-5:]) or None,
+        film.title,
+        "\n".join(film.comments[-5:]) or None,
         color=RUST,
         fields=[
-            layouts.Field(name="Kind", value=film.genre, inline=True),
-            layouts.Field(name="Length", value=length, inline=True),
-            layouts.Field(name="Votes", value=votes, inline=True),
+            layouts.Field("Kind", film.genre, inline=True),
+            layouts.Field("Length", f"{film.minutes} minutes", inline=True),
+            layouts.Field("Votes", str(len(film.votes)), inline=True),
         ],
-        footer=layouts.Footer(text=f"Film {film.number}"),
+        footer=f"Film {film.number}",
     )
     button = write.build(Place(film=film.number))
-    return layouts.Message(embeds=[card], components=[layouts.row(button)])
+    return layouts.Message(embeds=[card], components=[button])
 
 
 def draw_list(films: storage.Films, genre: str | None) -> layouts.Message:
     """Returns the list, or only the films of one kind."""
-    parts: list[models.Component] = [
+    found = films.search(genre=genre)
+    if not found:
+        return layouts.layout("There is no film yet. Use `/add`.")
+    rows = [
         layouts.section(
             f"**{film.title}**\n{film.genre}, {film.minutes} minutes",
             f"Votes: {len(film.votes)}",
             beside=vote.build(Place(film=film.number, genre=genre)),
         )
-        for film in films.search(genre=genre)[:MOST]
+        for film in found[:MOST]
     ]
-    if not parts:
-        parts = [layouts.text("There is no film yet. Use `/add`.")]
     return layouts.layout(
         layouts.box(
-            layouts.text(f"## {genre or 'All films'}"),
+            f"## {genre or 'All films'}",
             layouts.separator(),
-            *parts,
+            *rows,
             color=RUST,
         )
     )
@@ -73,7 +69,7 @@ def draw_list(films: storage.Films, genre: str | None) -> layouts.Message:
 
 @plugin.command()
 async def add(
-    context: interactions.Context,
+    context: plugins.Context,
     films: shared.Shared[storage.Films],
     title: Annotated[str, commands.string("What it is called", max_length=80)],
     minutes: Annotated[
@@ -89,7 +85,7 @@ async def add(
 
 @plugin.command("films")
 async def list_films(
-    context: interactions.Context,
+    context: plugins.Context,
     films: shared.Shared[storage.Films],
     genre: Annotated[
         str | None, commands.string("Only this kind", choices=storage.GENRES)
@@ -101,19 +97,19 @@ async def list_films(
 
 @plugin.command("film")
 async def show_film(
-    context: interactions.Context,
+    context: plugins.Context,
     films: shared.Shared[storage.Films],
-    film: Annotated[int, commands.integer("Which one", autocomplete=True)],
+    film: Annotated[int, "Which one"],
 ) -> None:
     """Look at one film."""
     await context.respond(draw_film(films.find(film)))
 
 
-@plugin.command(checks=[is_moderator])
+@plugin.command(needs=MODERATOR)
 async def watched(
-    context: interactions.Context,
+    context: plugins.Context,
     films: shared.Shared[storage.Films],
-    film: Annotated[int, commands.integer("Which one", autocomplete=True)],
+    film: Annotated[int, "Which one"],
 ) -> None:
     """Take a film off the list."""
     title = films.find(film).title
@@ -121,10 +117,10 @@ async def watched(
     await context.respond(f"**{title}** is off the list.")
 
 
-@show_film.suggests
-@watched.suggests
+@show_film.suggests("film")
+@watched.suggests("film")
 async def find_titles(
-    option: str, text: str, films: shared.Shared[storage.Films]
+    context: plugins.Context, text: str, films: shared.Shared[storage.Films]
 ) -> dict[str, int]:
     """Finds films by a part of their title."""
     return {film.title: film.number for film in films.search(text)}
@@ -132,7 +128,7 @@ async def find_titles(
 
 @plugin.command()
 async def download(
-    context: interactions.Context, films: shared.Shared[storage.Films]
+    context: plugins.Context, films: shared.Shared[storage.Films]
 ) -> None:
     """Get the whole list as a file."""
     lines = [
@@ -141,15 +137,13 @@ async def download(
     ]
     if not lines:
         raise errors.CheckFailedError("There is no film yet.")
-    data = "\n".join(lines).encode()
-    file = layouts.File(name="films.txt", data=data)
-    message = layouts.Message(content="Here is the list.", files=[file])
-    await context.respond(message, private=True)
+    file = layouts.File("films.txt", "\n".join(lines).encode())
+    await context.respond("Here is the list.", files=[file], private=True)
 
 
 @plugin.button("vote", "Vote", Place)
 async def vote(
-    context: interactions.Context,
+    context: plugins.Context,
     place: Place,
     films: shared.Shared[storage.Films],
 ) -> None:
@@ -159,7 +153,7 @@ async def vote(
 
 
 @plugin.button("write", "Write a comment", Place)
-async def write(context: interactions.Context, place: Place) -> None:
+async def write(context: plugins.Context, place: Place) -> None:
     """Opens the form."""
     await context.open_form(comment.build(place))
 
@@ -176,7 +170,7 @@ async def write(context: interactions.Context, place: Place) -> None:
     },
 )
 async def comment(
-    context: interactions.Context,
+    context: plugins.Context,
     place: Place,
     text: str,
     seen: bool,
@@ -190,31 +184,18 @@ async def comment(
     await context.update(draw_film(films.find(place.film)))
 
 
-class Snacks(components.Menu[components.Empty]):
-    """Asks who brings what."""
-
-    name = "snacks"
-    placeholder = "Pick what you bring"
-    choices = ("Popcorn", "Fruit", "Drinks", "Pizza")
-    max_values = 4
-    state_type = components.Empty
-
-    async def pick(
-        self,
-        context: interactions.Context,
-        state: components.Empty,
-        values: Sequence[str],
-    ) -> None:
-        """Tells everybody."""
-        name = context.user.mention
-        await context.respond(f"{name} brings {', '.join(values)}.")
-
-
-plugin.add_component(Snacks())
+@plugin.menu(
+    "snacks",
+    "Pick what you bring",
+    choices=["Popcorn", "Fruit", "Drinks", "Pizza"],
+    max_values=4,
+)
+async def bring(context: plugins.Context, picked: list[str]) -> None:
+    """Tells everybody who brings what."""
+    await context.respond(f"{context.user} brings {', '.join(picked)}.")
 
 
 @plugin.command()
-async def snacks(context: interactions.Context) -> None:
+async def snacks(context: plugins.Context) -> None:
     """Ask who brings what."""
-    menu = Snacks.build(components.Empty())
-    await context.respond("Who brings what?", components=[layouts.row(menu)])
+    await context.respond("Who brings what?", components=[bring.build()])

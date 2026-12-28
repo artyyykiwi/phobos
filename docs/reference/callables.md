@@ -12,6 +12,8 @@ Finds out how a function can be called, before anybody calls it. You never need 
 
 ## ::: phobos.callables.get_name
 
+## ::: phobos.callables.describe
+
 ## ::: phobos.callables.is_async
 
 ## ::: phobos.callables.can_open

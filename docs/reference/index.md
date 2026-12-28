@@ -39,6 +39,7 @@ NOBODY = models.Snowflake(0)
 | [`logs`](logs.md) | A log that is easy to read |
 | [`hooks`](hooks.md) | Checks, limits, and code around commands |
 | [`shared`](shared.md) | Values that every function can ask for |
+| [`markdown`](markdown.md) | Text that people wrote, times, links and code in a message |
 | [`options`](options.md) | The options of commands, for people who write tools |
 | [`signatures`](signatures.md) | How Phobos reads your functions, for people who write tools |
 | [`callables`](callables.md) | Whether a function can be called, for people who write tools |
@@ -64,7 +65,7 @@ An event tells you what happened. A model is an object that Discord sends, such 
 
 - A class shows its fields first and its methods after them. A line that starts with "From" names what it has from another class.
 - `async` beside a name means that you write `await` in front of the call.
-- A line such as `Bot(token, ...)` below the name of a class shows how to make one. If there is no such line, the fields are the arguments, and each one needs its name, as in `layouts.Message(content="Hi")`.
+- A line such as `Bot(token, ...)` below the name of a class shows how to make one. If there is no such line, the fields are the arguments, and each one needs its name, as in `models.Button(label="Yes")`. Only what you build to send lets the first ones stand without it, as in `layouts.Message("Hi")`.
 - An argument after the `*` needs its name, as in `create_guild_role(guild_id, name="Pilots")`.
 - `= None` or another value means that you can leave the argument out. `= ...` means the same, for a value that is too long to show.
 - `Maybe[str] = UNSET` means the same. Without the argument, nothing changes, or Discord chooses. `None` is different: it deletes what is there.

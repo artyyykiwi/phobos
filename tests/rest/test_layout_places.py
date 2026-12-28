@@ -41,8 +41,8 @@ FRAMES = [layouts.box, fold, fold_in_a_box]
         ),
         (
             [layouts.row(button("a", "One")), layouts.row(button("a", "Two"))],
-            "custom_id: button 'One' and button 'Two' have the same, but "
-            "each needs its own",
+            "custom_id: button 1 and button 2 have the same, but each needs "
+            "its own",
         ),
         (
             [layouts.row(*(button(str(number)) for number in range(6)))],
@@ -158,13 +158,14 @@ ONE_BY_ONE = "Write {0}(first, second), or put a * in front of the {1}"
     ("message", "problem"),
     [
         (
-            layouts.layout("private"),
-            "layouts.layout cannot hold str. Use parts such as "
+            layouts.layout(layouts.Embed("private")),
+            "layouts.layout cannot hold Embed. Use parts such as "
             "layouts.text(...)",
         ),
         (
-            layouts.layout(layouts.box("private")),
-            "layouts.box cannot hold str. Use parts such as layouts.text(...)",
+            layouts.layout(layouts.box(layouts.Embed("private"))),
+            "layouts.box cannot hold Embed. Use parts such as "
+            "layouts.text(...)",
         ),
         (
             layouts.layout(fold("private")),

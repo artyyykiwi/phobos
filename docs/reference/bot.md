@@ -7,6 +7,8 @@
       extra:
         inherited: true
 
+## ::: phobos.bot.Started
+
 ## ::: phobos.bot.PrepareFunction
 
 ## ::: phobos.bot.Gateway

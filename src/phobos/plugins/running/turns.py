@@ -21,18 +21,39 @@ def has_mark(mark: object) -> bool:
 
 
 def start_task[T](
-    work: Coroutine[Any, Any, T], *, name: str | None, mark: object = None
+    work: Coroutine[Any, Any, T], *, name: str | None, mark: object
 ) -> asyncio.Task[T]:
     """Starts a task with its own mark, not with the one around it.
 
     Args:
         work: What it does.
         name: What the log calls it.
-        mark: See `has_mark`. Without it, the task has none.
+        mark: See `has_mark`.
+    """
+    return asyncio.create_task(work, name=name, context=make_context(mark))
+
+
+def make_context(mark: object) -> contextvars.Context:
+    """Copies the context variables of now, with another mark.
+
+    Args:
+        mark: See `has_mark`.
     """
     context = contextvars.copy_context()
     context.run(_mark.set, mark)
-    return asyncio.create_task(work, name=name, context=context)
+    return context
+
+
+def make_job_context() -> contextvars.Context:
+    """Copies the context variables of now, for a job of its own.
+
+    `on_load` cannot load other plugins, because its own plugin would
+    wait for itself, and Phobos finds that out with a context variable.
+    A job that nobody waits for may load some. `Scope.spawn` and
+    `Bot.spawn` start their jobs with this, and a tool of your own can
+    do it with `tasks.start_job(work(), context=...)`.
+    """
+    return make_context(None)
 
 
 def cut_off(limit: asyncio.Timeout, *, seconds: float = 0) -> bool:
@@ -94,7 +115,10 @@ class Turns:
 
     @contextlib.asynccontextmanager
     async def take_last(self, *, seconds: float) -> AsyncGenerator[None]:
-        """Does the same, but does not wait long.
+        """Does the same, but soon, and whatever happens meanwhile.
+
+        A cancel in the line stops the others at once. It comes out
+        after the block, or nobody would unload the plugins.
 
         Args:
             seconds: How long the others may go on. Then they are
@@ -102,8 +126,21 @@ class Turns:
         """
         for limit in self._limits:
             cut_off(limit, seconds=seconds)
-        async with self._take():
+        cancel: asyncio.CancelledError | None = None
+        async with contextlib.AsyncExitStack() as turn:
+            while True:
+                try:
+                    await turn.enter_async_context(self._take())
+                    break
+                except asyncio.CancelledError as error:
+                    cancel = error
+                    now = asyncio.get_running_loop().time()
+                    for limit in self._limits:
+                        if not limit.expired():
+                            limit.reschedule(now)
             yield
+        if cancel is not None:
+            raise cancel
 
     @contextlib.asynccontextmanager
     async def _take(self) -> AsyncGenerator[None]:

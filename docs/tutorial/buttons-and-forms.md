@@ -9,26 +9,34 @@ You need the file `bot.py` from the end of [Messages that look good](messages.md
 A button has two halves. One is a function that runs when somebody clicks. The other is the button in a message:
 
 ```python
-@app.button("hello", "Say hello", components.Empty)
-async def hello(
-    context: interactions.Context, state: components.Empty
-) -> None:
+@app.button("hello", "Say hello")
+async def hello(context: bot.Context) -> None:
     """Says hello to everybody."""
-    await context.respond(f"{context.user.mention} says hello.")
+    await context.respond(f"{context.user} says hello.")
 
 
 @app.command()
-async def wave(context: interactions.Context) -> None:
+async def wave(context: bot.Context) -> None:
     """Show a button."""
-    button = hello.build(components.Empty())
-    await context.respond("Who is there?", components=[layouts.row(button)])
+    await context.respond("Who is there?", components=[hello.build()])
 ```
 
-`"hello"` is the name of the button. Nobody sees it, but it must be different for each one. `"Say hello"` stands on the button. A button can carry data. This one has none, and `components.Empty` says so. You will change that in a moment. `hello.build(...)` makes the button for a message, and [`layouts.row`][phobos.layouts.row] puts buttons next to each other. A row has room for five. The button is grey. The guide shows [the other styles](../guides/components.md#a-button). The top of the file needs `from phobos import components`.
+`"hello"` is the name of the button. Nobody sees it, but it must be different for each one. `"Say hello"` stands on the button. `hello.build()` makes the button for a message, and `components` takes a list of buttons and menus. Phobos puts up to five buttons next to each other. This one is grey. The guide shows [the other styles](../guides/components.md#a-button).
+
+In a text, `{context.user}` becomes a mention: people see the name and can click on it, and the person gets a ping. For the name alone, write `context.user.display_name`.
 
 Put both functions above `app.run()` and try `/wave`. The film night does not need them, so take them out again after that.
 
 The person who clicks needs an answer within three seconds, as with a command. [Interactions](../how-it-works/interactions.md) shows what happens between the finger and your function.
+
+Everybody who sees a button can click it. If a button is for one person only, say so when you build it:
+
+```python
+button = hello.build(only_for=context.user)
+await context.respond("Only you can click.", components=[button])
+```
+
+Whoever else clicks reads "This is not for you.", and your function does not run.
 
 ## Which film is it?
 
@@ -55,7 +63,7 @@ GENRES = ("Comedy", "Adventure", "Horror", "Animation", "Other")
 RUST = 0xC1543A
 MOST = 10
 
-app = bot.Bot(os.environ["DISCORD_TOKEN"])
+app = bot.Bot()
 
 
 @dataclasses.dataclass
@@ -85,9 +93,9 @@ def find(number: int) -> Film:
 
 The button and the list belong together, because the list shows the button, and the button draws the list again. This `draw_list` takes the place of the old one:
 
-```python
+```python hl_lines="17 19 21 22"
 @app.button("vote", "Vote", Place)
-async def vote(context: interactions.Context, place: Place) -> None:
+async def vote(context: bot.Context, place: Place) -> None:
     """Counts a vote. The second click takes it back."""
     film = find(place.film)
     if context.user.id in film.votes:
@@ -100,8 +108,10 @@ async def vote(context: interactions.Context, place: Place) -> None:
 def draw_list(genre: str | None) -> layouts.Message:
     """Returns the list, or only the films of one kind."""
     found = [film for film in films.values() if genre in (None, film.genre)]
+    if not found:
+        return layouts.layout("There is no film yet. Use `/add`.")
     found.sort(key=lambda film: len(film.votes), reverse=True)
-    parts: list[models.Component] = [
+    rows = [
         layouts.section(
             f"**{film.title}**\n{film.genre}, {film.minutes} minutes",
             f"Votes: {len(film.votes)}",
@@ -109,13 +119,11 @@ def draw_list(genre: str | None) -> layouts.Message:
         )
         for film in found[:MOST]
     ]
-    if not parts:
-        parts = [layouts.text("There is no film yet. Use `/add`.")]
     return layouts.layout(
         layouts.box(
-            layouts.text(f"## {genre or 'All films'}"),
+            f"## {genre or 'All films'}",
             layouts.separator(),
-            *parts,
+            *rows,
             color=RUST,
         )
     )
@@ -129,11 +137,11 @@ In the list, `layouts.section` puts text on the left and one thing beside it on 
 
 ## Ask for text
 
-A form is a window with fields. Discord calls it a modal. A command can open one, and a button too. Here a button on the card of a film opens it. `draw_film` shows this button and the last five comments, and the marked lines in it are new:
+A form is a window with fields. Discord calls it a modal. A command can open one, and a button too. Here a button on the card of a film opens it. `draw_film` now returns a whole message, with the card and this button. The card shows the last five comments and the votes:
 
-```python hl_lines="35 40 41 42 46 47"
+```python hl_lines="30 34 39 43 44"
 @app.button("write", "Write a comment", Place)
-async def write(context: interactions.Context, place: Place) -> None:
+async def write(context: bot.Context, place: Place) -> None:
     """Opens the form."""
     await context.open_form(comment.build(place))
 
@@ -150,7 +158,7 @@ async def write(context: interactions.Context, place: Place) -> None:
     },
 )
 async def comment(
-    context: interactions.Context, place: Place, text: str, seen: bool
+    context: bot.Context, place: Place, text: str, seen: bool
 ) -> None:
     """Puts the comment on the card."""
     film = find(place.film)
@@ -162,28 +170,25 @@ async def comment(
 
 
 def draw_film(film: Film) -> layouts.Message:
-    """Returns the card of one film."""
-    length = f"{film.minutes} minutes"
+    """Returns the card of one film, with a button."""
     card = layouts.Embed(
-        title=film.title,
-        description="\n".join(film.comments[-5:]) or None,
+        film.title,
+        "\n".join(film.comments[-5:]) or None,
         color=RUST,
         fields=[
-            layouts.Field(name="Kind", value=film.genre, inline=True),
-            layouts.Field(name="Length", value=length, inline=True),
-            layouts.Field(
-                name="Votes", value=str(len(film.votes)), inline=True
-            ),
+            layouts.Field("Kind", film.genre, inline=True),
+            layouts.Field("Length", f"{film.minutes} minutes", inline=True),
+            layouts.Field("Votes", str(len(film.votes)), inline=True),
         ],
-        footer=layouts.Footer(text=f"Film {film.number}"),
+        footer=f"Film {film.number}",
     )
     button = write.build(Place(film=film.number))
-    return layouts.Message(embeds=[card], components=[layouts.row(button)])
+    return layouts.Message(embeds=[card], components=[button])
 ```
 
 The first function belongs to the button. It has only one job: `context.open_form` shows the form. This must be the first answer to the click, so do slow work later, when the form comes back.
 
-The form itself has a name, a title and its fields:
+The form itself has a name, a title and its fields. The top of the file needs `from phobos import components` for them:
 
 - `TextField` is a field for text. With `long=True`, it has several lines.
 - `CheckField` is a box to tick.
@@ -199,49 +204,34 @@ The keys in `fields` are the names of the parameters: what somebody writes into 
 Who brings what? A menu lets people choose, and `max_values` says how many things:
 
 ```python
-class Snacks(components.Menu[components.Empty]):
-    """Asks who brings what."""
-
-    name = "snacks"
-    placeholder = "Pick what you bring"
-    choices = ("Popcorn", "Fruit", "Drinks", "Pizza")
-    max_values = 4
-    state_type = components.Empty
-
-    async def pick(
-        self,
-        context: interactions.Context,
-        state: components.Empty,
-        values: Sequence[str],
-    ) -> None:
-        """Tells everybody."""
-        name = context.user.mention
-        await context.respond(f"{name} brings {', '.join(values)}.")
-
-
-app.add_component(Snacks())
+@app.menu(
+    "snacks",
+    "Pick what you bring",
+    choices=["Popcorn", "Fruit", "Drinks", "Pizza"],
+    max_values=4,
+)
+async def bring(context: bot.Context, picked: list[str]) -> None:
+    """Tells everybody who brings what."""
+    await context.respond(f"{context.user} brings {', '.join(picked)}.")
 
 
 @app.command()
-async def snacks(context: interactions.Context) -> None:
+async def snacks(context: bot.Context) -> None:
     """Ask who brings what."""
-    menu = Snacks.build(components.Empty())
-    await context.respond("Who brings what?", components=[layouts.row(menu)])
+    await context.respond("Who brings what?", components=[bring.build()])
 ```
 
-A menu is always a class. The lines at the top describe it, and `pick` runs when somebody has chosen. `values` holds what they chose. This menu carries no data either, so its state is `components.Empty`. The top of the file needs `from collections.abc import Sequence`. In a message, a menu needs a row of its own, without buttons beside it.
+The first text is the name again, and the second one is what people read before they pick. `picked` is always a list, also if somebody picks only one thing.
 
-`Snacks()` makes one object of the class, and `app.add_component` gives it to the bot. If you forget this line, the menu appears, but nobody answers when people use it. Decorators such as `@app.button` do it for you.
+For a menu with people, write `list[models.User]` and leave out `choices`. Discord then fills the menu by itself. It works the same with `models.Role` and `models.Channel`.
 
-Buttons and forms can be classes too. The same guide shows both styles.
+Buttons, menus and forms can be classes too. The same guide shows both styles.
 
 ## The whole program
 
 ```python title="bot.py"
-from collections.abc import Sequence
 import dataclasses
 import itertools
-import os
 from typing import Annotated
 
 from phobos import bot
@@ -249,7 +239,6 @@ from phobos import commands
 from phobos import components
 from phobos import errors
 from phobos import events
-from phobos import interactions
 from phobos import layouts
 from phobos import models
 
@@ -257,7 +246,7 @@ GENRES = ("Comedy", "Adventure", "Horror", "Animation", "Other")
 RUST = 0xC1543A
 MOST = 10
 
-app = bot.Bot(os.environ["DISCORD_TOKEN"])
+app = bot.Bot()
 
 
 @dataclasses.dataclass
@@ -291,30 +280,29 @@ def find(number: int) -> Film:
 
 
 def draw_film(film: Film) -> layouts.Message:
-    """Returns the card of one film."""
-    length = f"{film.minutes} minutes"
+    """Returns the card of one film, with a button."""
     card = layouts.Embed(
-        title=film.title,
-        description="\n".join(film.comments[-5:]) or None,
+        film.title,
+        "\n".join(film.comments[-5:]) or None,
         color=RUST,
         fields=[
-            layouts.Field(name="Kind", value=film.genre, inline=True),
-            layouts.Field(name="Length", value=length, inline=True),
-            layouts.Field(
-                name="Votes", value=str(len(film.votes)), inline=True
-            ),
+            layouts.Field("Kind", film.genre, inline=True),
+            layouts.Field("Length", f"{film.minutes} minutes", inline=True),
+            layouts.Field("Votes", str(len(film.votes)), inline=True),
         ],
-        footer=layouts.Footer(text=f"Film {film.number}"),
+        footer=f"Film {film.number}",
     )
     button = write.build(Place(film=film.number))
-    return layouts.Message(embeds=[card], components=[layouts.row(button)])
+    return layouts.Message(embeds=[card], components=[button])
 
 
 def draw_list(genre: str | None) -> layouts.Message:
     """Returns the list, or only the films of one kind."""
     found = [film for film in films.values() if genre in (None, film.genre)]
+    if not found:
+        return layouts.layout("There is no film yet. Use `/add`.")
     found.sort(key=lambda film: len(film.votes), reverse=True)
-    parts: list[models.Component] = [
+    rows = [
         layouts.section(
             f"**{film.title}**\n{film.genre}, {film.minutes} minutes",
             f"Votes: {len(film.votes)}",
@@ -322,13 +310,11 @@ def draw_list(genre: str | None) -> layouts.Message:
         )
         for film in found[:MOST]
     ]
-    if not parts:
-        parts = [layouts.text("There is no film yet. Use `/add`.")]
     return layouts.layout(
         layouts.box(
-            layouts.text(f"## {genre or 'All films'}"),
+            f"## {genre or 'All films'}",
             layouts.separator(),
-            *parts,
+            *rows,
             color=RUST,
         )
     )
@@ -342,14 +328,14 @@ async def greet(event: events.MessageCreate) -> None:
 
 
 @app.command()
-async def ping(context: interactions.Context) -> None:
+async def ping(context: bot.Context) -> None:
     """Check that the bot is awake."""
     await context.respond("Pong!")
 
 
 @app.command()
 async def add(
-    context: interactions.Context,
+    context: bot.Context,
     title: Annotated[str, commands.string("What it is called", max_length=80)],
     minutes: Annotated[
         int, commands.integer("How long it is", min_value=1, max_value=600)
@@ -366,7 +352,7 @@ async def add(
 
 @app.command("films")
 async def list_films(
-    context: interactions.Context,
+    context: bot.Context,
     genre: Annotated[
         str | None, commands.string("Only this kind", choices=GENRES)
     ] = None,
@@ -377,8 +363,7 @@ async def list_films(
 
 @app.command("film")
 async def show_film(
-    context: interactions.Context,
-    film: Annotated[int, commands.integer("Which one", autocomplete=True)],
+    context: bot.Context, film: Annotated[int, "Which one"]
 ) -> None:
     """Look at one film."""
     await context.respond(draw_film(find(film)))
@@ -386,8 +371,7 @@ async def show_film(
 
 @app.command()
 async def watched(
-    context: interactions.Context,
-    film: Annotated[int, commands.integer("Which one", autocomplete=True)],
+    context: bot.Context, film: Annotated[int, "Which one"]
 ) -> None:
     """Take a film off the list."""
     title = find(film).title
@@ -395,9 +379,9 @@ async def watched(
     await context.respond(f"**{title}** is off the list.")
 
 
-@show_film.suggests
-@watched.suggests
-async def find_titles(option: str, text: str) -> dict[str, int]:
+@show_film.suggests("film")
+@watched.suggests("film")
+async def find_titles(context: bot.Context, text: str) -> dict[str, int]:
     """Finds films by a part of their title."""
     return {
         film.title: film.number
@@ -407,7 +391,7 @@ async def find_titles(option: str, text: str) -> dict[str, int]:
 
 
 @app.command()
-async def download(context: interactions.Context) -> None:
+async def download(context: bot.Context) -> None:
     """Get the whole list as a file."""
     lines = [
         f"{film.title}, {film.genre}, {film.minutes} minutes"
@@ -415,14 +399,12 @@ async def download(context: interactions.Context) -> None:
     ]
     if not lines:
         raise errors.CheckFailedError("There is no film yet.")
-    data = "\n".join(lines).encode()
-    file = layouts.File(name="films.txt", data=data)
-    message = layouts.Message(content="Here is the list.", files=[file])
-    await context.respond(message, private=True)
+    file = layouts.File("films.txt", "\n".join(lines).encode())
+    await context.respond("Here is the list.", files=[file], private=True)
 
 
 @app.button("vote", "Vote", Place)
-async def vote(context: interactions.Context, place: Place) -> None:
+async def vote(context: bot.Context, place: Place) -> None:
     """Counts a vote. The second click takes it back."""
     film = find(place.film)
     if context.user.id in film.votes:
@@ -433,7 +415,7 @@ async def vote(context: interactions.Context, place: Place) -> None:
 
 
 @app.button("write", "Write a comment", Place)
-async def write(context: interactions.Context, place: Place) -> None:
+async def write(context: bot.Context, place: Place) -> None:
     """Opens the form."""
     await context.open_form(comment.build(place))
 
@@ -450,7 +432,7 @@ async def write(context: interactions.Context, place: Place) -> None:
     },
 )
 async def comment(
-    context: interactions.Context, place: Place, text: str, seen: bool
+    context: bot.Context, place: Place, text: str, seen: bool
 ) -> None:
     """Puts the comment on the card."""
     film = find(place.film)
@@ -461,34 +443,21 @@ async def comment(
     await context.update(draw_film(film))
 
 
-class Snacks(components.Menu[components.Empty]):
-    """Asks who brings what."""
-
-    name = "snacks"
-    placeholder = "Pick what you bring"
-    choices = ("Popcorn", "Fruit", "Drinks", "Pizza")
-    max_values = 4
-    state_type = components.Empty
-
-    async def pick(
-        self,
-        context: interactions.Context,
-        state: components.Empty,
-        values: Sequence[str],
-    ) -> None:
-        """Tells everybody."""
-        name = context.user.mention
-        await context.respond(f"{name} brings {', '.join(values)}.")
-
-
-app.add_component(Snacks())
+@app.menu(
+    "snacks",
+    "Pick what you bring",
+    choices=["Popcorn", "Fruit", "Drinks", "Pizza"],
+    max_values=4,
+)
+async def bring(context: bot.Context, picked: list[str]) -> None:
+    """Tells everybody who brings what."""
+    await context.respond(f"{context.user} brings {', '.join(picked)}.")
 
 
 @app.command()
-async def snacks(context: interactions.Context) -> None:
+async def snacks(context: bot.Context) -> None:
     """Ask who brings what."""
-    menu = Snacks.build(components.Empty())
-    await context.respond("Who brings what?", components=[layouts.row(menu)])
+    await context.respond("Who brings what?", components=[bring.build()])
 
 
 app.run()
@@ -502,13 +471,13 @@ Start the bot, add two films, and vote in `/films`. Then open a film with `/film
 
 ## What goes wrong
 
-### `a button cannot stand in components, only in layouts.row or layouts.section(beside=...)`
+### `The button 'vote' carries a state. Give it to build, such as build(Place(...)).`
 
-Put the button into a row: `components=[layouts.row(button)]`.
+The state is the data of the button. Write `vote.build(Place(film=film.number))`.
 
-### `TypeError: Button.build() missing 1 required positional argument: 'state'`
+### `vote: it wants the state Place, but the decorator names none.`
 
-This button carries data, and you did not give it any. Write `vote.build(Place(film=film.number))`.
+Name the class in both places: `@app.button("vote", "Vote", Place)`, and `place: Place` in the function.
 
 ### `A form must be the first answer, and there is one already.`
 
@@ -516,7 +485,7 @@ Your function answered before it opened the form, or it worked for more than two
 
 ### `Someone used the button or the form 'snacks', but this registry does not have it.`
 
-The bot has no such button, menu or form. Did you forget `app.add_component(Snacks())`? Or did you give it another name? Then the ones in old messages still have the old name.
+The bot has no button, menu or form with this name. Did you give it another one? Then the ones in old messages still have the old name.
 
 ### `comment: it needs a parameter 'seen' for what Phobos passes in.`
 
@@ -525,10 +494,6 @@ A field of the form has no parameter with the same name. Add it, or take the fie
 ### `The button 'vote' has a custom_id of 283 characters, but Discord allows 100.`
 
 The button carries too much. Put only a number into it, and keep the rest in your program.
-
-### `Snacks: it has no state_type.`
-
-A class for a menu must say what it carries. Write `state_type = components.Empty` for nothing.
 
 --8<-- "help.md"
 

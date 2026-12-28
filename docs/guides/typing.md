@@ -14,12 +14,10 @@ This bot has two mistakes. Python starts it without a word:
 <!-- unchecked: It is wrong on purpose. -->
 
 ```python title="bot.py"
-import os
-
 from phobos import bot
 from phobos import events
 
-app = bot.Bot(os.environ["DISCORD_TOKEN"])
+app = bot.Bot()
 
 
 @app.listen()
@@ -50,9 +48,9 @@ Mypy is a program that checks types. Install it beside your bot, and run it:
 It names both, with the line:
 
 ```text
-bot.py:11: error: "MessageCreate" has no attribute "contnt"; maybe "content"?  [attr-defined]
-bot.py:12: error: Value of type "Coroutine[Any, Any, Message]" must be used  [unused-coroutine]
-bot.py:12: note: Are you missing an await?
+bot.py:9: error: "MessageCreate" has no attribute "contnt"; maybe "content"?  [attr-defined]
+bot.py:10: error: Value of type "Coroutine[Any, Any, Message]" must be used  [unused-coroutine]
+bot.py:10: note: Are you missing an await?
 ```
 
 The first is a word with a letter too few. The second is an `await` that is missing, so the bot would never answer. Without a type checker, you would see the first one in the log, but only after somebody has written a message.
@@ -67,7 +65,7 @@ explicit_package_bases = true
 
 The last line is for a bot with [plugins in a folder](plugins.md). Mypy looks only at the files that you name and at those that they import, and your `bot.py` does not import its plugins. So check the whole folder, with a dot in the place of the file: `uv run mypy .`, or `mypy .` with pip.
 
-Pyright works too, and it is what many editors use. The tests of Phobos run both on the same list of right and wrong code, so you can take the one you like.
+Pyright works too, and it is what many editors use. The tests of Phobos run both.
 
 ## The types that Phobos reads
 
@@ -77,8 +75,9 @@ These types change what your bot does:
 | --- | --- | --- |
 | a function with `@app.listen()` | `event: events.MessageCreate` | [the event](events.md) that it hears |
 | an option of a command | `sides: int` | [what people can enter](commands.md#options) |
-| an option with more settings | `Annotated[int, commands.integer("How many")]` | `Annotated` is the type, and then something about it |
+| an option with a description | `song: Annotated[str, "Which song"]` | `Annotated` is the type, and then something about it. For [limits](commands.md#set-limits), it can also be `commands.integer(...)` |
 | an option that can be empty | `note: str | None = None` | text, or nothing |
+| a menu | `picked: list[models.User]` | [what people can pick](components.md#people-roles-and-channels) |
 | any function | `bank: shared.Shared[Bank]` | [something that the bot shares](shared-values.md) |
 
 Phobos reads them when you start the bot, so they have to exist then. Import them in the normal way:
@@ -108,7 +107,7 @@ bot.py:14: error: Item "None" of "Member | None" has no attribute "roles"  [unio
 
 ```python
 @app.command()
-async def roles(context: interactions.Context) -> None:
+async def roles(context: bot.Context) -> None:
     """Count your roles."""
     if context.member is None:
         await context.respond("You have roles only in a server.")
@@ -133,11 +132,11 @@ class Hug(commands.Command):
     reason = commands.string("Why", default=None)
 
     @override
-    async def run(self, context: interactions.Context) -> None:
+    async def run(self, context: bot.Context) -> None:
         assert_type(self.who, models.Member)
         assert_type(self.times, int)
         assert_type(self.reason, str | None)
-        await context.respond(f"{self.who.mention} " * self.times)
+        await context.respond(f"{self.who} " * self.times)
 ```
 
 `assert_type` is only there to show what the type checker sees. It does nothing in a running program.
@@ -150,17 +149,22 @@ When you take a part of a command into a function of its own, you need a name fo
 
 | Thing | Type |
 | --- | --- |
-| the context of a command, a button or a form | `interactions.Context` |
+| the context of a command, a button or a form | `bot.Context`. `plugins.Context` and `interactions.Context` are the same class |
 | a message, a member, a channel, a server | `models.Message`, `models.Member`, `models.Channel`, `models.Guild` |
 | a message that you want to send | `layouts.Message` |
+| what you pass on to `respond`, such as `embeds=` | `**parts: Unpack[models.MessageParts]` |
 | the bot, and its calls to Discord | `bot.Bot`, `restful.RESTClient` |
 | an ID | `int` |
 | a check | `hooks.Check` |
 | what a function for suggestions returns | `commands.Suggestions` |
 
 ```python
-async def praise(context: interactions.Context, who: models.Member) -> None:
-    await context.respond(f"Well done, {who.mention}!")
+async def praise(
+    context: bot.Context,
+    who: models.Member,
+    **parts: Unpack[models.MessageParts],
+) -> None:
+    await context.respond(f"Well done, {who}!", **parts)
 
 
 async def find_name(rest: restful.RESTClient, user_id: int) -> str:
@@ -168,7 +172,7 @@ async def find_name(rest: restful.RESTClient, user_id: int) -> str:
     return user.display_name
 ```
 
-Every ID of Discord is an `int`, only with a few more abilities. What people pick in a command is more exact: `commands.UserId`, `commands.ChannelId` or `commands.RoleId`. If a function of yours should take only the ID of a person, write `commands.UserId`. Then the type checker notices when you give it a channel by mistake.
+Every ID of Discord is an `int`, only with a few more abilities. The IDs that people pick in a command are more exact: `commands.UserId`, `commands.ChannelId` or `commands.RoleId`. If a function of yours takes a `commands.UserId`, the type checker notices when you give it a channel by mistake.
 
 ## What a type checker cannot see
 
@@ -190,10 +194,6 @@ Mypy is looking in another Python than the one with Phobos. Install it in the sa
 
 Your plugins are in a folder, and Mypy does not know from where it should count. Write `explicit_package_bases = true` into `pyproject.toml`, [as above](#see-what-it-finds).
 
-### `Value of type "Coroutine[Any, Any, None]" must be used`
-
-There is no `await` in front of the call. Without it, nothing happens.
-
 ### `Function is missing a type annotation`
 
 With `--strict`, every parameter needs a type, and every function says what it returns. For a function that returns nothing, this is `-> None`.
@@ -204,7 +204,7 @@ A word is written wrong. Python would notice it too, but only when somebody uses
 
 ### `Too many positional arguments for "Message"`
 
-Most things in Phobos want names in front of their values: `layouts.Message(content="Hi")`, and not `layouts.Message("Hi")`.
+Most values in Phobos need their name in front: `layouts.Message("Hi", embeds=[report])`, and not `layouts.Message("Hi", [report])`.
 
 ### `Argument 1 to "__call__" of "Registrar" has incompatible type`
 
@@ -214,9 +214,9 @@ The decorator names another event than the function. You also see it if you writ
 
 Objects from Discord cannot be changed. To change the role in Discord, use `await role.edit(name="...")`. For a changed copy in your program, there is [`models.replace`][phobos.models.replace].
 
-### `Cannot instantiate abstract class "Roll" with abstract attribute "run"`
+### `Incompatible return value type (got "Member | bool | None", expected "bool")`
 
-The class has no `run`, or it is written wrong.
+Take this one seriously in a check. A check that returns `None` [lets people in](permissions-and-checks.md#a-check-of-your-own). Write `context.member is not None and ...`.
 
 ### `greet: Python does not know 'database_lib' in the type of 'database'. Import or define it at the top of the file, not under TYPE_CHECKING.`
 

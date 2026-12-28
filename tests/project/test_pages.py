@@ -1,9 +1,11 @@
 """The pages of the website name only what exists, and lead somewhere."""
 
 import contextlib
+import functools
 import importlib
 import inspect
 import re
+import tomllib
 import types
 import typing
 from xml.etree import ElementTree
@@ -92,6 +94,8 @@ def find_inside(owner: object, name: str) -> object:
     static = inspect.getattr_static(kind, name, None)
     if isinstance(static, property):
         return find_type(static.fget, "return")
+    if isinstance(static, functools.cached_property):
+        return find_type(static.func, "return")
     if any(
         name in getattr(base, "__annotations__", ()) for base in kind.__mro__
     ):
@@ -256,6 +260,20 @@ def test_everybody_can_read_the_drawing(path) -> None:
         re.findall(r"^\.diagram \.([a-z]+)", STYLE, re.MULTILINE)
     )
     assert path.name in drawn, "No page includes it."
+
+
+def test_the_drawing_of_the_parts_has_every_layer() -> None:
+    drawing = pages.DOCS / "assets" / "diagrams" / "parts-layers.svg"
+    texts = ElementTree.parse(drawing).iterfind(".//*[@class='code']")
+    drawn = " ".join(str(one.text) for one in texts).replace("·", " ").split()
+    project = tomllib.loads(pages.ROOT.joinpath("pyproject.toml").read_text())
+    layers = project["tool"]["importlinter"]["contracts"][0]["layers"]
+
+    for layer in layers:
+        names = re.findall(r"\w+", layer)
+        assert set(drawn[: len(names)]) == set(names)
+        del drawn[: len(names)]
+    assert not drawn
 
 
 def test_every_page_is_in_the_navigation_once() -> None:

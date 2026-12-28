@@ -1,8 +1,9 @@
-"""Which requests over the gateway the fake accepts.
+"""Which requests over the gateways the fake accepts.
 
-It follows the tables under "Send Events" in Discord's documentation.
-They do not say what happens to a wrong request, so the fake closes with
-4002, which nobody misses.
+It follows the tables under "Send Events" in Discord's documentation,
+and for calls the examples under "Voice Connections". They do not say
+what happens to a wrong request, so the fakes close with 4002 and 4020,
+which nobody misses.
 
 In two places it is stricter than Discord on purpose. The table has the
 status `offline`, but a bot that is connected should say `invisible`.
@@ -43,6 +44,36 @@ class Presence(_Strict):
     afk: bool
 
 
+class _Properties(_Strict):
+    os: str
+    browser: str
+    device: str
+
+
+class _Greeting(_Strict):
+    token: str
+    properties: _Properties
+    intents: Annotated[int, msgspec.Meta(ge=0)]
+    compress: bool = False
+    large_threshold: Annotated[int, msgspec.Meta(ge=50, le=250)] = 50
+    shard: tuple[int, int] = (0, 1)
+    presence: Presence | msgspec.UnsetType = msgspec.UNSET
+    capabilities: int = 0
+
+
+class _Return(_Strict):
+    token: str
+    session_id: str
+    seq: int
+
+
+class _VoiceState(_Strict):
+    guild_id: _ID
+    channel_id: _ID | None
+    self_mute: bool
+    self_deaf: bool
+
+
 class _Members(_Strict):
     guild_id: _ID
     query: str | msgspec.UnsetType = msgspec.UNSET
@@ -69,20 +100,67 @@ class _ChannelInfo(_Strict):
     ]
 
 
+class _Caller(_Strict):
+    server_id: _ID
+    user_id: _ID
+    session_id: str
+    token: str
+    max_dave_protocol_version: int = 0
+
+
+class _Address(_Strict):
+    address: str
+    port: Annotated[int, msgspec.Meta(ge=1, lt=2**16)]
+    mode: str
+
+
+class _Protocol(_Strict):
+    protocol: str
+    data: _Address
+
+
+class _Beat(_Strict):
+    t: int
+    seq_ack: int
+
+
+class _Speaking(_Strict):
+    speaking: Annotated[int, msgspec.Meta(ge=0, le=7)]
+    delay: int
+    ssrc: int
+
+
+class _Transition(_Strict):
+    transition_id: int
+
+
 _KINDS: Final[Mapping[int, type[_Strict]]] = {
+    2: _Greeting,
     3: Presence,
+    4: _VoiceState,
+    6: _Return,
     8: _Members,
     31: _Sounds,
     43: _ChannelInfo,
 }
+
+_CALL_KINDS: Final[Mapping[int, type[_Strict]]] = {
+    0: _Caller,
+    1: _Protocol,
+    3: _Beat,
+    5: _Speaking,
+    23: _Transition,
+    31: _Transition,
+}
+"""The same for the voice gateway. The others there are binary."""
 
 
 def find_mistake(opcode: int, payload: object, intents: int) -> str | None:
     """Returns what is wrong with a request, or None.
 
     Args:
-        opcode: Which request it is. Others than the four are not known
-            here, and nothing is wrong with them.
+        opcode: Which request it is. A heartbeat is not known here, and
+            nothing is wrong with it.
         payload: What came with it.
         intents: What the bot asked for in its greeting.
     """
@@ -95,6 +173,18 @@ def find_mistake(opcode: int, payload: object, intents: int) -> str | None:
         return str(error)
     if isinstance(request, _Members):
         return _find_mistake_in_members(request, intents)
+    return None
+
+
+def find_mistake_in_call(opcode: int, payload: object) -> str | None:
+    """Does the same for a frame of the voice gateway."""
+    kind = _CALL_KINDS.get(opcode)
+    if kind is None:
+        return None if isinstance(payload, bytes) else "It must be binary"
+    try:
+        msgspec.convert(payload, kind)
+    except msgspec.ValidationError as error:
+        return str(error)
     return None
 
 

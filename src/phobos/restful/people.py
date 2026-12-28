@@ -238,7 +238,9 @@ class PersonClient(base.Caller):
         server, it raises `errors.NotFoundError`.
         """
         return await self._ask(
-            models.Member, "GET", f"/users/@me/guilds/{guild_id:d}/member"
+            models.Member,
+            "GET",
+            f"/users/@me/guilds/{values.number(guild_id)}/member",
         )
 
     async def get_current_user_connections(self) -> list[models.Connection]:
@@ -267,7 +269,8 @@ class PersonClient(base.Caller):
         return await self._ask(
             list[models.Entitlement],
             "GET",
-            f"/users/@me/applications/{application_id:d}/entitlements",
+            f"/users/@me/applications/{values.number(application_id)}"
+            "/entitlements",
             query=values.given(
                 sku_ids=values.commas(sku_ids),
                 exclude_consumed=exclude_consumed,
@@ -284,7 +287,8 @@ class PersonClient(base.Caller):
         return await self._ask(
             models.ApplicationRoleConnection,
             "GET",
-            f"/users/@me/applications/{application_id:d}/role-connection",
+            f"/users/@me/applications/{values.number(application_id)}"
+            "/role-connection",
         )
 
     async def update_current_user_application_role_connection(
@@ -318,7 +322,8 @@ class PersonClient(base.Caller):
         return await self._ask(
             models.ApplicationRoleConnection,
             "PUT",
-            f"/users/@me/applications/{application_id:d}/role-connection",
+            f"/users/@me/applications/{values.number(application_id)}"
+            "/role-connection",
             json=values.given(
                 platform_name=platform_name,
                 platform_username=platform_username,
@@ -335,7 +340,8 @@ class PersonClient(base.Caller):
         """
         await self.request(
             "DELETE",
-            f"/users/@me/applications/{application_id:d}/role-connection",
+            f"/users/@me/applications/{values.number(application_id)}"
+            "/role-connection",
         )
 
     async def get_current_authorization_information(
@@ -375,8 +381,9 @@ class PersonClient(base.Caller):
         return await self._ask(
             models.GuildApplicationCommandPermissions,
             "PUT",
-            f"/applications/{application_id:d}/guilds/{guild_id:d}"
-            f"/commands/{command_id:d}/permissions",
+            f"/applications/{values.number(application_id)}"
+            f"/guilds/{values.number(guild_id)}"
+            f"/commands/{values.number(command_id)}/permissions",
             json={"permissions": permissions},
         )
 

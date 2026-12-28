@@ -7,28 +7,28 @@ A server, a role, a person, a message: for everything in Discord, Phobos has an 
 This bot has a command `/found`. It makes a role and a channel for a new team:
 
 ```python title="bot.py"
-import os
-
 from phobos import bot
-from phobos import interactions
+from phobos import permissions
 
-app = bot.Bot(os.environ["DISCORD_TOKEN"])
+app = bot.Bot()
 
 
-@app.command()
-async def found(context: interactions.Context, name: str) -> None:
+@app.command(needs=permissions.Permissions.MANAGE_GUILD)
+async def found(context: bot.Context, name: str) -> None:
     """Found a new team."""
     guild = await context.fetch_guild()
     role = await guild.create_role(name=name, reason="A new team")
     channel = await guild.create_channel(name=name)
-    await channel.send(f"This is the home of {role.mention}.")
-    await context.respond(f"Go to {channel.mention}!")
+    await channel.send(f"This is the home of {role}.")
+    await context.respond(f"Go to {channel}!")
 
 
 app.run()
 ```
 
-Guild is Discord's word for a server. `context.fetch_guild()` gets the server where the command was used. The server makes a role and a channel, and the channel sends a message. Each step is a method of the object that you already have.
+Guild is Discord's word for a server. `context.fetch_guild()` gets the server where the command was used. The server makes a role and a channel, and the channel sends a message. Each step is a method of the object that you already have. In a text, a role or a channel becomes a name to click on.
+
+[`needs=`](permissions-and-checks.md) keeps the command for people who may manage the server. The bot itself needs Manage Roles and Manage Channels.
 
 In the same way, you change and remove things:
 
@@ -46,7 +46,7 @@ await channel.edit(topic="All about Mars")
 await channel.delete()
 ```
 
-Every one of these methods asks Discord something over the internet. So it needs `await`, and it can fail, for example because the bot has no permission. Its page in the reference names the permission. When a method has `reason=`, the text goes into the audit log of the server, where its admins can read who did what and why.
+Every one of these methods asks Discord something over the internet. So it needs `await`, and it can fail, for example because the bot has no permission. Its page in the reference names the permission. The text in `reason=` goes into the audit log of the server, where its admins can read who did what and why.
 
 A name with `fetch` only asks and changes nothing. What has no brackets, such as `role.name` or `user.mention`, is already there and costs no time.
 
@@ -64,6 +64,19 @@ What can an object do? Write its name and a dot in your editor, and look at the 
 An event brings only what Discord sends with it. Often this is an ID, such as `event.guild_id`, and not the whole server. That is why there is `fetch_guild`: it asks for the rest. In a direct message there is no server. Then `context.fetch_guild()` stops the command, and the person reads "This only works in a server."
 
 If you have only an ID, you do not always need the object. [REST calls](rest.md) shows how to act with the ID alone.
+
+### Find something by its name
+
+Discord finds things only by their ID. For everything else, there is [`models.find`][phobos.models.find]. It looks through a list, and returns the first one that fits, or `None`:
+
+```python
+guild = await context.fetch_guild()
+crew = models.find(guild.roles, name="Crew")
+if crew is None:
+    crew = await guild.create_role(name="Crew")
+```
+
+You can name several fields, and all of them have to fit: `models.find(channels, name="news", parent_id=None)`. A wrong name of a field is an error, and not only an empty result. So is a value that can never fit, such as a text for an ID. Two things can have the same name, so prefer IDs where you have them.
 
 ### Who knows the client
 
@@ -119,7 +132,45 @@ await channel.edit(name="news")  # The topic stays as it is.
 await channel.edit(topic=None)  # The topic is gone.
 ```
 
-One method replaces more than you may expect: `channel.set_permissions` sets the whole exception for a role or a person. What you do not name is gone afterwards.
+## Who may see and write
+
+In a channel, a role or a person can have other permissions than in the rest of the server. Such an exception allows something or denies it. `clear=` takes it back:
+
+```python
+silence = permissions.Permissions.SEND_MESSAGES
+await channel.change_permissions(guild, deny=silence)  # Locked.
+await channel.change_permissions(guild, clear=silence)  # As before.
+await channel.change_permissions(member, allow=silence)
+```
+
+The server itself stands for everyone here. All other permissions stay as they are. `channel.set_permissions` replaces the whole exception, so what you do not name there is gone.
+
+A new channel can have its exceptions from the start. This command opens a channel that only one person and the team can see:
+
+```python
+@app.command(guild_only=True, ephemeral=True)
+async def ticket(context: bot.Context) -> None:
+    """Talk to the team alone."""
+    guild = await context.fetch_guild()
+    team = models.find(guild.roles, name="Team")
+    if team is None:
+        await context.respond("This server has no role with the name Team.")
+        return
+    see = permissions.Permissions.VIEW_CHANNEL
+    channel = await guild.create_channel(
+        name=f"ticket-{context.user.username}",
+        permission_overwrites=[
+            models.PermissionOverwrite.for_role(guild, deny=see),
+            models.PermissionOverwrite.for_role(team, allow=see),
+            models.PermissionOverwrite.for_member(context.user, allow=see),
+            models.PermissionOverwrite.for_member(app.me, allow=see),
+        ],
+    )
+    await channel.send(f"Hello {context.user}! What can we do for you?")
+    await context.respond(f"Go to {channel}.")
+```
+
+Do not forget the bot itself, `app.me`. Otherwise it locks itself out, and cannot write into its own channel. It needs the permission Manage Channels for this, and Manage Roles for `change_permissions`. Admins of the server see every channel, whatever you write here.
 
 ## Read what is there
 
@@ -129,7 +180,7 @@ Often there is a shortcut that takes care of it:
 
 - `user.display_name` is the name that people see. `member.display_name` also knows the name in this server.
 - `user.avatar_url` always gives a picture, also for people without one of their own. For another size, there is `models.with_size(user.avatar_url, 256)`.
-- `user.mention`, `role.mention` and `channel.mention` become a name to click on in a message.
+- `f"Hello {user}"` becomes a name to click on in a message. It works for people, roles and channels, and is short for `user.mention`. For a server, it is the name.
 - `event.jump_url` leads to the message of an event. Other messages do not know their server, so there you name it: `message.find_jump_url(guild_id)`.
 
 Is the `content` of messages always empty? Discord sends it only to bots with the [intent](intents.md) for it.
@@ -138,11 +189,11 @@ Kinds of things have names: `channel.type == models.ChannelType.GUILD_VOICE`. If
 
 ## IDs
 
-Everything in Discord has an ID, and Phobos gives you a [`models.Snowflake`][phobos.models.Snowflake]. It is a normal `int` that also knows when it was made:
+Everything in Discord has an ID, and Phobos gives you a [`models.Snowflake`][phobos.models.Snowflake]. It is a normal `int` that also knows when it was made. So everything with an ID has `created_at`:
 
 ```python
 print(user.id)
-print(user.id.created_at)  # So old is the account.
+print(user.created_at)  # So old is the account.
 ```
 
 Methods take the object or its ID, whatever you have: `member.add_role(role)` and `member.add_role(role_id)` do the same. Only when you fill a field of a model yourself, write `models.Snowflake(role_id)`.
@@ -154,7 +205,11 @@ if role in await guild.fetch_roles():
     print("This role still exists.")
 ```
 
-A [`Member`][phobos.models.Member] is the exception, because it has no ID of its own. Compare `member.user_id`.
+Three things are equal to something of another kind too:
+
+- A [`Member`][phobos.models.Member] is equal to every member and `User` with the same ID, so `who == context.user` asks if this is the same person. The roles, the name and even the server can be different. To see what has changed, compare the parts: `old.roles != new.roles`. And what counts for one server only, such as a number of warnings, belongs under `(guild_id, user.id)` in a `dict`, not under the member.
+- A role is equal to its ID, so `role in member.roles` works.
+- An emoji of Unicode is equal to its text: `event.emoji == "👍"`. One that somebody uploaded is equal only to an emoji with the same ID.
 
 ## Long lists
 
@@ -169,6 +224,45 @@ async for old in channel.history(most=200):
 `most=` is the largest number that you want. Without it, you get everything, and that can take long. `history` starts with the newest message and goes back. With `before=`, it starts at an older one. With `after=`, it goes the other way, from there to the newest.
 
 `guild.fetch_members()` reads all members of a server. For this, Discord wants the [intent](intents.md) for members.
+
+To clean up a channel, you need no loop:
+
+```python
+@app.command(needs=permissions.Permissions.MANAGE_MESSAGES, ephemeral=True)
+async def clean(context: bot.Context, who: models.User) -> None:
+    """Delete what somebody has written lately."""
+    where = await context.fetch_channel()
+    gone = await where.purge(100, check=lambda message: message.author == who)
+    await context.respond(f"{len(gone)} messages are gone.")
+```
+
+`purge` looks at the newest 100 messages, and deletes those for which `check` is true. Without `check`, it deletes all of them. Nobody can bring them back. Pinned messages always stay, and so does everything that is older than two weeks. `check` is a normal function, without `async`.
+
+## Files
+
+A file in a message is an [`Attachment`][phobos.models.Attachment]. `read` loads it into the memory, and `save` writes it to the disk:
+
+```python
+for file in message.attachments:
+    if file.size < 1_000_000:
+        data = await file.read()
+        print(len(data), "bytes")
+        await file.save(f"uploads/{file.id}")
+```
+
+The folder has to exist. Never use `file.filename` as the name on your disk. Somebody else has chosen it, and it can lead to another folder.
+
+More than 25 MiB raise a `PayloadTooLargeError`. For larger files, say it: `file.read(most=100_000_000)`.
+
+An emoji has `read` too. So your bot can copy one into another server:
+
+```python
+async def copy_emoji(emoji: models.Emoji, guild: models.Guild) -> None:
+    picture = await emoji.read()
+    await guild.create_emoji(name=emoji.name or "copy", image=picture)
+```
+
+For this, the bot needs the permission Create Expressions.
 
 ## Put an object into a file
 

@@ -45,7 +45,9 @@ class LobbyMethods(base.Caller):
 
     async def get_lobby(self, lobby_id: int) -> models.Lobby:
         """Returns a room and the players in it."""
-        return await self._ask(models.Lobby, "GET", f"/lobbies/{lobby_id:d}")
+        return await self._ask(
+            models.Lobby, "GET", f"/lobbies/{values.number(lobby_id)}"
+        )
 
     async def modify_lobby(
         self,
@@ -69,7 +71,7 @@ class LobbyMethods(base.Caller):
         return await self._ask(
             models.Lobby,
             "PATCH",
-            f"/lobbies/{lobby_id:d}",
+            f"/lobbies/{values.number(lobby_id)}",
             json=values.given(
                 members=members,
                 metadata=metadata,
@@ -82,7 +84,7 @@ class LobbyMethods(base.Caller):
 
         Nothing happens if it is gone already.
         """
-        await self.request("DELETE", f"/lobbies/{lobby_id:d}")
+        await self.request("DELETE", f"/lobbies/{values.number(lobby_id)}")
 
     async def add_member_to_lobby(
         self,
@@ -106,7 +108,8 @@ class LobbyMethods(base.Caller):
         return await self._ask(
             models.LobbyMember,
             "PUT",
-            f"/lobbies/{lobby_id:d}/members/{user_id:d}",
+            f"/lobbies/{values.number(lobby_id)}"
+            f"/members/{values.number(user_id)}",
             json=values.given(
                 metadata=metadata,
                 flags=flags,
@@ -122,7 +125,9 @@ class LobbyMethods(base.Caller):
         Nothing happens if the player is not there.
         """
         await self.request(
-            "DELETE", f"/lobbies/{lobby_id:d}/members/{user_id:d}"
+            "DELETE",
+            f"/lobbies/{values.number(lobby_id)}"
+            f"/members/{values.number(user_id)}",
         )
 
     async def bulk_update_lobby_members(
@@ -140,7 +145,7 @@ class LobbyMethods(base.Caller):
         return await self._ask(
             list[models.LobbyMember],
             "POST",
-            f"/lobbies/{lobby_id:d}/members/bulk",
+            f"/lobbies/{values.number(lobby_id)}/members/bulk",
             json=members,
         )
 
@@ -154,7 +159,8 @@ class LobbyMethods(base.Caller):
         return await self._ask(
             models.LobbyInvite,
             "POST",
-            f"/lobbies/{lobby_id:d}/members/{user_id:d}/invites",
+            f"/lobbies/{values.number(lobby_id)}"
+            f"/members/{values.number(user_id)}/invites",
         )
 
     async def update_lobby_message_moderation_metadata(
@@ -172,7 +178,8 @@ class LobbyMethods(base.Caller):
         """
         await self.request(
             "PUT",
-            f"/lobbies/{lobby_id:d}/messages/{message_id:d}"
+            f"/lobbies/{values.number(lobby_id)}"
+            f"/messages/{values.number(message_id)}"
             "/moderation-metadata",
             json=metadata,
         )

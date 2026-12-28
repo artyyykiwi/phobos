@@ -7,12 +7,15 @@ Everything after it changes that answer or sends a new message.
 import asyncio
 from collections.abc import Mapping
 import enum
-from typing import Protocol
+from typing import Any, Protocol, override
+
+import msgspec
 
 from phobos import errors
 from phobos import events
 from phobos import layouts
 from phobos import models
+from phobos.interactions import sent
 
 
 class FormPayload(models.Model, frozen=True, kw_only=True):
@@ -26,6 +29,35 @@ class FormPayload(models.Model, frozen=True, kw_only=True):
 
     components: tuple[models.Component, ...]
     """1 to 5, such as a `models.Label` with a field in it."""
+
+
+def check_form(form: Any) -> None:  # noqa: ANN401
+    """Refuses what Discord could not open as a form.
+
+    People have the form that they added to the bot, and forget to
+    `build` one of it. This part cannot import `components`, so it looks
+    at the names of its classes.
+
+    Raises:
+        errors.ComponentError: The text says what to write.
+    """
+    if isinstance(form, FormPayload | Mapping):
+        return
+    kind = getattr(form, "type_name", None)
+    if kind is None:
+        what = type(form).__name__
+    else:
+        name = form.__name__ if isinstance(form, type) else form.describe()
+        if kind == "form":
+            raise errors.ComponentError(
+                f"This is the form {name!r} itself. Write "
+                f"context.open_form({name}.build(...))."
+            )
+        what = f"the {kind} {name!r}"
+    raise errors.ComponentError(
+        "context.open_form takes what `build` of a form returns, and this is "
+        f"{what}."
+    )
 
 
 class AnswerCalls(Protocol):
@@ -59,10 +91,27 @@ class AnswerCalls(Protocol):
         """Changes the first answer, or the later one with this ID."""
         ...
 
+    async def get_answer(
+        self,
+        application_id: int,
+        token: models.Secret,
+        *,
+        message_id: int | None = None,
+    ) -> models.Message:
+        """Returns the first answer, or the later one with this ID."""
+        ...
+
     async def delete_answer(
-        self, application_id: int, token: models.Secret
+        self,
+        application_id: int,
+        token: models.Secret,
+        *,
+        message_id: int | None = None,
     ) -> object:
-        """Deletes the first answer. It also ends "thinking"."""
+        """Deletes the first answer, or the later one with this ID.
+
+        For the first one, it also ends "thinking".
+        """
         ...
 
     async def send_follow_up(
@@ -105,7 +154,7 @@ class _Stage(enum.Enum):
     """Everybody waits for the message that replaces "thinking"."""
 
     REMOVED = enum.auto()
-    """The message with "thinking" is gone, and nothing replaced it."""
+    """Discord has an answer, but the first one is gone."""
 
     ANSWERED = enum.auto()
 
@@ -130,19 +179,21 @@ class Answers:
         self._first: models.Snowflake | None = None
         """The first answer, if it is not where Discord expects it."""
 
-    async def send(self, message: layouts.Message, *, private: bool) -> None:
+        self._is_first_private = False
+        """Whether it was private, even if it is lost or deleted."""
+
+    async def send(
+        self, message: layouts.Message, *, private: bool
+    ) -> sent.Answer:
         """Sends a message. It may replace "thinking"."""
         async with self._lock:
             if self._stage is _Stage.NEW and self._has_message:
                 # After this, `change` still reaches the message with
                 # the button. After a normal answer, it would not.
                 await self._begin(AnswerKind.SEEN)
-            if self._stage is not _Stage.ANSWERED:
-                await self._send_first(message, private=private)
-                return
-            await self._rest.send_follow_up(
-                *self._address, message, private=private
-            )
+            if self._stage is _Stage.ANSWERED:
+                return await self._send_more(message, private=private)
+            return await self._send_first(message, private=private)
 
     async def change(self, message: layouts.Message, *, private: bool) -> None:
         """Changes the message with the button, or the first answer.
@@ -153,11 +204,56 @@ class Answers:
         """
         async with self._lock:
             if self._stage is _Stage.ANSWERED:
+                layouts.check(message, edits="message")
                 await self._edit(message)
             elif self._has_message:
                 await self._begin(AnswerKind.UPDATE, message)
             else:
-                await self._send_first(message, private=private)
+                await self._send_first(
+                    message, private=private or self._is_first_private
+                )
+
+    async def delete(self) -> None:
+        """Deletes the message with the button, or the first answer.
+
+        Raises:
+            errors.CommandError: There is no answer yet.
+        """
+        async with self._lock:
+            if self._stage is _Stage.NEW and self._has_message:
+                await self._begin(AnswerKind.SEEN)
+            if self._stage is not _Stage.ANSWERED:
+                # Also while the bot is thinking. Whether this works
+                # must not depend on the moment.
+                raise errors.CommandError(
+                    "There is no first answer that context.delete() could "
+                    "delete. Call context.respond(...) first, or delete what "
+                    "it returned."
+                )
+            await self._delete(self._first)
+
+    async def change_one(
+        self, message_id: models.Snowflake | None, message: layouts.Message
+    ) -> None:
+        """Changes the answer with this ID, or the one without any."""
+        async with self._lock:
+            await self._rest.edit_answer(
+                *self._address, message, message_id=message_id
+            )
+
+    async def delete_one(self, message_id: models.Snowflake | None) -> None:
+        """Deletes the answer with this ID, or the one without any."""
+        async with self._lock:
+            await self._delete(message_id)
+
+    async def fetch_one(
+        self, message_id: models.Snowflake | None
+    ) -> models.Message:
+        """Returns the answer with this ID, or the one without any."""
+        async with self._lock:
+            return await self._rest.get_answer(
+                *self._address, message_id=message_id
+            )
 
     async def think(self, *, private: bool) -> None:
         """Asks for more time, unless there is an answer already.
@@ -213,28 +309,77 @@ class Answers:
         )
         self._stage = _Stage.ANSWERED
 
+    async def _delete(self, message_id: models.Snowflake | None) -> None:
+        """Deletes an answer. The next one may take its place."""
+        if message_id is None:
+            await self._rest.delete_answer(*self._address)
+        else:
+            await self._rest.delete_answer(
+                *self._address, message_id=message_id
+            )
+        # The message with the button has no second one after it.
+        if message_id == self._first and not self._has_message:
+            self._first = None
+            self._stage = _Stage.REMOVED
+
     async def _send_first(
         self, message: layouts.Message, *, private: bool
-    ) -> None:
-        """Sends the message that the person sees first."""
+    ) -> sent.Answer:
+        """Sends the message that `change` and `delete` are about."""
+        self._is_first_private |= private
+        try:
+            return await self._place_first(message, private=private)
+        finally:
+            is_first = private is self._is_first_private
+            if self._stage is _Stage.ANSWERED and not is_first:
+                # A private answer was lost or deleted, and everybody
+                # reads this one. So the first one is still missing, and
+                # `change` must not write into this one.
+                self._stage = _Stage.REMOVED
+
+    async def _place_first(
+        self, message: layouts.Message, *, private: bool
+    ) -> sent.Answer:
+        """Sends a message to where "thinking" is, or to a new place."""
         if self._stage is _Stage.NEW:
             await self._begin(AnswerKind.MESSAGE, message, private=private)
-            return
+            return InteractionAnswer(self)
         if self._stage is _Stage.THINKING:
             if private is self._thinks_privately:
-                await self._edit(message)
-                return
+                # "Thinking" is a message already. Nobody can make it
+                # silent, and the wish must not cost the answer.
+                await self._edit(
+                    msgspec.structs.replace(message, silent=False)
+                )
+                return InteractionAnswer(self)
             # Nobody can turn a public message into a private one. Even
             # a new message would take the place of "thinking", and
             # everybody could read it. So that must go first. After any
             # error, also "not found", it may still be there.
             await self._rest.delete_answer(*self._address)
             self._stage = _Stage.REMOVED
-        sent = await self._rest.send_follow_up(
+        answer = await self._send_more(message, private=private)
+        if isinstance(answer, InteractionAnswer):
+            self._first = answer.message_id
+        self._stage = _Stage.ANSWERED
+        return answer
+
+    async def _send_more(
+        self, message: layouts.Message, *, private: bool
+    ) -> sent.Answer:
+        """Sends one more message."""
+        found = await self._rest.send_follow_up(
             *self._address, message, private=private
         )
-        self._first = sent.id
-        self._stage = _Stage.ANSWERED
+        # Nobody needed it before 0.0.4. Without the ID, a change would
+        # reach the first answer, and that one may be public.
+        message_id: models.Snowflake | None = getattr(found, "id", None)
+        if message_id is None:
+            return sent.UnreachableAnswer(
+                f"{type(self._rest).__name__}.send_follow_up",
+                "the models.Message from Discord",
+            )
+        return InteractionAnswer(self, message_id)
 
     async def _begin(
         self,
@@ -262,3 +407,32 @@ class Answers:
         except Exception:
             self._stage = _Stage.NEW
             raise
+
+
+class InteractionAnswer(sent.Answer):
+    """An answer that the token of the interaction reaches."""
+
+    def __init__(
+        self, answers: Answers, message_id: models.Snowflake | None = None
+    ) -> None:
+        """Remembers which one it is.
+
+        Args:
+            answers: What sent it.
+            message_id: The message. Without it, it is the answer that
+                Discord calls the original one.
+        """
+        self._answers = answers
+        self.message_id = message_id
+
+    @override
+    async def change(self, message: layouts.Message) -> None:
+        await self._answers.change_one(self.message_id, message)
+
+    @override
+    async def delete(self) -> None:
+        await self._answers.delete_one(self.message_id)
+
+    @override
+    async def fetch_message(self) -> models.Message:
+        return await self._answers.fetch_one(self.message_id)

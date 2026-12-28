@@ -70,8 +70,8 @@ class EmbedPayload(
             url=embed.url,
             color=embed.color,
             timestamp=embed.timestamp,
-            author=embed.author,
-            footer=embed.footer,
+            author=embeds_lib.find_author(embed),
+            footer=embeds_lib.find_footer(embed),
             image=models.Media(url=embed.image) if embed.image else None,
             thumbnail=(
                 models.Media(url=embed.thumbnail) if embed.thumbnail else None
@@ -124,6 +124,7 @@ class AttachmentPayload(
 
     filename: str
     description: str | None = None
+    is_spoiler: bool = False
 
 
 class ReferencePayload(msgspec.Struct, frozen=True, kw_only=True):
@@ -159,6 +160,9 @@ class MessagePayload(msgspec.Struct, frozen=True, kw_only=True):
     username: Maybe[str] = msgspec.UNSET
     """The name to show. Only for webhooks."""
 
+    avatar_url: Maybe[str] = msgspec.UNSET
+    """The address of the picture beside it. Only for webhooks."""
+
     thread_name: Maybe[str] = msgspec.UNSET
     """The title of a new post in a forum. Only for webhooks."""
 
@@ -188,6 +192,7 @@ class MessagePayload(msgspec.Struct, frozen=True, kw_only=True):
                     id=number,
                     filename=file.name,
                     description=file.description,
+                    is_spoiler=file.spoiler,
                 )
                 for number, file in enumerate(message.files)
             ),
@@ -196,7 +201,16 @@ class MessagePayload(msgspec.Struct, frozen=True, kw_only=True):
                 if message.poll
                 else msgspec.UNSET
             ),
-            flags=LAYOUT_FLAG if message.layout else msgspec.UNSET,
+            # 0 takes back an old `previews=False`. That one would hide
+            # the embeds too, and nobody would hear of it.
+            flags=(
+                _find_flags(message)
+                or (
+                    msgspec.UNSET
+                    if message.previews is None and not message.embeds
+                    else 0
+                )
+            ),
         )
 
     @classmethod
@@ -220,16 +234,16 @@ class MessagePayload(msgspec.Struct, frozen=True, kw_only=True):
             tts: Whether Discord reads the text out loud.
         """
         whole = cls.edit(message)
-        flags = (LAYOUT_FLAG if message.layout else 0) | (
-            PRIVATE_FLAG if private else 0
-        )
+        flags = _find_flags(message) | (PRIVATE_FLAG if private else 0)
+        if message.silent:
+            flags |= models.MessageFlags.SUPPRESS_NOTIFICATIONS
         return msgspec.structs.replace(
             whole,
             content=whole.content or msgspec.UNSET,
             embeds=whole.embeds or msgspec.UNSET,
             components=whole.components or msgspec.UNSET,
             attachments=whole.attachments or msgspec.UNSET,
-            flags=flags or msgspec.UNSET,
+            flags=int(flags) or msgspec.UNSET,
             message_reference=(
                 msgspec.UNSET
                 if reply_to is None
@@ -240,6 +254,14 @@ class MessagePayload(msgspec.Struct, frozen=True, kw_only=True):
             ),
             tts=tts or msgspec.UNSET,
         )
+
+
+def _find_flags(message: messages.Message) -> int:
+    """Returns the flags that a new message and an edit can have."""
+    hidden = int(models.MessageFlags.SUPPRESS_EMBEDS)
+    return (LAYOUT_FLAG if message.layout else 0) | (
+        hidden if message.previews is False else 0
+    )
 
 
 def _list_ids(ids: Iterable[int]) -> Maybe[tuple[models.Snowflake, ...]]:

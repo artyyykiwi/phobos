@@ -84,36 +84,38 @@ A person in a test may do nothing special. If you want a moderator, say what the
 moderator = testing.FakeContext(allowed=permissions.Permissions.MANAGE_GUILD)
 ```
 
-So you can test both sides: a moderator can take a film off the list, and nobody else can. The second one matters more. If you delete the check by accident, everything still works, and only a test notices.
+So you can test both sides: a moderator can take a film off the list, and nobody else can. The second one matters more. If you delete the rule by accident, everything still works, and only a test notices.
 
 ## When a command asks Discord
 
-`/notify` asks Discord for the roles of the server. In a test there is no Discord, so the test gives the answer:
+`/notify` looks for a role of the server. In a test there is no Discord, so the test says which server it is:
 
 ```python
 from features import night
 
 
 async def test_notify_gives_the_role() -> None:
-    ada = testing.FakeContext()
     role = models.Role(id=models.Snowflake(7), name=night.ROLE)
-    ada.rest.answers["get_guild_roles"] = [role]
+    server = models.Guild(id=models.Snowflake(2), name="Mars", roles=(role,))
+    ada = testing.FakeContext(guild=server)
 
     await testing.run(night.notify, ada)
 
     call = ada.rest.calls[-1]
     assert call.name == "add_guild_member_role"
-    assert call.arguments == (2, ada.user.id, role.id)
+    assert call.arguments == (server.id, ada.user.id, role.id)
 ```
 
-- `ada.rest.answers` is what Discord would say. The key is the name of the call. You do not have to know it: leave the answer out, run the test, and the error tells you the line to write.
-- `ada.rest.calls` lists everything that the command wanted from Discord, in the right order. The last call here gives the role 7 to the person in server 2. A `FakeContext` is always in server 2 if you do not say something else.
+- `guild=server` is the server that `fetch_guild` returns, with its roles.
+- `ada.rest.calls` lists everything that the command wanted from Discord, in the right order. The last call here gives the role 7 to the person in server 2.
+
+For everything else that a command asks, there is `ada.rest.answers`. You do not have to know the names: run the test, and the error tells you the line to write.
 
 Nothing of this leaves your computer. So you can also test a command that bans somebody or deletes a channel, and nobody is hurt.
 
 ## Buttons and forms
 
-A button has a method `click`. Give it the context and what the button carries:
+[`testing.click`][phobos.testing.click] clicks a button. Give it the button, the context and what the button carries:
 
 ```python
 from features import films
@@ -121,14 +123,14 @@ from features import films
 
 async def test_the_button_opens_the_form() -> None:
     ada = testing.FakeContext()
-    await films.write.click(ada, films.Place(film=1))
+    await testing.click(films.write, ada, films.Place(film=1))
     assert ada.form is not None
     assert ada.form.title == "Your comment"
 ```
 
 `ada.form` is the form that opened.
 
-`click` knows nothing of `shared`, so it cannot be used for `vote`. That is one more reason to keep the function of a button short, and to put the work into a method. `vote` only calls `films.vote(...)`, and the first test on this page tests exactly that. The guide shows [how to test a form](../guides/testing.md#buttons-and-forms).
+This works for `vote` too, if the context has `shared`, as for a command. Still, keep the function of a button short, and put the work into a method. `vote` only calls `films.vote(...)`, and the first test on this page tests exactly that. The guide shows [how to test a form](../guides/testing.md#buttons-and-forms).
 
 ## The whole file
 
@@ -194,21 +196,21 @@ async def test_a_moderator_may_take_a_film_off() -> None:
 
 async def test_the_button_opens_the_form() -> None:
     ada = make_context()
-    await films.write.click(ada, films.Place(film=1))
+    await testing.click(films.write, ada, films.Place(film=1))
     assert ada.form is not None
     assert ada.form.title == "Your comment"
 
 
 async def test_notify_gives_the_role() -> None:
-    ada = make_context()
     role = models.Role(id=models.Snowflake(7), name=night.ROLE)
-    ada.rest.answers["get_guild_roles"] = [role]
+    server = models.Guild(id=models.Snowflake(2), name="Mars", roles=(role,))
+    ada = testing.FakeContext(guild=server)
 
     await testing.run(night.notify, ada)
 
     call = ada.rest.calls[-1]
     assert call.name == "add_guild_member_role"
-    assert call.arguments == (2, ada.user.id, role.id)
+    assert call.arguments == (server.id, ada.user.id, role.id)
 ```
 
 `make_context` is a helper for the tests. It saves you from writing the same lines again and again.
@@ -225,7 +227,7 @@ At the end of the output, you want to see this:
 6 passed in 0.20s
 ```
 
-Now try if the tests are worth something. Remove `checks=[is_moderator]` above `watched`, and run them again. One of them must fail. A test that never fails tells you nothing, so do this once with every new test.
+Now try if the tests are worth something. Remove `needs=MODERATOR` above `watched`, and run them again. One of them must fail. A test that never fails tells you nothing, so do this once with every new test.
 
 ??? note "All other files of the bot"
 
@@ -279,9 +281,9 @@ Look if `pythonpath = ["."]` is in your `pyproject.toml`, and run pytest in the 
 
 The command needs a shared value. Give it to the context: `testing.FakeContext(shared={storage.Films: storage.Films(":memory:")})`.
 
-### `get_guild_roles asks Discord for something, and the test gives no answer.`
+### `get_guild_channels asks Discord for something, and the test gives no answer.`
 
-The end of this text has the line that your test needs: `context.rest.answers["get_guild_roles"] = ...`.
+The end of this text has the line that your test needs: `context.rest.answers["get_guild_channels"] = ...`. A test for `/setup` needs it.
 
 ### `BadValueError: add needs 'minutes'.`
 

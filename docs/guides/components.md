@@ -1,6 +1,6 @@
 # Buttons, menus and forms
 
-A message can carry buttons and menus, and a click can open a form that asks for more. This guide shows how to make each of them, how they remember what they are about, and what to do when one stays silent. Discord's word for a part of a message is component, so in Phobos all of this is in `components`.
+A message can carry buttons and menus, and a click can open a form that asks for more. This guide shows how to make each of them, who may use them, how they remember what they are about, and what to do when one stays silent. Discord's word for a part of a message is component, so in Phobos all of this is in `components`.
 
 Have you never made a button? [The tutorial](../tutorial/buttons-and-forms.md) builds a small example step by step.
 
@@ -11,28 +11,20 @@ This bot answers `/greet` with a button. Whoever clicks it gets a hello:
 === "Function"
 
     ```python title="bot.py"
-    import os
-
     from phobos import bot
-    from phobos import components
-    from phobos import interactions
-    from phobos import layouts
 
-    app = bot.Bot(os.environ["DISCORD_TOKEN"])
+    app = bot.Bot()
 
 
-    @app.button("hello", "Say hello", components.Empty)
-    async def hello(
-        context: interactions.Context, state: components.Empty
-    ) -> None:
-        await context.respond(f"Hello {context.user.mention}!")
+    @app.button("hello", "Say hello")
+    async def hello(context: bot.Context) -> None:
+        await context.respond(f"Hello {context.user}!")
 
 
     @app.command()
-    async def greet(context: interactions.Context) -> None:
+    async def greet(context: bot.Context) -> None:
         """Get a button."""
-        row = layouts.row(hello.build(components.Empty()))
-        await context.respond("Click it.", components=[row])
+        await context.respond("Click it.", components=[hello.build()])
 
 
     app.run()
@@ -41,28 +33,24 @@ This bot answers `/greet` with a button. Whoever clicks it gets a hello:
 === "Class"
 
     ```python title="bot.py"
-    import os
     from typing import override
 
     from phobos import bot
     from phobos import commands
     from phobos import components
-    from phobos import interactions
-    from phobos import layouts
 
-    app = bot.Bot(os.environ["DISCORD_TOKEN"])
+    app = bot.Bot()
 
 
     class Hello(components.Button[components.Empty]):
         name = "hello"
         label = "Say hello"
-        state_type = components.Empty
 
         @override
         async def click(
-            self, context: interactions.Context, state: components.Empty
+            self, context: bot.Context, state: components.Empty
         ) -> None:
-            await context.respond(f"Hello {context.user.mention}!")
+            await context.respond(f"Hello {context.user}!")
 
 
     class Greet(commands.Command):
@@ -70,9 +58,8 @@ This bot answers `/greet` with a button. Whoever clicks it gets a hello:
         description = "Get a button"
 
         @override
-        async def run(self, context: interactions.Context) -> None:
-            row = layouts.row(Hello.build(components.Empty()))
-            await context.respond("Click it.", components=[row])
+        async def run(self, context: bot.Context) -> None:
+            await context.respond("Click it.", components=[Hello.build()])
 
 
     app.add_component(Hello())
@@ -81,46 +68,70 @@ This bot answers `/greet` with a button. Whoever clicks it gets a hello:
     app.run()
     ```
 
-There are three steps:
+There are two steps:
 
-1. **Say what a click does.** The button has a name, a label and a place for data. The name is `"hello"`. Nobody sees it, but Discord sends it back with every click, and so Phobos finds your code. The label is the text on the button. `components.Empty` says that this button carries no data.
-2. **Make one for a message.** `hello.build(...)` returns the button itself.
-3. **Put it into a row.** [`layouts.row`][phobos.layouts.row] holds up to five buttons. A message takes up to five rows, and [a layout](layouts.md#a-layout) takes more.
+1. **Say what a click does.** The button has a name and a label. The name is `"hello"`. Nobody sees it, but Discord sends it back with every click, and so Phobos finds your code. The label is the text on the button. In a class, `components.Empty` says that the button [carries no data](#a-button-that-remembers).
+2. **Put one into a message.** `hello.build()` makes the button, and `components` takes a list of them.
 
-A name has 1 to 32 English letters, digits, `-` or `_`. Choose one that you will not change, because the buttons on old messages look for it, even after years.
+A name has 1 to 32 English letters, digits, `-` or `_`. Choose one that you will not change, because the buttons on old messages look for it, even after years. Buttons, menus and forms share one list of names, so each needs its own.
 
-[`Bot.button`][phobos.bot.Bot.button] has a `style` too. `models.ButtonStyle.PRIMARY` stands out, `SUCCESS` is for a yes, and `DANGER` is for what nobody can undo. Without one, a button is `SECONDARY`, which is grey.
+Phobos puts up to five buttons next to each other, and then begins a new row. A message takes up to five rows. To choose the rows yourself, write `components=[layouts.row(one, two), layouts.row(three)]`.
 
-```python
-@app.button(
-    "delete", "Delete", components.Empty, style=models.ButtonStyle.DANGER
-)
-async def delete(
-    context: interactions.Context, state: components.Empty
-) -> None:
-    await context.update("It is gone.")
-```
+[`Bot.button`][phobos.bot.Bot.button] has a `style` and an `emoji` too. `models.ButtonStyle.PRIMARY` stands out, `SUCCESS` is for a yes, and `DANGER` is for what nobody can undo. Without one, a button is `SECONDARY`, which is grey. For an emoji that your server or your app uploaded, write `emoji="<:name:id>"`.
 
 A button that opens a website needs no code. The bot does not hear of its clicks:
 
 ```python
-website = models.Button(
-    label="Website",
-    url="https://example.com",
-    style=models.ButtonStyle.LINK,
-)
-await context.respond("Read more:", components=[layouts.row(website)])
+website = layouts.link("Website", "https://example.com")
+await context.respond("Read more:", components=[website])
 ```
 
-`build` returns a [`models.Button`][phobos.models.Button] as well. Change a copy of it if you want an emoji, or a grey button that nobody can click:
+One button can look different from the others. Say it when you build it. With `disabled=True`, it is grey, and nobody can click it:
 
 ```python
-button = models.replace(
-    delete.build(components.Empty()),
-    emoji=models.PartialEmoji(name="\N{WASTEBASKET}"),
-    disabled=True,
-)
+button = hello.build(label="Say hello again", disabled=True)
 ```
+
+## Who may click
+
+**Everybody who sees a button can click it**, also when the message answers somebody else. If it is for one person, give them to `build`:
+
+```python
+@app.button("yes", "Delete", style=models.ButtonStyle.DANGER)
+async def yes(context: bot.Context) -> None:
+    await context.update("It is gone.")
+
+
+@app.button("no", "Keep it")
+async def no(context: bot.Context) -> None:
+    await context.delete()
+
+
+@app.command()
+async def forget(context: bot.Context) -> None:
+    """Delete everything that I know about you."""
+    await context.respond(
+        "Sure?",
+        components=[
+            yes.build(only_for=context.user),
+            no.build(only_for=context.user),
+        ],
+    )
+```
+
+`only_for` takes a user, a member or an ID. Whoever else clicks reads "This is not for you.", nobody else sees that, and your code does not run. Menus have it too.
+
+For a button that only moderators may use, write `needs`, as for a command. Phobos looks at each click:
+
+```python
+@app.button(
+    "approve", "Approve", needs=permissions.Permissions.MANAGE_MESSAGES
+)
+async def approve(context: bot.Context) -> None:
+    await context.update(f"{context.user} has approved this.")
+```
+
+Discord does not hide such a button, so everybody still sees it. Menus and forms take `needs` as well, and all of them take `checks`. [Permissions and checks](permissions-and-checks.md) has more.
 
 ## Three ways to answer a click
 
@@ -134,19 +145,17 @@ In a command, there is one way to answer. After a click, there are three. The fr
 - `context.update("...")` changes the message with the button. The message then looks exactly like the new one. So a button that you do not name goes away.
 - `context.open_form(...)` opens [a form](#a-form).
 
-You can also do nothing. Then the message stays as it is, and nobody sees an error.
+`context.delete()` removes the message with the button. You can also do nothing. Then the message stays as it is, and nobody sees an error.
 
 `update` is the easy way to a button that works only once:
 
 ```python
-@app.button("claim", "I do it", components.Empty)
-async def claim(
-    context: interactions.Context, state: components.Empty
-) -> None:
-    await context.update(f"{context.user.mention} takes care of it.")
+@app.button("claim", "I do it")
+async def claim(context: bot.Context) -> None:
+    await context.update(f"{context.user} takes care of it.")
 ```
 
-To keep the buttons, name them again: `context.update("...", components=[row])`. If one should stay but turn grey, name a copy of it with `disabled=True`, as above.
+To keep the button, name it again: `context.update("...", components=[claim.build()])`. If it should stay but turn grey, build it with `disabled=True`, as above.
 
 Two people can click at the same moment. Then your function runs twice. If only one of them may win, let your database decide who was first.
 
@@ -156,34 +165,26 @@ The function of a button runs for every message that has one. How does it know w
 
 ```python
 class Order(models.Model, frozen=True, kw_only=True):
-    """What the button is about."""
-
-    buyer_id: models.Snowflake
     coins: int
 
 
 @app.button("pay", "Pay", Order)
-async def pay(context: interactions.Context, state: Order) -> None:
-    if context.user.id != state.buyer_id:
-        raise errors.CheckFailedError("This is not your order.")
+async def pay(context: bot.Context, state: Order) -> None:
     await context.update(f"You paid {state.coins} coins.")
 
 
 @app.command()
-async def buy(context: interactions.Context, coins: int) -> None:
+async def buy(context: bot.Context, coins: int) -> None:
     """Buy some coins."""
-    order = Order(buyer_id=context.user.id, coins=coins)
-    row = layouts.row(pay.build(order))
-    await context.respond("Ready?", components=[row])
+    button = pay.build(Order(coins=coins), only_for=context.user)
+    await context.respond("Ready?", components=[button])
 ```
 
-`Order` stands in the place of `components.Empty`, and `build` gets an order. After the click, `state` is that order again.
-
-The first two lines of `pay` are important. **Everybody who sees a button can click it.** If it belongs to one person, put their ID into the state and compare it. The text in [`errors.CheckFailedError`][phobos.errors.CheckFailedError] goes to the person who clicked, and nobody else sees it. For buttons that only moderators may use, take the checks from [Permissions and checks](permissions-and-checks.md). They run again at every click.
+`Order` is the third argument of the decorator, and `build` gets an order. After the click, `state` is that order again. A class says it twice: `components.Button[Order]`, and `state_type = Order` below it.
 
 The state travels in the message itself and not in the memory of your bot. So the button works after a restart, and next year too. [How that looks in bytes](../how-it-works/interactions.md#a-place-for-data-in-every-button) is another page. For your code, four rules follow:
 
-- **Only small and simple things fit.** Use IDs, numbers, text, times, enums and tuples of them. There is space for about 7 IDs or 60 letters. For more, store it yourself and put only its number into the state.
+- **Only small and simple things fit.** Use IDs, numbers, text, times, enums and tuples of them. There is space for about 7 IDs or 60 letters, and `only_for` takes the space of 8 letters. For more, store it yourself and put only its number into the state.
 - **It is no place for a secret.** The state is written in another form, but it is not encrypted.
 - **A new field needs a default.** Then the old buttons still work. If you rename or remove a field, their buttons stop, and the person reads "This button is out of date."
 - **There is no timeout.** A button works until you remove it, or until its function says no.
@@ -196,7 +197,7 @@ class Raffle(models.Model, frozen=True, kw_only=True):
 
 
 @app.button("join", "Join", Raffle)
-async def join(context: interactions.Context, state: Raffle) -> None:
+async def join(context: bot.Context, state: Raffle) -> None:
     if datetime.datetime.now(datetime.UTC) > state.ends_at:
         await context.update("This raffle is over.")
         return
@@ -205,97 +206,103 @@ async def join(context: interactions.Context, state: Raffle) -> None:
 
 ## A menu
 
-A menu lets people pick from a list. Menus exist only as classes. Instead of `click`, you write `pick`, and it also gets the `values`:
+A menu lets people pick from a list:
+
+=== "Function"
+
+    ```python
+    @app.menu(
+        "color",
+        "Pick a color",
+        choices={"Red": "FF0000", "Green": "00FF00"},
+    )
+    async def pick_color(context: bot.Context, picked: list[str]) -> None:
+        await context.update(f"The code of your color is {picked[0]}.")
+
+
+    @app.command()
+    async def color(context: bot.Context) -> None:
+        """Pick a color."""
+        await context.respond("Which one?", components=[pick_color.build()])
+    ```
+
+    The second text is the placeholder. People read it before they pick.
+
+=== "Class"
+
+    ```python
+    class Color(components.Menu[components.Empty]):
+        name = "color"
+        placeholder = "Pick a color"
+        choices = {"Red": "FF0000", "Green": "00FF00"}
+
+        @override
+        async def pick(
+            self,
+            context: bot.Context,
+            state: components.Empty,
+            values: list[str],
+        ) -> None:
+            await context.update(f"The code of your color is {values[0]}.")
+
+
+    app.add_component(Color())
+    ```
+
+    `Color.build()` makes a menu for a message.
+
+You always get a list, also if people can pick only one thing.
+
+People read "Red", and your code gets `"FF0000"`. If both are the same, a list is enough: `choices=["Red", "Green"]`. There can be up to 25. A menu stands alone in its row.
+
+Are the choices different each time? Leave them out of the menu, and give them to `build`:
 
 ```python
-class Color(components.Menu[components.Empty]):
-    name = "color"
-    state_type = components.Empty
-    placeholder = "Pick a color"
-    choices = {"Red": "FF0000", "Green": "00FF00"}
-
-    @override
-    async def pick(
-        self,
-        context: interactions.Context,
-        state: components.Empty,
-        values: Sequence[str],
-    ) -> None:
-        await context.update(f"The code of your color is {values[0]}.")
+@app.menu("song", "Pick up to three", max_values=3)
+async def pick_song(context: bot.Context, picked: list[str]) -> None:
+    await context.update(f"Next: {', '.join(picked)}")
 
 
-app.add_component(Color())
-
-
-@app.command()
-async def color(context: interactions.Context) -> None:
-    """Pick a color."""
-    row = layouts.row(Color.build(components.Empty()))
-    await context.respond("Which one?", components=[row])
+menu = pick_song.build(choices=["Moonlight", "Orbit"])
 ```
 
-People read "Red", and your code gets `"FF0000"`. If both are the same, a list is enough: `choices = ["Red", "Green"]`. There can be up to 25. A menu stands alone in its row.
+`max_values` lets people pick several at once, and `min_values` says how many they must pick at least. If `build` gets fewer choices than that, it raises an error. With `min_values=0`, the list can be empty.
 
-Are the choices different each time? Leave them out of the class, and give them to `build`:
+Each line can also have a small text below it, or an emoji. For that, put [`models.SelectOption`][phobos.models.SelectOption] objects into the list, such as `models.SelectOption(label="Orbit", value="orbit", description="4 minutes")`.
+
+### People, roles and channels
+
+Discord can also fill a menu by itself. The type of the list says with what:
 
 ```python
-class Song(components.Menu[components.Empty]):
-    name = "song"
-    state_type = components.Empty
-    max_values = 3
-
-    @override
-    async def pick(
-        self,
-        context: interactions.Context,
-        state: components.Empty,
-        values: Sequence[str],
-    ) -> None:
-        await context.update(f"Next: {', '.join(values)}")
-
-
-menu = Song.build(components.Empty(), choices=["Moonlight", "Orbit"])
+@app.menu("winner", "Who wins?")
+async def pick_winner(context: bot.Context, picked: list[models.User]) -> None:
+    await context.update(f"{picked[0]} wins!")
 ```
 
-`max_values` lets people pick several at once, and `min_values` says how many they must pick at least. If `build` gets fewer choices than that, it raises an error. `values` always holds what they picked, in a tuple. With `min_values = 0`, it can be empty.
+A class has the setting `kind` for this, and finds the objects in `self`:
 
-Each line can also have a small text below it, or an emoji. For that, give a copy of the menu its [`models.SelectOption`][phobos.models.SelectOption] objects:
+| What people pick | In a function | `kind` in a class | Where a class finds it |
+| --- | --- | --- | --- |
+| your own `choices` | `list[str]` | `MenuKind.TEXT` | `values` |
+| people | `list[models.User]` | `MenuKind.USER` | `self.users` |
+| roles | `list[models.Role]` | `MenuKind.ROLE` | `self.roles` |
+| channels | `list[models.Channel]` | `MenuKind.CHANNEL` | `self.channels` |
+| people and roles | only a class can do this | `MenuKind.MENTIONABLE` | `self.users` and `self.roles` |
+
+For channels, `channel_types=[models.ChannelType.GUILD_TEXT]` offers only the text channels.
+
+A menu can have a state, just as a button does. Its class is the third argument, and the function gets the state before the list:
 
 ```python
-orbit = models.SelectOption(
-    label="Orbit", value="orbit", description="Slow, 4 minutes"
-)
-moonlight = models.SelectOption(
-    label="Moonlight", value="moonlight", description="Fast, 2 minutes"
-)
-menu = models.replace(menu, options=(orbit, moonlight))
+class Song(models.Model, frozen=True, kw_only=True):
+    number: int
+
+
+@app.menu("rate", "How was it?", Song, choices=["Good", "Bad"])
+async def rate(context: bot.Context, state: Song, picked: list[str]) -> None:
+    await context.update(f"Song {state.number}: {picked[0]}")
 ```
-
-Discord can also fill a menu by itself, with the people, roles or channels of the server. Say which `kind` you want:
-
-```python
-class Winner(components.Menu[components.Empty]):
-    name = "winner"
-    state_type = components.Empty
-    kind = components.MenuKind.USER
-
-    @override
-    async def pick(
-        self,
-        context: interactions.Context,
-        state: components.Empty,
-        values: Sequence[str],
-    ) -> None:
-        await context.update(f"{self.users[0].mention} wins!")
-```
-
-| `kind` | What people pick | Where you find it |
-| --- | --- | --- |
-| `TEXT` | your own `choices` | `values` |
-| `USER` | people | `self.users` |
-| `ROLE` | roles | `self.roles` |
-| `MENTIONABLE` | people and roles | `self.users` and `self.roles` |
-| `CHANNEL` | channels | `self.channels` |
 
 ## A form
 
@@ -307,26 +314,20 @@ A form opens in front of the person and asks up to five questions. Discord calls
     @app.form(
         "report",
         "Report a problem",
-        components.Empty,
         fields={
             "text": components.TextField("What happened?", long=True),
             "urgent": components.CheckField("It is urgent"),
         },
     )
-    async def report(
-        context: interactions.Context,
-        state: components.Empty,
-        text: str,
-        urgent: bool,
-    ) -> None:
+    async def report(context: bot.Context, text: str, urgent: bool) -> None:
         print("Urgent:" if urgent else "Later:", text)
         await context.respond("Thank you.", private=True)
 
 
     @app.command()
-    async def problem(context: interactions.Context) -> None:
+    async def problem(context: bot.Context) -> None:
         """Tell us what does not work."""
-        await context.open_form(report.build(components.Empty()))
+        await context.open_form(report.build())
     ```
 
     Each field has a name. The answer comes in the parameter with the same name.
@@ -337,28 +338,21 @@ A form opens in front of the person and asks up to five questions. Discord calls
     class Report(components.Form[components.Empty]):
         name = "report"
         title = "Report a problem"
-        state_type = components.Empty
         text = components.TextField("What happened?", long=True)
         urgent = components.CheckField("It is urgent")
 
         @override
         async def submit(
-            self, context: interactions.Context, state: components.Empty
+            self, context: bot.Context, state: components.Empty
         ) -> None:
             print("Urgent:" if self.urgent else "Later:", self.text)
             await context.respond("Thank you.", private=True)
 
 
     app.add_component(Report())
-
-
-    @app.command()
-    async def problem(context: interactions.Context) -> None:
-        """Tell us what does not work."""
-        await context.open_form(Report.build(components.Empty()))
     ```
 
-    In the class, `text` is the question. In `submit`, `self.text` is the answer.
+    In the class, `text` is the question. In `submit`, `self.text` is the answer. `Report.build()` makes a form for `context.open_form`.
 
 There are four kinds of fields:
 
@@ -371,7 +365,7 @@ There are four kinds of fields:
 
 A field must have an answer, unless you write `required=False`. Then you get an empty text or no files. Only a `CheckField` never needs one. The reference has more settings for each field, such as `max_length` and `placeholder` for a text.
 
-A `FileField` takes one file, or up to ten with `max_files`. You get a [`models.Attachment`][phobos.models.Attachment] for each. The type of the parameter is `Sequence[models.Attachment]`, also for one file. [Take a file](commands.md#take-a-file) shows how to read what is inside.
+A `FileField` takes one file, or up to ten with `max_files`. You get a [`models.Attachment`][phobos.models.Attachment] for each. The type of the parameter is `list[models.Attachment]`, also for one file. [Take a file](commands.md#take-a-file) shows how to read what is inside.
 
 Phobos checks the answers again when they arrive, because somebody can use a changed app. For a rule of your own, raise [`errors.BadValueError`][phobos.errors.BadValueError]. The person reads its text:
 
@@ -379,12 +373,9 @@ Phobos checks the answers again when they arrive, because somebody can use a cha
 @app.form(
     "age",
     "Your age",
-    components.Empty,
     fields={"age": components.TextField("How old are you?")},
 )
-async def ask_age(
-    context: interactions.Context, state: components.Empty, age: str
-) -> None:
+async def ask_age(context: bot.Context, age: str) -> None:
     if not age.isdecimal():
         raise errors.BadValueError("Write your age as a number.")
     await context.respond(f"You are {int(age)} years old.", private=True)
@@ -392,11 +383,34 @@ async def ask_age(
 
 The form is closed by then, so the person has to open it again.
 
-A form can have a state, just as a button does. And if it came from a button, `context.update` in the form changes the message with that button. So a button "Edit" can open a form, and the form writes the new text into the message. But the form always opens empty. Phobos cannot put the old text into it.
+A form must be the first answer, and it has to open within two seconds. So do slow work, such as reading from your database, when the person sends the form.
 
-!!! tip "Open the form before slow work"
+### A form with something in it
 
-    A form must be the first answer, and it has to open within two seconds. Read from your database when the person sends the form, and not before it opens.
+A form usually opens empty. With `filled`, it opens with the old values, so people can change them. The names are those of the fields. This note has a button that edits it:
+
+```python
+@app.form(
+    "note",
+    "Your note",
+    fields={"text": components.TextField("Text", long=True, max_length=2000)},
+)
+async def note(context: bot.Context, text: str) -> None:
+    button = edit.build(only_for=context.user)
+    await context.update(text, components=[button])
+
+
+@app.button("edit", "Edit")
+async def edit(context: bot.Context) -> None:
+    old = context.message.content if context.message else ""
+    await context.open_form(note.build(filled={"text": old}))
+```
+
+If a form came from a button, `context.update` in the form changes the message with that button. So here, the new text replaces the old one.
+
+A `TextField` takes a text, a `ChoiceField` one of its choices as you get it, and a `CheckField` takes `True` or `False`. A `FileField` always opens empty. The person who opens the form can read what is in it. So if that is private, build the button that opens it with `only_for`.
+
+A form can have a state too, just as a button does.
 
 ## Pages to turn
 
@@ -422,18 +436,76 @@ app.add_component(Rules())
 
 
 @app.command()
-async def rules(context: interactions.Context) -> None:
+async def rules(context: bot.Context) -> None:
     """Read the rules."""
     await Rules().open(context)
 ```
 
-Only the person who opened the pages can turn them. `for_everyone = True` changes that. A page can also be a whole [`layouts.Message`](layouts.md), with embeds and pictures.
+Only the person who opened the pages can turn them. `for_everyone = True` changes that. A page can also be a [`layouts.Embed`](layouts.md#an-embed) or a whole `layouts.Message`.
+
+The two buttons know only the number of the page, and who opened it. So `Pages` forgets what you give to the object: after `Search("cat").open(context)`, the word is gone at the first click. For pages about something, take [`components.StatefulPages`][phobos.components.StatefulPages]. They carry a state, and give it to `count` and `show`:
+
+```python
+SONGS = ["Moonlight", "Moon River", "Orbit"]
+
+
+class Search(models.Model, frozen=True, kw_only=True):
+    word: str
+
+
+class Results(components.StatefulPages[Search]):
+    name = "results"
+    state_type = Search
+
+    @override
+    async def count(self, state: Search) -> int:
+        return len(find_songs(state.word))
+
+    @override
+    async def show(self, state: Search, number: int) -> str:
+        return find_songs(state.word)[number]
+
+
+def find_songs(word: str) -> list[str]:
+    return [song for song in SONGS if word in song]
+
+
+app.add_component(Results())
+
+
+@app.command()
+async def find(
+    context: bot.Context,
+    word: Annotated[str, commands.string("A part of it", max_length=20)],
+) -> None:
+    """Find a song."""
+    await Results().open(context, Search(word=word))
+```
+
+There is less space than in a button of your own: about 45 letters, if the name is short. If the state does not fit, `open` raises an error, and nothing is sent. So set a limit for what people can write, such as the `max_length` here.
+
+## Many actions behind one button
+
+An overflow menu is a small button with a list of actions behind it. It stands in a [layout](layouts.md#a-layout). Each line has the `custom_id` of a button, and a click on it runs that button:
+
+```python
+delete = models.MenuActionItem(
+    label="Delete",
+    custom_id=yes.build(only_for=context.user).custom_id,
+    style=models.MenuActionItemStyle.DANGER,
+)
+actions = models.OverflowMenu(
+    groups=(models.OverflowMenuGroup(components=(delete,)),)
+)
+page = layouts.layout(layouts.section("Your notes", beside=actions))
+await context.respond(page)
+```
 
 ## One object, many people
 
-You add one object, such as `Color()`, and it serves everybody. For each click, Phobos makes a copy of it and works with that. So in a method, you can write to `self` without disturbing somebody else. It also means that nothing stays there until the next click. What has to stay belongs into the state, or into your database.
+You add one object, such as `Rules()`, and it serves everybody. For each click, Phobos makes a copy of it and works with that. So in a method, you can write to `self` without disturbing somebody else. It also means that nothing stays there until the next click. What has to stay belongs into the state, or into your database.
 
-Buttons, menus and forms can use the same things as commands: [shared values](shared-values.md) such as a database, `checks=`, `ephemeral=True`, and [a handler for errors](errors-and-logging.md#handle-an-error-yourself) of their own. [Plugins](plugins.md) have the same decorators as the bot.
+Buttons, menus and forms can use the same things as commands: [shared values](shared-values.md) such as a database, `ephemeral=True`, and [a handler for errors](errors-and-logging.md#handle-an-error-yourself) of their own. [Plugins](plugins.md) have the same decorators as the bot.
 
 Do you work without `bot.Bot`? Then a [`components.ComponentRegistry`][phobos.components.ComponentRegistry] finds the code for each click. [`examples/buttons.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/buttons.py) is a whole program with one.
 
@@ -445,7 +517,7 @@ This stands in the log, and Discord tells the person that it did not work. A cla
 
 ### `This button is out of date.`
 
-The person reads this, and the log says `Its data does not fit Order any more`. A field of the state has another name or another type now, or it is gone. To give a field a new name only in your code, keep the old one for the button: `payer_id: models.Snowflake = msgspec.field(name="buyer_id")`.
+The person reads this, and the log says `Its data does not fit Order any more`. A field of the state has another name or another type now, or it is gone. To give a field a new name only in your code, keep the old one for the button: `price: int = msgspec.field(name="coins")`.
 
 ### `A form must be the first answer, and there is one already.`
 
@@ -463,17 +535,13 @@ The `custom_id` is the place in the button where the name and the state travel. 
 
 A state takes no objects from Discord. Use the ID, such as `message_id: models.Snowflake`.
 
-### `the name 'open' is taken by hello.`
+### `only_for takes a models.User, a models.Member that has its user, or the ID of a person as a number.`
 
-Two buttons, menus or forms have the same name. They share one list, so also a menu and a form need different names.
+You have given it `None`. That happens with `context.member` in a direct message. Take `context.user`.
 
-### `a button cannot stand in components, only in layouts.row or layouts.section(beside=...)`
+### `pay: it wants the state Order, but the decorator names none.`
 
-`components=` takes rows. Write `components=[layouts.row(button)]`.
-
-### `Rate: it has no state_type.`
-
-A class needs the state twice: in the brackets for your editor, and as `state_type` for Phobos. Write both: `components.Button[Order]` and `state_type = Order`.
+The class of the state is the third argument: `@app.button("pay", "Pay", Order)`. In a class, the error is `it has Order in its brackets, but it has no state_type`. Write both there: `components.Button[Order]` and `state_type = Order`.
 
 ### A click does nothing, and the log is empty
 

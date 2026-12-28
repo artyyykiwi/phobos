@@ -177,6 +177,42 @@ async def test_a_file_travels_with_the_other_fields_of_its_form(
     assert call.headers["X-Audit-Log-Reason"] == "new"
 
 
+LOTTIE = b'{"v": "5.5.2", "layers": []}'
+
+
+@pytest.mark.parametrize("data", [PNG, b"GIF89a and more", LOTTIE])
+async def test_a_sticker_says_what_it_is(discord, rest, data: bytes) -> None:
+    """Discord looks into the files of a message, but not into this."""
+    discord.reply_next(*[{"id": "7", "name": "wave"}] * 2)
+    options = {"name": "Hello", "description": "Says hello", "tags": "wave"}
+
+    # What the name says does not count.
+    file = layouts.File(name="wave.txt", data=data)
+    await rest.create_guild_sticker(1, **options, file=file)
+    plain = layouts.File(name="wave.png", data=b"nothing that Discord knows")
+    with pytest.raises(errors.HTTPError, match="Invalid Asset"):
+        await rest.create_guild_sticker(1, **options, file=plain)
+
+
+@pytest.mark.parametrize(
+    ("data", "kind"),
+    [
+        (PNG, "image/png"),
+        (LOTTIE, "application/json"),
+        (b'\n{\n  "v": "5.5.2"\n}\n', "application/json"),
+        (b"nothing that anybody knows", "application/octet-stream"),
+        (rb"{\rtf1 and more}", "application/octet-stream"),
+        (b"", "application/octet-stream"),
+    ],
+)
+async def test_every_file_says_what_it_is(
+    discord, rest, data: bytes, kind: str
+) -> None:
+    await rest.send(20, files=[layouts.File(name="wave.txt", data=data)])
+
+    assert discord.calls[0].files["files[0]"].content_type == kind
+
+
 async def test_fields_need_no_file_to_make_a_form(discord, rest) -> None:
     discord.reply_next(None)
 
@@ -226,7 +262,7 @@ async def test_an_id_that_is_text_cannot_reach_another_call(
         rest.show_typing(text),
         rest.create_guild_ban(1, text),
     ):
-        with pytest.raises(ValueError, match="'str'"):
+        with pytest.raises(ValueError, match="this is a text"):
             await call
 
     assert discord.calls == []
@@ -522,7 +558,8 @@ def test_only_methods_with_safe_mentions_take_a_message() -> None:
                 takes_text.add(name)
         for option in ("embeds", "components", "allowed_mentions"):
             assert option not in hints, name
-        assert "tts" not in hints or name in takes_text
+        for option in ("tts", "parts"):
+            assert option not in hints or name in takes_text
 
     assert takes_text == {
         "create_answer",
@@ -530,6 +567,7 @@ def test_only_methods_with_safe_mentions_take_a_message() -> None:
         "edit_message",
         "send",
         "send_follow_up",
+        "send_message",
         "start_forum_thread",
     }
 
@@ -612,8 +650,8 @@ async def test_a_private_channel_needs_only_plain_numbers(
     )
 
     assert discord.calls[0].json["permission_overwrites"] == [
-        {"id": "1", "type": 0, "allow": 0, "deny": 1024},
-        {"id": "6", "type": 1, "allow": 1024, "deny": 0},
+        {"id": "1", "type": 0, "allow": "0", "deny": "1024"},
+        {"id": "6", "type": 1, "allow": "1024", "deny": "0"},
     ]
 
 

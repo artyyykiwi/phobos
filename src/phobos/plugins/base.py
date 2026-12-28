@@ -3,6 +3,7 @@
 from collections.abc import Callable, Sequence
 import functools
 import inspect
+import logging
 from typing import Any, Final, override
 
 from phobos import callables
@@ -12,11 +13,14 @@ from phobos import errors
 from phobos import events
 from phobos import hooks as hooks_lib
 from phobos import listeners
+from phobos import permissions
 from phobos import tasks
 from phobos.plugins import holders
 from phobos.plugins import scopes
 from phobos.plugins.loading import collecting
 from phobos.plugins.loading import mistakes
+
+_log = logging.getLogger(__name__)
 
 _PLAIN: Final = (
     "save",
@@ -36,6 +40,9 @@ _GUARDS: Final = (
     *_PLAIN,
 )
 """With a typing mistake, each of these would do nothing."""
+
+_ENDS: Final = ("cog_unload", "on_close", "on_stop", "on_unload")
+"""How people call a method for the end of a plugin. There is none."""
 
 
 class Plugin(listeners.Listener, holders.FeatureHolder):
@@ -220,7 +227,9 @@ class Plugin(listeners.Listener, holders.FeatureHolder):
             )
         if cls is Plugin:
             owner = f"Plugin({name!r})"
+        _refuse_other_names(owner, self)
         hooks_lib.check_spelling(owner, self, guards=_GUARDS)
+        _refuse_permission(owner, self.needs)
         hooks_lib.check_list(owner, "needs", self.needs)
         _check_needs(owner, self.needs)
         hooks_lib.check_surroundings(owner, self.checks, self.hooks)
@@ -231,11 +240,12 @@ class Plugin(listeners.Listener, holders.FeatureHolder):
                 f"{owner}: it has only one of save and restore. Write both, "
                 "or a reload would lose the state."
             )
-        if hasattr(self, "ephemeral"):
-            raise errors.PluginError(
-                f"{owner}: a plugin has no ephemeral. Write it into each "
-                "command, or everybody could read the answers."
-            )
+        for setting in ("ephemeral", "guild_only", "nsfw"):
+            if hasattr(self, setting):
+                raise errors.PluginError(
+                    f"{owner}: a plugin has no {setting}, so it would change "
+                    "nothing. Write it into each command."
+                )
         self._check_event_names(owner)
 
     def _check_plain_methods(self, owner: str) -> None:
@@ -279,8 +289,68 @@ class Plugin(listeners.Listener, holders.FeatureHolder):
             if inspect.ismethod(method) and method not in heard:
                 raise errors.PluginError(
                     f"{owner}.on_{name.lower()}: nobody calls it. Write "
-                    f"@listeners.listen(events.{kind.__name__}) above it."
+                    f"@listeners.listen(events.{kind.__name__}) above it. If "
+                    "other code calls it, give it another name."
                 )
+        for name in mistakes.find_unused(self):
+            if name.startswith("on_") and getattr(self, name) not in heard:
+                _look_at_name(owner, name)
+
+
+def _refuse_other_names(owner: str, plugin: Plugin) -> None:
+    """Explains how a plugin opens and closes something.
+
+    Raises:
+        errors.PluginError: It has a method that only other libraries
+            call, or a method for the end.
+    """
+    unused = mistakes.find_unused(plugin)
+    if "cog_load" in unused:
+        raise errors.PluginError(
+            f"{owner}.cog_load: nobody calls it. Write "
+            "async def on_load(self, scope) instead."
+        )
+    for name in _ENDS:
+        if name in unused:
+            raise errors.PluginError(
+                f"{owner}.{name}: nobody calls it. Open what must close again "
+                "in on_load, with await scope.enter(...). Then Phobos closes "
+                "it when the plugin unloads."
+            )
+
+
+def _look_at_name(owner: str, name: str) -> None:
+    """Explains a method `on_...` that nothing in its class calls.
+
+    Raises:
+        errors.PluginError: It has the name of an event, so somebody
+            waits for that event.
+    """
+    kind = listeners.guess_event(name)
+    if kind is not None:
+        raise errors.PluginError(
+            f"{owner}.{name}: nobody calls it. Write "
+            f"@listeners.listen(events.{kind.__name__}) above it. If other "
+            "code calls it, give it another name."
+        )
+    # A button in the same file may call `on_paid`. Nobody can know.
+    _log.warning(
+        "%s.%s: nothing in this class calls it. If it is for an event, write "
+        "@listeners.listen() above it, and give its parameter the type of "
+        "the event, such as events.MessageCreate.",
+        owner,
+        name,
+    )
+
+
+def _refuse_permission(owner: str, needs: object) -> None:
+    """Explains `needs` to somebody who knows it from a command."""
+    if isinstance(needs, permissions.Permissions):
+        raise errors.PluginError(
+            f"{owner}: needs of a plugin takes the names of other plugins. "
+            "For a permission, write checks=[hooks.Needs(...)], or needs= in "
+            "each command."
+        )
 
 
 def _check_needs(owner: str, needs: Sequence[object]) -> None:

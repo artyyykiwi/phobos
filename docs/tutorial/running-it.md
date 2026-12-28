@@ -120,7 +120,7 @@ journalctl -u film-bot -o cat -f
 
 The first line shows the last 50 lines, the second one stays open and shows new ones as they come. `-o cat` leaves out the date of systemd, because the log of Phobos has its own. There is no moon and no color here, because this is no terminal.
 
-If something is strange, look closer. In `bot.py`, write `logs="DEBUG"` as one more line into the brackets of `bot.Bot(...)`, and the log tells every step.
+If something is strange, look closer. In `bot.py`, write `logs="DEBUG"` into the brackets of `bot.Bot(...)` too, and the log tells every step.
 
 The log never holds the token or what people write, so you can show it to somebody who helps you.
 

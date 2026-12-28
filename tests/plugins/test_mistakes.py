@@ -13,6 +13,7 @@ from phobos import events
 from phobos import hooks
 from phobos import interactions
 from phobos import listeners
+from phobos import permissions
 from phobos import plugins
 from phobos import tasks
 
@@ -142,6 +143,18 @@ class Ephemeral(Base):
     ephemeral = True
 
 
+class OnlyInServers(Base):
+    guild_only = True
+
+
+class ForAdults(Base):
+    nsfw = True
+
+
+class ForModerators(Base):
+    needs = permissions.Permissions.BAN_MEMBERS
+
+
 class OneCommand(Base):
     def provide_commands(self) -> commands.Command:
         return Ping()
@@ -215,6 +228,9 @@ MISTAKES = [
     ),
     (Named, "Named: a plugin cannot be a NamedListener itself"),
     (Ephemeral, "Ephemeral: a plugin has no ephemeral"),
+    (OnlyInServers, "OnlyInServers: a plugin has no guild_only"),
+    (ForAdults, "ForAdults: a plugin has no nsfw"),
+    (ForModerators, "write checks=[hooks.Needs(...)], or needs= in each"),
     (OneCommand, "OneCommand: provide_commands() must be a list"),
     (NoCommands, "NoCommands: provide_commands() must be a list"),
     (CommandClass, "Ping"),
@@ -454,7 +470,7 @@ async def test_methods_and_lists_with_ordinary_names_are_fine(room) -> None:
         def check(self) -> None: ...
         def store(self) -> None: ...
         def find_commands(self) -> None: ...
-        async def on_message(self) -> None: ...
+        async def answer_message(self) -> None: ...
 
         @listeners.listen(events.MessageCreate)
         async def on_message_create(self, event) -> None: ...

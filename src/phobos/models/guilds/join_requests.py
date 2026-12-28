@@ -61,7 +61,7 @@ class GuildMemberVerificationFormField(base.Model, frozen=True, kw_only=True):
     """
 
 
-class GuildJoinRequest(unique.Unique, frozen=True, kw_only=True):
+class GuildJoinRequest(unique.Identified, frozen=True, kw_only=True):
     """Someone who asks to join a server."""
 
     guild_id: snowflakes.Snowflake | None = None

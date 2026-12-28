@@ -78,10 +78,13 @@ from phobos.models.basics.connected import copy_as
 from phobos.models.basics.connected import replace
 from phobos.models.basics.enums import OpenEnum
 from phobos.models.basics.enums import OpenTextEnum
+from phobos.models.basics.finding import find
+from phobos.models.basics.fitting import find_misfit
 from phobos.models.basics.images import with_size
 from phobos.models.basics.locales import Locale
 from phobos.models.basics.secrets import Secret
 from phobos.models.basics.snowflakes import Snowflake
+from phobos.models.basics.snowflakes import check_id
 from phobos.models.basics.unique import Unique
 from phobos.models.calls.calls import ModelCalls
 from phobos.models.channels.channels import Channel
@@ -332,6 +335,10 @@ from phobos.models.moderation.bans import Ban
 from phobos.models.moderation.bans import BulkBan
 from phobos.models.moderation.bans import GuildPrune
 from phobos.models.sending.drafts import Draft
+from phobos.models.sending.drafts import DraftEmbed
+from phobos.models.sending.drafts import DraftMentions
+from phobos.models.sending.drafts import DraftPoll
+from phobos.models.sending.drafts import MessageParts
 from phobos.models.sending.drafts import Upload
 from phobos.models.sending.inputs import ChannelPosition
 from phobos.models.sending.inputs import LobbyMemberUpdate
@@ -456,6 +463,9 @@ __all__ = [
     "DefaultMessageNotificationLevel",
     "DefaultReaction",
     "Draft",
+    "DraftEmbed",
+    "DraftMentions",
+    "DraftPoll",
     "DynamicGameProfileField",
     "DynamicGameProfileFieldType",
     "Embed",
@@ -573,6 +583,7 @@ __all__ = [
     "MessageInteraction",
     "MessageInteractionMetadata",
     "MessageLobbyMember",
+    "MessageParts",
     "MessagePin",
     "MessageReference",
     "MessageReferenceType",
@@ -701,11 +712,14 @@ __all__ = [
     "WebhookType",
     "WelcomeScreen",
     "WelcomeScreenChannel",
+    "check_id",
     "connect",
     "convert",
     "copy_as",
     "decode",
     "encode",
+    "find",
+    "find_misfit",
     "replace",
     "with_size",
 ]

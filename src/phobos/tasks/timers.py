@@ -119,8 +119,11 @@ class Timer:
             await asyncio.wait(earlier)
         try:
             moment = self.schedule.clock.now()
+            is_due = self.schedule.starts_at_once
             while True:
-                moment = await self._sleep(moment)
+                if not is_due:
+                    moment = await self._sleep(moment)
+                is_due = False
                 self._run = self._spawn(self._call())
                 await asyncio.wait([self._run])
         except Exception:

@@ -2,10 +2,12 @@
 
 import datetime
 import enum
+from typing import override
 
 from phobos import permissions as permissions_lib
 from phobos.models.basics import base
 from phobos.models.basics import enums
+from phobos.models.basics import mentions
 from phobos.models.basics import snowflakes
 from phobos.models.basics import unique
 from phobos.models.channels import channel_actions
@@ -167,7 +169,11 @@ class FollowedChannel(base.Model, frozen=True, kw_only=True):
 
 
 class Channel(
-    channel_actions.ChannelActions, unique.Unique, frozen=True, kw_only=True
+    channel_actions.ChannelActions,
+    mentions.Mentionable,
+    unique.Unique,
+    frozen=True,
+    kw_only=True,
 ):
     """A place for messages or voice. A thread is a channel too.
 
@@ -300,6 +306,7 @@ class Channel(
         return ChannelFlags.CHANNEL_OBFUSCATED in self.flags
 
     @property
+    @override
     def is_thread(self) -> bool:
         """Whether this is a thread, or a post in a forum."""
         return self.type in (
@@ -309,6 +316,7 @@ class Channel(
         )
 
     @property
+    @override
     def mention(self) -> str:
         """Text that becomes a link to this channel in a message."""
         return f"<#{int(self.id)}>"

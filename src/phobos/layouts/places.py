@@ -1,7 +1,13 @@
 """Where each part of a message may stand."""
 
-from collections.abc import Iterable, Iterator, Mapping, Sequence
-from typing import Final
+from collections.abc import (
+    Collection,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
+from typing import Any, Final
 
 import msgspec
 
@@ -12,6 +18,7 @@ LAYOUT: Final = "layouts.layout"
 
 _BOX: Final = "layouts.box"
 _FOLD: Final = "models.CollapsibleItem"
+_GROUP: Final = "models.OverflowMenuGroup"
 _ROW: Final = "layouts.row"
 _SECTION: Final = "layouts.section"
 _BESIDE: Final = "layouts.section(beside=...)"
@@ -45,6 +52,10 @@ _RULES: Final[dict[type[models.Component], _Rule]] = {
     models.Container: _Rule(name=_BOX, places=(LAYOUT,)),
     models.MediaGallery: _Rule(name="a gallery", places=(LAYOUT, _BOX, _FOLD)),
     models.MentionableSelect: _MENU,
+    models.MenuActionItem: _Rule(name="a line of a menu", places=(_GROUP,)),
+    models.OverflowMenu: _Rule(
+        name="an overflow menu", places=(_ROW, _BESIDE)
+    ),
     models.RoleSelect: _MENU,
     models.Section: _Rule(name=_SECTION, places=(LAYOUT, _BOX, _FOLD)),
     models.Separator: _Rule(
@@ -64,11 +75,23 @@ _FITTING: Final[Mapping[str, str]] = {
     LAYOUT: "layouts.text(...)",
     _BOX: "layouts.text(...)",
     _FOLD: "layouts.text(...)",
+    _GROUP: "models.MenuActionItem(...)",
     _SECTION: "layouts.text(...)",
     _ROW: "models.Button(...), or what `build` of a button or a menu returns",
     _BESIDE: "layouts.picture(...), or what `build` of a button returns",
 }
 """What people can write in each place."""
+
+_RECEIVED: Final = (
+    models.Attachment,
+    models.Embed,
+    models.EmbedAuthor,
+    models.EmbedField,
+    models.EmbedFooter,
+    models.Message,
+    models.Poll,
+)
+"""What has the same name as something here, or does the same."""
 
 _FUNCTIONS: Final = (LAYOUT, _BOX, _SECTION, _ROW)
 """They take one part after the other, and no list."""
@@ -85,24 +108,71 @@ def find(name: str, parts: Sequence[models.Component]) -> Iterator[Place]:
         elif isinstance(part, models.Collapsible):
             for item in part.items:
                 yield from find(_FOLD, item.components)
+        elif isinstance(part, models.OverflowMenu):
+            for group in filter(is_group, part.groups):
+                yield from find(_GROUP, group.components)
         elif isinstance(part, models.Section):
             yield from find(_SECTION, part.components)
             if part.accessory is not None:
                 yield from find(_BESIDE, (part.accessory,))
 
 
-def check(places: Iterable[Place]) -> Iterator[str]:
-    """Names every part in a wrong place, and what is no part."""
+def check(
+    places: Iterable[Place], *, is_classic: bool = False
+) -> Iterator[str]:
+    """Names every part in a wrong place, and what is no part.
+
+    Args:
+        places: What `find` returned.
+        is_classic: Whether they are below a classic message.
+    """
     for place in places:
         for part in place.parts:
             if not _is_part(part):
                 yield _explain(part, place.name)
+            if is_classic and isinstance(part, models.OverflowMenu):
+                yield (
+                    "only a layout can hold an overflow menu, so write "
+                    'layouts.layout("Text", layouts.row(menu))'
+                )
+                continue
             rule = _RULES.get(type(part))
             if rule is not None and place.name not in rule.places:
                 yield (
                     f"{rule.name} cannot stand in {place.name}, only in "
                     f"{_join(rule.places)}"
                 )
+
+
+def is_group(value: object) -> bool:
+    """Whether it can hold lines. Type checkers can miss a mistake."""
+    return isinstance(value, models.OverflowMenuGroup)
+
+
+def is_list(value: object) -> bool:
+    """Whether it is a list, or something like it. A text is none."""
+    return isinstance(value, Collection) and not isinstance(
+        value, str | bytes | Mapping
+    )
+
+
+def ask_for_list(word: str) -> str:
+    """Says that somebody forgot the brackets."""
+    return f"{word}: it has to be a list, so write {word}=[...]"
+
+
+def explain_kind(value: object, wanted: str) -> str:
+    """Says what somebody should give in the place of this value.
+
+    The value itself can be private, so this names only its type.
+    """
+    kind = type(value).__name__
+    if isinstance(value, _RECEIVED):
+        return (
+            f"this {kind} came from Discord, and nobody can send it again as "
+            f"it is. Give {wanted}"
+        )
+    return f"it is {kind}, but it has to be {wanted}"
 
 
 def _is_part(value: object) -> bool:
@@ -115,6 +185,8 @@ def _explain(value: object, place: str) -> str:
 
     The value itself can be private, so this names only its type.
     """
+    if unbuilt := _explain_unbuilt(value, place):
+        return unbuilt
     kind = type(value).__name__
     if place in _FUNCTIONS and _is_several(value):
         return (
@@ -122,6 +194,27 @@ def _explain(value: object, place: str) -> str:
             f"put a * in front of the {kind}"
         )
     return f"{place} cannot hold {kind}. Use parts such as {_FITTING[place]}"
+
+
+def _explain_unbuilt(value: Any, place: str) -> str:  # noqa: ANN401
+    """Says how to make a part of what somebody has added to the bot.
+
+    It is a button, a menu or a form of `components`, which nothing here
+    may import. Its class has the same names.
+    """
+    kind = getattr(value, "type_name", None)
+    if kind is None or not hasattr(value, "build"):
+        return ""
+    name = value.__name__ if isinstance(value, type) else value.describe()
+    if kind == "form":
+        return (
+            f"{place} cannot hold the form {name!r}. Open it with "
+            f"context.open_form({name}.build(...))"
+        )
+    return (
+        f"{place} has the {kind} {name!r} itself. Write {name}.build(...) "
+        "to make one for this message"
+    )
 
 
 def _is_several(value: object) -> bool:

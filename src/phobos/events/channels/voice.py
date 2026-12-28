@@ -7,7 +7,7 @@ from phobos.events import base
 
 
 class VoiceStateUpdate(
-    models.VoiceState, base.Event, frozen=True, kw_only=True
+    models.VoiceState, base.Event, frozen=True, kw_only=True, weakref=True
 ):
     """Someone joined, left or moved, or turned something on or off.
 

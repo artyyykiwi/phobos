@@ -54,7 +54,7 @@ A shard is a normal connection, as on the page about [the gateway](gateway.md): 
 
 So when somebody writes your bot a direct message, only shard 0 knows about it. When you run all shards in one program, you do not notice any of this. All events come together again, and a handler does not know which line its event came from.
 
-One thing you do notice: [`events.Ready`][phobos.events.Ready] comes once for every shard. Its field `shard` says which one it is, and `guilds` has only the servers of that one.
+One thing you do notice: [`events.Ready`][phobos.events.Ready] comes once for every shard. Its field `shard` says which one it is, and `guilds` has only the servers of that one. [`bot.Started`][phobos.bot.Started] comes only once, when all shards of the program are there.
 
 ## Shards in Phobos
 
@@ -66,7 +66,6 @@ import os
 
 from phobos import bot
 from phobos import intents
-from phobos import interactions
 from phobos import models
 from phobos import restful
 from phobos import sharding
@@ -87,11 +86,11 @@ shards = sharding.ShardedGateway(
     count=information.shards or 1,
     max_concurrency=limit.max_concurrency if limit else 1,
 )
-app = bot.Bot(token, gateway_client=shards)
+app = bot.Bot(gateway_client=shards)
 
 
 @app.command()
-async def ping(context: interactions.Context) -> None:
+async def ping(context: bot.Context) -> None:
     """Check that the bot is awake."""
     await context.respond("Pong!")
 

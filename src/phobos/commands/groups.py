@@ -1,12 +1,17 @@
 """Everything that commands can be added to."""
 
+from __future__ import annotations
+
 import abc
 from collections.abc import Callable, Sequence
-from typing import Final, Unpack, override
+from typing import Final, TypedDict, Unpack, override
+
+import msgspec
 
 from phobos import errors
 from phobos import hooks as hooks_lib
 from phobos import models
+from phobos import permissions
 from phobos import shared as shared_lib
 from phobos.commands import base
 from phobos.commands import clicks
@@ -29,6 +34,25 @@ _ONLY_OUTSIDE: Final = (
 
 _ONLY_INSIDE: Final = ("ephemeral", "slash", "chat", "aliases", "on_error")
 """What only a command can have. A group would ignore it."""
+
+
+class GroupSettings(TypedDict, total=False):
+    """What a group can set for everything in it."""
+
+    needs: permissions.Permissions
+    """What people must be allowed to do, to see and to use it."""
+
+    guild_only: bool
+    """Whether it works only in servers."""
+
+    nsfw: bool
+    """Whether it is only for adults. See `AnyCommandSettings`."""
+
+    checks: Sequence[hooks_lib.Check]
+    """They run before the checks of each command."""
+
+    hooks: Sequence[hooks_lib.Hook]
+    """They run around the hooks of each command."""
 
 
 class CommandHolder(abc.ABC):
@@ -75,25 +99,58 @@ class CommandHolder(abc.ABC):
         """
         return self._adding(functions.command(name, description, **settings))
 
+    def group(
+        self, name: str, description: str, **settings: Unpack[GroupSettings]
+    ) -> Group:
+        """Makes a group, and adds it.
+
+        Add its commands before the bot starts. Discord hears of a later
+        one only after `upload_commands` of the bot.
+
+        Example:
+            music = app.group("music", "Songs for your call")
+
+            @music.command()
+            async def play(context: interactions.Context) -> None:
+                await context.respond("La la la")
+
+        Args:
+            name: What people write before the name of a command.
+            description: What the group is about.
+            **settings: See `GroupSettings`.
+
+        Returns:
+            The group. It takes commands as the bot does.
+
+        Raises:
+            errors.CommandError: The name is wrong or taken, or this is
+                one group too deep.
+        """
+        group = Group(name, description, **settings)
+        self.add(group)
+        return group
+
     def user_command(
-        self, name: str, **settings: Unpack[hooks_lib.BaseSettings]
-    ) -> Callable[
-        [clicks.ClickFunction[models.User]], clicks.FunctionUserCommand
-    ]:
+        self, name: str, **settings: Unpack[base.AnyCommandSettings]
+    ) -> clicks.UserCommandMaker:
         """Adds the function below it as a right click on a person.
+
+        With the type `models.Member` for the person, the function gets
+        the member of the server.
 
         Args:
             name: What people read in the menu.
-            **settings: See `BaseSettings`.
+            **settings: See `AnyCommandSettings`.
 
         Raises:
             errors.CommandError: The name is wrong or taken.
             errors.SignatureError: Phobos could not call the function.
         """
-        return self._adding(clicks.user_command(name, **settings))
+        rules.check_brackets("user_command", name)
+        return clicks.UserCommandMaker(name, settings, add=self.add)
 
     def message_command(
-        self, name: str, **settings: Unpack[hooks_lib.BaseSettings]
+        self, name: str, **settings: Unpack[base.AnyCommandSettings]
     ) -> Callable[
         [clicks.ClickFunction[models.Message]], clicks.FunctionMessageCommand
     ]:
@@ -101,7 +158,7 @@ class CommandHolder(abc.ABC):
 
         Args:
             name: What people read in the menu.
-            **settings: See `BaseSettings`.
+            **settings: See `AnyCommandSettings`.
 
         Raises:
             errors.CommandError: The name is wrong or taken.
@@ -138,31 +195,50 @@ class Group(base.AnyCommand, CommandHolder):
         description: str,
         commands: Sequence[base.AnyCommand] = (),
         *,
-        checks: Sequence[hooks_lib.Check] | None = None,
-        hooks: Sequence[hooks_lib.Hook] | None = None,
+        needs: permissions.Permissions | msgspec.UnsetType = msgspec.UNSET,
+        guild_only: bool | msgspec.UnsetType = msgspec.UNSET,
+        nsfw: bool | msgspec.UnsetType = msgspec.UNSET,
+        checks: Sequence[hooks_lib.Check] | msgspec.UnsetType = msgspec.UNSET,
+        hooks: Sequence[hooks_lib.Hook] | msgspec.UnsetType = msgspec.UNSET,
     ) -> None:
         """Adds the first commands.
 
-        A class of your own can have `checks` and `hooks` as attributes.
-        What you pass in here wins over them.
+        A class of your own can have all settings after `commands` as
+        attributes. What you pass in here wins over them.
 
         Args:
             name: What people write before the name of a command.
             description: What the group is about.
             commands: More can follow with `add` and `command`.
+            needs: What people must be allowed to do, to see the group
+                and to use anything in it. See `hooks.BaseSettings`.
+            guild_only: Whether it works only in servers.
+            nsfw: Whether it is only for adults. See
+                `AnyCommandSettings`.
             checks: They run before the checks of each command.
             hooks: They run around the hooks of each command.
 
         Raises:
-            errors.CommandError: One of the commands does not fit.
+            errors.CommandError: One of the commands does not fit, or
+                `needs` is `None`.
         """
         self.name = name
         self.description = description
-        # What is left out must not hide an attribute of the class.
-        if checks is not None:
-            self.checks = checks
-        if hooks is not None:
-            self.hooks = hooks
+        given: dict[str, object] = {
+            "needs": needs,
+            "guild_only": guild_only,
+            "nsfw": nsfw,
+            "checks": checks,
+            "hooks": hooks,
+        }
+        if given["needs"] is None:
+            # In a class, this means that nobody asks for anything. Here
+            # it is a mistake, and it would let everybody in.
+            hooks_lib.check_needs(self.describe(), None)
+        for setting, value in given.items():
+            # What is left out must not hide an attribute of the class.
+            if value is not msgspec.UNSET:
+                setattr(self, setting, value)
         self.shelf = shelves.Shelf(_LIMITS)
         self._parents: set[Group] = set()
         """The groups that got this one. Some may have lost it again."""
@@ -184,7 +260,15 @@ class Group(base.AnyCommand, CommandHolder):
                     "Discord allows /group group command, and no more."
                 )
             command._parents.add(self)
-        return self.shelf.put(shelves.Placed(command=command))
+        remove = self.shelf.put(shelves.Placed(command=command))
+        if command.nsfw:
+            remove()
+            raise errors.CommandError(
+                f"{command.describe()}: Discord knows nsfw only for a whole "
+                "group, and not for a part of it. Write nsfw=True into the "
+                "group around it."
+            )
+        return remove
 
     def has_groups(self) -> bool:
         """Whether another group is in this one."""
@@ -221,11 +305,13 @@ class Group(base.AnyCommand, CommandHolder):
         )
         if not options:
             return None  # It is empty, or all of it is only for chat.
-        return models.ApplicationCommand(
-            type=self.command_type,
-            name=self.name,
-            description=self.description,
-            options=options,
+        return self.add_limits(
+            models.ApplicationCommand(
+                type=self.command_type,
+                name=self.name,
+                description=self.description,
+                options=options,
+            )
         )
 
     @override
@@ -259,9 +345,14 @@ def _nest(
             knows only for the whole group.
     """
     plain = models.ApplicationCommand(name=model.name)
+    # Inside a group, `needs` and `guild_only` are nothing but checks.
+    checked = command.add_limits(plain)
     for setting in _ONLY_OUTSIDE:
         # Without this, a hidden command would be there for everybody.
-        if getattr(model, setting) != getattr(plain, setting):
+        if getattr(model, setting) not in (
+            getattr(plain, setting),
+            getattr(checked, setting),
+        ):
             raise errors.CommandError(
                 f"{command.describe()}: Discord knows {setting} only for a "
                 "whole group, and not for a part of it. Set it in to_model "

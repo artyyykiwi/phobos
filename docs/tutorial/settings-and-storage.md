@@ -36,7 +36,6 @@ class Reminder(models.Model, frozen=True, kw_only=True):
 class Config(models.Model, frozen=True, kw_only=True):
     """What is in `bot.toml`."""
 
-    token: models.Secret
     database: str = "films.db"
     reminder: Reminder
 
@@ -46,15 +45,13 @@ config = settings.load("bot.toml", Config)
 
 [`settings.load`][phobos.settings.load] reads the file and gives you an object. `config.reminder.hour` is then the number 18. Your editor knows all names, and a mistake in the file stops the bot at the start, with a sentence that says where it is.
 
-A value with `=` has a default, so the file may leave it out. `token` and `channel` have none, so they must be there. The guide about [settings](../guides/settings.md) has everything else.
+A value with `=` has a default, so the file may leave it out. `channel` has none, so it must be there. The guide about [settings](../guides/settings.md) has everything else.
 
 ## The token stays secret
 
-In the file, the token is `"${DISCORD_TOKEN}"`. That is not the token. It tells Phobos to look for it in the environment, as `os.environ` did until now. So you can show `bot.toml` to everybody.
+The token does not belong into `bot.toml`. `bot.Bot()` takes it from the environment, as before. So you can show your settings to everybody.
 
-In the class it has the type [`models.Secret`][phobos.models.Secret]. If you print it by accident, you see `Secret('***')` and not the token. `bot.Bot(config.token)` takes it as it is.
-
-You can also stop typing the token into each new terminal. Make a file with the name `.env`, and write one line into it, with your token behind the `=` and without quotes:
+But you can stop typing the token into each new terminal. Make a file with the name `.env`, and write one line into it, with your token behind the `=` and without quotes:
 
 ```text
 DISCORD_TOKEN=
@@ -71,6 +68,8 @@ If your terminal still has a token from before, that one counts, and not the one
 !!! danger "Keep .env to yourself"
 
     This file holds the real token. Never send it to anybody, and never put it on GitHub. If you use Git, make a file `.gitignore` before your first commit, with the lines `.env`, `films.db` and `.venv`.
+
+Does your bot need another secret one day, such as the key for a website about films? Put it into `.env` too. In `bot.toml`, write only its name, as in `key = "${FILM_KEY}"`, and give it the type [`models.Secret`][phobos.models.Secret] in the class. If you print it by accident, you see `Secret('***')` and not the key.
 
 ## Keep the films in a database
 
@@ -124,6 +123,8 @@ async def remind() -> None:
 
 `@app.daily` runs a function every day at the same time. The function looks if today is the right day. The real one, below, takes the time from the settings and names the film with the most votes.
 
+For something that should happen more often, there is `@app.every(hours=1)`, or `minutes=10`.
+
 A timer has no `context`, because nobody has used a command. So it writes with `app.rest`, which can send a message to every channel whose ID you know. If the bot is off at that hour, this reminder does not come. [Timers](../guides/timers.md) has more ways to say when.
 
 The time zones come from your computer. Windows has no such list, and small servers often have none, so add one:
@@ -170,7 +171,7 @@ Start the bot, add a film, stop the bot, and start it again. The film is still t
 
 ## What goes wrong
 
-### ``bot.toml: `token` needs the environment variable DISCORD_TOKEN, but it is not set.``
+### `The bot has no token. Set the environment variable DISCORD_TOKEN, or write bot.Bot(token).`
 
 The program does not know the token. Did you start it with `--env-file .env`? If you do not use that file, give the token to the terminal as in [Your first bot](first-bot.md#7-start-it).
 
@@ -178,7 +179,7 @@ The program does not know the token. Did you start it with `--env-file .env`? If
 
 A name in the file is not in the class. Mostly it is a typing mistake.
 
-### `bot.toml: Nobody can read this as TOML. Invalid value (at line 8, column 8).`
+### `bot.toml: Nobody can read this as TOML. Invalid value (at line 7, column 8).`
 
 Look at this line. Usually the quotes around a text are missing.
 

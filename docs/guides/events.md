@@ -5,12 +5,10 @@ An event is a short message from Discord to your bot. Someone wrote something, a
 ## The smallest example
 
 ```python title="bot.py"
-import os
-
 from phobos import bot
 from phobos import events
 
-app = bot.Bot(os.environ["DISCORD_TOKEN"])
+app = bot.Bot()
 
 
 @app.listen()
@@ -43,7 +41,7 @@ app.run()
 | A channel or a thread is new | `events.ChannelCreate`, `events.ThreadCreate` | |
 | Someone bans a person | `events.GuildBanAdd` | the permission Ban Members or View Audit Log |
 | A moderator does anything | `events.GuildAuditLogEntryCreate` | the permission View Audit Log |
-| Your bot has connected | `events.Ready` | |
+| Your bot is online and knows its servers | [`bot.Started`][phobos.bot.Started] | |
 | A server is there: after each start, and when your bot joins one | `events.GuildCreate` | |
 
 Discord's code calls a server a guild, so the names do too. An intent is a switch for a group of events, and you have to turn some of them on in the Developer Portal. [Intents](intents.md) explains them.
@@ -67,7 +65,7 @@ async def welcome(event: events.GuildMemberAdd) -> None:
 
 @app.listen()
 async def pin_it(event: events.MessageReactionAdd) -> None:
-    if event.emoji.name == "\N{PUSHPIN}":
+    if event.emoji == "\N{PUSHPIN}":
         message = await event.fetch_message()
         await message.pin()
 ```
@@ -76,13 +74,28 @@ The first function gives a role to every new member. It needs the intent `GUILD_
 
 Some events tell you less than you may expect:
 
-- After `MessageDelete` and `GuildRoleDelete`, only IDs are left. If you want to know what was deleted, you have to remember it before that. The [cache](cache.md) does that for roles, and also for messages if you ask it to.
+- After `MessageDelete` and `GuildRoleDelete`, only IDs are left. If you want to know what was deleted, somebody has to remember it before that. The [cache](cache.md#messages-and-what-was-there-before) does that for roles, and also for messages if you ask it to: `app.cache.before(event)`.
 - `MessageUpdate` has the new text, and not the old one. It also comes when nobody has changed the text, for example when Discord adds the preview of a link. `event.edited_timestamp` is `None` if the text was never changed.
 - `event.guild_id` is `None` in a direct message.
-- `GuildCreate` does not mean that the bot is new in the server. It comes for every server of the bot after each start, and when a server is back after a problem. `event.joined_at` says since when the bot is there.
 - `GuildDelete` also comes when a server of Discord has a problem. Then `event.is_outage` is true, and your bot is still a member.
 
 You cannot change an event. It is a note about something that has happened.
+
+### When the answer takes a while
+
+A person who writes a message does not see that your bot works on it. `event.typing()` shows "is typing ..." until the block ends:
+
+```python
+@app.listen()
+async def weigh(event: events.MessageCreate) -> None:
+    if event.author.bot or not event.attachments:
+        return
+    async with event.typing():
+        data = await event.attachments[0].read()
+    await event.respond(f"This file has {len(data):,} bytes.")
+```
+
+[Models](models.md#files) has more about files.
 
 ## Several events in one function
 
@@ -199,17 +212,15 @@ Sometimes one function needs an answer in the middle of its work. `wait_for` wai
 
 ```python
 @app.command()
-async def feedback(context: interactions.Context) -> None:
+async def feedback(context: bot.Context) -> None:
     """Tell us what you think."""
     await context.respond("Write your opinion in the next minute.")
     try:
-        answer = await app.dispatcher.wait_for(
+        answer = await app.wait_for(
             events.MessageCreate,
-            lambda event: (
-                event.author.id == context.user.id
-                and event.channel_id == context.channel_id
-            ),
             seconds=60,
+            author=context.user,
+            channel_id=context.channel_id,
         )
     except TimeoutError:
         await context.respond("That took too long.")
@@ -217,17 +228,31 @@ async def feedback(context: interactions.Context) -> None:
     await answer.react("\N{THUMBS UP SIGN}")
 ```
 
-The function after `lambda` says whether an event is the right one. Without it, the first message of anybody would count.
+`author` and `channel_id` are fields of the event. Only a message from this person in this channel is the right one. Without them, the first message of anybody would count. You can write any field of the event, and an ID in the place of the object. An emoji can be a text, such as `emoji="👍"`. If a value could never fit, Phobos says so at once, and nobody waits for nothing.
 
-`stream` gives you all events until the block ends:
+If you need more than "is the same", pass a function. It says whether an event is the right one:
+
+```python
+async def wait_for_a_question() -> events.MessageCreate:
+    return await app.wait_for(
+        events.MessageCreate,
+        lambda event: event.content.endswith("?"),
+        seconds=60,
+    )
+```
+
+`stream` gives you all events until the block ends. It takes the same fields and the same function:
 
 ```python
 @app.command()
-async def applause(context: interactions.Context) -> None:
+async def applause(context: bot.Context) -> None:
     """Count the reactions of the next half minute."""
-    await context.respond("React to anything!")
+    question = await context.respond("React to this!")
+    message = await question.fetch_message()
     count = 0
-    with app.dispatcher.stream(events.MessageReactionAdd) as reactions:
+    with app.stream(
+        events.MessageReactionAdd, message_id=message.id
+    ) as reactions:
         try:
             async with asyncio.timeout(30):
                 async for _ in reactions:
@@ -273,7 +298,7 @@ async def celebrate(event: LevelUp) -> None:
 
 
 @app.command()
-async def cheat(context: interactions.Context) -> None:
+async def cheat(context: bot.Context) -> None:
     """Go up one level."""
     app.dispatcher.dispatch(LevelUp(user_id=context.user.id, level=2))
     await context.respond("Look at your direct messages.")
@@ -287,7 +312,8 @@ All styles work with your own events, except for `NamedListener`. It knows only 
 
 - **Functions run at the same time.** Each call has a task of its own. If one takes a minute, the others go on. So a later event can be finished first.
 - **Your own actions are events too.** When your bot writes a message or adds a reaction, it gets the event for it. Compare `event.author.bot`, or `event.user_id == app.me.id` for a reaction.
-- **`Ready` can come again.** Discord sends it for every new session, and nobody knows when the next one starts. Put work that must happen only once into [`prepare`](bot.md#do-something-before-it-connects).
+- **`GuildCreate` does not mean that the bot is new in the server.** It comes for every server after each start, and when a server is back after a problem. `event.is_new` is true only if the bot was added just now.
+- **`events.Ready` can come again.** Discord sends it for every new session, and nobody knows when the next one starts. For work that must happen only once, take [`bot.Started`](bot.md#do-something-before-it-connects).
 - **An event can come twice, or not at all.** This is rare, and it is the price for a bot that connects again by itself. [Twice, or never](../how-it-works/sessions.md#twice-or-never) shows what to do about it.
 - **One error does not stop the bot.** The error goes into the log, and the next event comes as usual.
 - **Do not use `time.sleep`.** It stops the whole bot, also the connection. Use `await asyncio.sleep(...)`.
@@ -331,11 +357,11 @@ Go through this list from the top:
 
 ### `welcome would never hear GuildMemberAdd. Write intents=intents.UNPRIVILEGED | intents.Intents.GUILD_MEMBERS, and turn it on in Discord's developer portal.`
 
-This event needs an intent that your bot does not ask for. Do what the text says, and see [Intents](intents.md#turn-on-a-privileged-intent) for the portal. Phobos looks at this before the bot connects.
+This event needs an intent that your bot does not ask for. Do what the text says, and see [Intents](intents.md#turn-on-a-privileged-intent) for the portal. Phobos looks at this before the bot connects. For `app.wait_for` and `app.stream`, it looks when you call them, and the text starts with `wait_for` or `stream`.
 
 ### The text of a message is empty
 
-`event.content` is `""`, although the person wrote something. Your bot may not read messages in servers. It needs the intent [`MESSAGE_CONTENT`](intents.md#read-the-text-of-messages).
+`event.content` is `""`, although the person wrote something. Your bot may not read messages in servers. It needs the intent [`MESSAGE_CONTENT`](intents.md#read-the-text-of-messages). The log says so once, when the first message of this kind comes.
 
 ### `greet: the type of the first parameter must be one event class.`
 

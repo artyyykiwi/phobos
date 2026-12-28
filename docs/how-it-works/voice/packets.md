@@ -293,7 +293,7 @@ You hear how the tone gets quieter, and then a soft, rough hum that nobody has p
 
 In a test with Opus, one silent piece was enough to stop the guess. But it travels by UDP, so it can get lost like every other packet. Discord asks for five.
 
-Phobos sends the five silent pieces after each sound, and also when your own sound comes too slowly and there is a break.
+Phobos sends the five silent pieces after each sound. It also does so when you pause the sound, and when your own sound comes too slowly and there is a break.
 
 These sounds come from Opus alone. Discord's app may hide such an end in another way, and Discord does not describe it.
 

@@ -26,6 +26,10 @@ Yes. Version 0.0.2 passed all its tests on Windows. Since then, they run [only o
 
 One thing is missing there: Windows has no list of time zones. A timer for nine o'clock in Berlin needs the package `tzdata`, and [Timers](guides/timers.md#every-day-at-nine) has more about such timers.
 
+### I have a bot already. How do I move it?
+
+Write the new one beside the old one, one feature after the other. There is a page for each of these libraries. It has the names of both sides, and the differences that you do not see at once: [discord.py](coming-from-discordpy.md), [hikari](coming-from-hikari.md), [discord.js](coming-from-discordjs.md) and [JDA](coming-from-jda.md).
+
 ### What does it cost, and what may I do with it?
 
 It costs nothing, and you may do nearly everything. Phobos has the [MIT license](https://github.com/artyyykiwi/phobos/blob/main/LICENSE). You may use it, change it, and earn money with your bot. If you pass on the code of Phobos, its license text has to go with it. Nobody promises that everything works.
@@ -42,7 +46,7 @@ Something else is allowed: people can [log in to your website with Discord](guid
 
 ### Function or class: which one should I take?
 
-Start with functions, because they are shorter. Discord gets the same command from both, and you can mix them in one bot. A class is good for something big, because it can have more methods, and another class can build on it. A menu is always a class.
+Start with functions, because they are shorter. Discord gets the same command from both, and you can mix them in one bot. A class is good for something big, because it can have more methods, and another class can build on it.
 
 [Commands](guides/commands.md#the-smallest-command) and [Events](guides/events.md#choose-your-style) show both styles side by side.
 
@@ -66,22 +70,15 @@ For a small bot, SQLite is enough, and it is a part of Python. [Settings and sto
 
 ### Why does the bot not remember servers and members?
 
-Because a bot has no cache until you add one. Many bots never need it: a command or an event already brings the person and the message. Everything else you can ask Discord, for example with `await context.fetch_guild()`. And in a big server, all members together take a lot of memory.
+Because a bot has no cache until you give it one. Many bots never need it: a command or an event already brings the person and the message. Everything else you can ask Discord, for example with `await context.fetch_guild()`. And in a big server, all members together take a lot of memory.
 
-With `from phobos import cache` at the top, two lines add one:
-
-```python
-memory = cache.Cache()
-app.add_listener(memory)
-```
-
-After that, `memory.guilds` knows the servers with their channels and roles. [Cache](guides/cache.md) says what else it can remember, and what it costs.
+If you need one, write `bot.Bot(cache=cache.Cache())`, with `from phobos import cache` at the top. After that, `app.cache.guilds` knows the servers with their channels and roles. [Cache](guides/cache.md) says what else it can remember, and what it costs.
 
 ### Why can I not change an object?
 
 Because an object shows one moment, and several functions can hold the same one. If one of them could change it, the others would be surprised. So `role.name = "Crew"` ends in an error: `AttributeError: immutable type: 'Role'`.
 
-To change the role in Discord, use `await role.edit(name="Crew")`. It returns a new object with the new name. If you only want a changed copy in your program, take [`models.replace`][phobos.models.replace]. [Models](guides/models.md#objects-do-not-change) explains both.
+To change the role in Discord, write `role = await role.edit(name="Crew")`. You get a new object with the new name. If you only want a changed copy in your program, take [`models.replace`][phobos.models.replace]. [Models](guides/models.md#objects-do-not-change) explains both.
 
 ### What do I do with slow code?
 
@@ -94,7 +91,7 @@ def count_words(path: str) -> int:
 
 
 @app.command()
-async def words(context: interactions.Context) -> None:
+async def words(context: bot.Context) -> None:
     """Count the words of my story."""
     number = await asyncio.to_thread(count_words, "story.txt")
     await context.respond(f"{number} words.")
@@ -113,7 +110,7 @@ def watch(loop: asyncio.AbstractEventLoop) -> None:
 
 
 @app.command()
-async def guard(context: interactions.Context) -> None:
+async def guard(context: bot.Context) -> None:
     """Watch the door."""
     await context.respond("I am watching.")
     await asyncio.to_thread(watch, asyncio.get_running_loop())
@@ -121,7 +118,7 @@ async def guard(context: interactions.Context) -> None:
 
 ### Can my bot play music from a website?
 
-Not by itself. Phobos plays files from your computer. It has no part that loads songs from a website, and many websites forbid it. If you bring the sound yourself, [`VoiceClient.play`][phobos.voice.VoiceClient.play] takes any `async` generator that yields it in small pieces. [Voice](guides/voice.md#what-it-can-play) says what such a piece must be.
+Not by itself. Phobos plays files, from your computer or from the memory of your program. It has no part that loads songs from a website, and many websites forbid it. For a queue of songs, there is [`voice.Player`][phobos.voice.Player]. If you bring the sound yourself, [`call.play`][phobos.voice.VoiceClient.play] takes any `async` generator that yields it in small pieces. [Voice](guides/voice.md#what-it-can-play) says what such a piece must be.
 
 ## Use it with other code
 
@@ -136,7 +133,7 @@ Yes. You need no `bot.Bot`, only the part that does the work:
 | hear what happens | [`gateway.GatewayClient`][phobos.gateway.GatewayClient] | [The gateway alone](guides/gateway-alone.md) |
 | answer commands from a web server | [`endpoint.InteractionEndpoint`][phobos.endpoint.InteractionEndpoint] | [Commands over HTTP](guides/http-endpoint.md) |
 | let people log in to a website | [`oauth.WebLogin`][phobos.oauth.WebLogin] | [Log in with Discord](guides/login.md) |
-| play or hear sound | [`voice.VoiceClient`][phobos.voice.VoiceClient] | [Voice](guides/voice.md#without-a-bot) |
+| play or hear sound | [`voice.join`][phobos.voice.join] | [Voice](guides/voice.md#without-a-bot) |
 
 Two of them need a second part: voice gets its ticket for a call over the gateway, and commands over HTTP get their answers from the `RESTClient`. The guides show how.
 
@@ -250,7 +247,7 @@ With `testing.run`. It uses a command as a person would, and gives you the answe
 
 ```python
 @app.command()
-async def add(context: interactions.Context, a: int, b: int) -> None:
+async def add(context: bot.Context, a: int, b: int) -> None:
     """Add two numbers."""
     await context.respond(str(a + b))
 

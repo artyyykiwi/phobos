@@ -8,6 +8,7 @@ from typing import override
 
 from phobos import events
 from phobos import shared as shared_lib
+from phobos.listeners import filtering
 from phobos.listeners import handlers as handlers_lib
 from phobos.listeners import streams
 from phobos.listeners import subscribing
@@ -109,35 +110,78 @@ class Dispatcher(subscribing.Subscriber):
         check: Callable[[E], bool] | None = None,
         *,
         seconds: float,
+        **fields: object,
     ) -> E:
         """Waits for one event.
+
+        It waits in memory, so a restart ends it. For a click, a button
+        with a state is better.
+
+        Example:
+            answer = await dispatcher.wait_for(
+                events.MessageCreate, seconds=30, author=user
+            )
 
         Args:
             event_type: The event, or a group such as `MessageEvent`.
             check: Says whether an event is the right one. Without it,
-                the first one is.
+                the first one is. After a yes, nobody asks it again.
             seconds: How long to wait.
+            **fields: What the event must have, by the names of its
+                fields. See `models.find`.
 
         Raises:
             TimeoutError: The event did not come in time.
+            errors.ListenerError: `event_type` is no event class.
+            ValueError: The event has no such field, or a value could
+                never fit, or the check could not work.
         """
+        handlers_lib.check_event_class("wait_for", event_type)
+        fits = filtering.make_filter(event_type, check, fields)
         async with asyncio.timeout(seconds):
-            with self.stream(event_type) as stream:
-                while True:
-                    event = await anext(stream)
-                    if check is None or check(event):
-                        return event
+            with self._listen(
+                event_type, filtering.only_first(fits)
+            ) as stream:
+                return await anext(stream)
 
     @contextlib.contextmanager
     def stream[E: events.Event](
-        self, event_type: type[E]
+        self,
+        event_type: type[E],
+        check: Callable[[E], bool] | None = None,
+        **fields: object,
     ) -> Generator[streams.Stream[E]]:
         """Collects events for an `async for`, until the block ends.
 
+        Example:
+            with dispatcher.stream(
+                events.MessageCreate, channel_id=channel
+            ) as messages:
+                async for event in messages: ...
+
         Args:
             event_type: The event, or a group such as `MessageEvent`.
+            check: Says whether an event is a right one. Its error comes
+                out of the loop.
+            **fields: What each event must have, by the names of its
+                fields. See `models.find`.
+
+        Raises:
+            errors.ListenerError: `event_type` is no event class.
+            ValueError: The event has no such field, or a value could
+                never fit, or the check could not work.
         """
-        stream = streams.Stream[E]()
+        handlers_lib.check_event_class("stream", event_type)
+        fits = filtering.make_filter(event_type, check, fields)
+        with self._listen(event_type, fits) as stream:
+            yield stream
+
+    @contextlib.contextmanager
+    def _listen[E: events.Event](
+        self, event_type: type[E], fits: Callable[[E], bool]
+    ) -> Generator[streams.Stream[E]]:
+        """Collects the events that fit, until the block ends."""
+        stream = streams.Stream[E](fits)
         remove = self.subscribe(event_type, stream.put)
         try:
             yield stream

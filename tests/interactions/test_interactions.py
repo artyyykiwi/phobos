@@ -154,6 +154,43 @@ async def test_buttons_go_with_text_and_with_a_message(rest, ada) -> None:
     assert len(ada.answer["message"]["components"]) == 2
 
 
+async def test_a_silent_answer_after_thinking_still_arrives(
+    discord, rest, ada, quick
+) -> None:
+    context = interactions.InteractionContext(read(ada.use("roll")), rest)
+
+    async with context.watch():
+        await thinking(discord, ada)
+        # Nobody chose to be slow, so this must not be an error.
+        await context.respond("Six", silent=True)
+        await context.respond("Seven", silent=True)
+
+    assert ada.answer["message"]["content"] == "Six"
+    assert ada.answer["message"]["flags"] == 0
+    (later,) = discord.channels[0]
+    assert later["flags"] == 1 << 12
+
+
+async def test_a_change_is_never_silent_not_even_the_first_one(
+    discord, rest, ada, quick
+) -> None:
+    context = interactions.InteractionContext(read(ada.use("roll")), rest)
+
+    # It would work right now, but not a moment later.
+    for given in ("Six", layouts.Message("Six", silent=True)):
+        parts = {"silent": True} if isinstance(given, str) else {}
+        with pytest.raises(errors.InvalidMessageError, match="silent: only"):
+            await context.update(given, **parts)
+    assert not context.is_answered
+    assert discord.calls == []
+
+    async with context.watch():
+        await thinking(discord, ada)
+        poll = layouts.Poll("Again?", ["Yes", "No"])
+        await context.update("Six", poll=poll)
+    assert ada.answer["message"]["poll"]["question"] == {"text": "Again?"}
+
+
 async def test_update_in_a_command_changes_the_first_answer(
     discord, rest, ada
 ) -> None:
@@ -649,7 +686,7 @@ async def test_the_context_knows_the_person_and_the_place(
     context = interactions.InteractionContext(read(eve.use("roll")), rest)
 
     assert context.user.username == "eve"
-    assert context.member == context.event.member is not None
+    assert context.member is context.event.member is not None
     assert context.guild_id == 20
     assert context.channel_id == 5
     allowed = await context.fetch_permissions()

@@ -5,21 +5,16 @@ Discord tells your bot about its servers: their names, channels and roles, and l
 ## The smallest cache
 
 ```python title="bot.py"
-import os
-
 from phobos import bot
 from phobos import cache
-from phobos import interactions
 
-app = bot.Bot(os.environ["DISCORD_TOKEN"])
-memory = cache.Cache()
-app.add_listener(memory)
+app = bot.Bot(cache=cache.Cache())
 
 
 @app.command()
-async def size(context: interactions.Context) -> None:
+async def size(context: bot.Context) -> None:
     """See how big this server is."""
-    guild = memory.guilds.get(context.guild_id or 0)
+    guild = app.cache.guilds.get(context.guild_id or 0)
     if guild is None:
         await context.respond("I do not know this server yet.")
         return
@@ -32,27 +27,25 @@ async def size(context: interactions.Context) -> None:
 app.run()
 ```
 
-`app.add_listener(memory)` lets the cache hear all events that it needs. After that, `memory.guilds` is like a dictionary: you give it the ID of a server, and you get the server. Discord's code calls a server a guild. `context.guild_id or 0` is for direct messages, which have no server. No server has the ID 0, so the answer is `None`.
+With `cache=`, the bot gives every event to the cache, before any of your functions runs. `app.cache` is this cache, and `app.cache.guilds` is like a dictionary: you give it the ID of a server, and you get the server. Discord's code calls a server a guild. `context.guild_id or 0` is for direct messages, which have no server. No server has the ID 0, so the answer is `None`.
 
 ## Do you need one?
 
-A `bot.Bot` has no cache if you do not add one. Many bots never need it, because there are other ways:
+A `bot.Bot` has no cache if you do not give it one. Many bots never need it, because there are other ways:
 
 | Way | Good for | Costs |
 | --- | --- | --- |
 | Take what you have | An event or a command already brings the person, the message and the IDs. | nothing |
 | Ask Discord: `await context.fetch_guild()` | Something that you need now and then. The answer is always new. | a call, which takes a moment and [counts](../how-it-works/rest.md#why-there-are-limits) |
-| Look into the cache: `memory.guilds` | Something that you need often, or for every message. | memory |
+| Look into the cache: `app.cache.guilds` | Something that you need often, or for every message. | memory |
 | Look into the cache, for what is gone | The old name of a channel, or the text of a deleted message. Discord does not tell you that any more. | memory |
-
-A small example: you want to know the name of the channel for each new message. With a call, this would be one call for each message. With a cache, it costs nothing.
 
 ## What it remembers
 
 You choose it when you make the cache:
 
 ```python
-memory = cache.Cache(members=True, messages=1000)
+app = bot.Bot(cache=cache.Cache(messages=1000, voice_states=True))
 ```
 
 | Name | Setting | Has | [Intent](intents.md) |
@@ -63,8 +56,9 @@ memory = cache.Cache(members=True, messages=1000)
 | `threads` | `True` | threads that are not in the archive | `GUILDS` |
 | `members` | `False` | people of a server | `GUILD_MEMBERS` |
 | `messages` | `0` | so many of the newest messages, from all channels together | `GUILD_MESSAGES`, `DIRECT_MESSAGES` |
+| `voice_states` | `False` | who is in a voice channel | `GUILD_VOICE_STATES` |
 
-You find each thing by its ID, such as `memory.channels[channel_id]`. Only members need two: `memory.members[guild_id][user_id]`, because one person can be in several servers.
+You find each thing by its ID, such as `app.cache.channels[channel_id]`. Only members and voice states need two: `app.cache.members[guild_id][user_id]`, because one person can be in several servers.
 
 The second column shows what you get if you write nothing. For the emojis and stickers of a server, the cache also needs `GUILD_EXPRESSIONS`. A bot has all of these intents by itself, except `GUILD_MEMBERS`.
 
@@ -82,13 +76,12 @@ So members are the expensive part. That is why they are off.
 
 At the start, the cache is empty. After the bot has connected, Discord sends each server by itself, in one event `GuildCreate` for each. [The gateway](../how-it-works/gateway.md#ready-and-then-your-servers) explains why. The bigger the bot, the longer this takes.
 
-So `memory.guilds[guild_id]` can fail with a `KeyError` in the first moments. Take `memory.guilds.get(guild_id)`. It returns `None` if the server is not there. In a handler for `events.GuildCreate`, this one server is in the cache already, if you have added the cache before your handler:
+So `app.cache.guilds[guild_id]` can fail with a `KeyError` in the first moments. Take `app.cache.guilds.get(guild_id)`. It returns `None` if the server is not there. In a handler for [`bot.Started`][phobos.bot.Started], all servers are in the cache:
 
 ```python
 @app.listen()
-async def greet(event: events.GuildCreate) -> None:
-    if not event.unavailable:
-        print(memory.guilds[event.id].name, "is here.")
+async def count(event: bot.Started) -> None:
+    print("I am in", len(app.cache.guilds), "servers.")
 ```
 
 After a restart, the cache starts empty again. It never writes anything into a file.
@@ -99,28 +92,27 @@ What you find in the cache can act, like everything that comes from Discord:
 
 ```python
 @app.command()
-async def announce(context: interactions.Context) -> None:
+async def announce(context: bot.Context) -> None:
     """Write into the channel with the name news."""
-    guild = memory.guilds.get(context.guild_id or 0)
-    channels = guild.channels if guild else ()
-    for channel in channels:
-        if channel.name == "news":
-            await channel.send("There is news.")
-            await context.respond("Done.")
-            return
-    await context.respond("This server has no channel with this name.")
+    guild = app.cache.guilds.get(context.guild_id or 0)
+    news = models.find(guild.channels, name="news") if guild else None
+    if news is None:
+        await context.respond("This server has no channel with this name.")
+        return
+    await news.send("There is news.")
+    await context.respond("Done.")
 ```
 
-This is also the way to find something by its name. Discord finds things only by their ID, and names can be there twice. If you look for the same thing often, write down its ID in your [settings](settings.md).
+[`models.find`](models.md#find-something-by-its-name) returns the first one that fits, and names can be there twice. If you look for the same thing often, write down its ID in your [settings](settings.md).
 
-The channels and roles of a server are the same objects as in `memory.channels` and `memory.roles`. So the two never disagree.
+The channels and roles of a server are the same objects as in `app.cache.channels` and `app.cache.roles`. So the two never disagree.
 
 ### Go through all of them
 
 Go over a copy, which you make with `list(...)`:
 
 ```python
-for guild in list(memory.guilds.values()):
+for guild in list(app.cache.guilds.values()):
     print(guild.name)
     await asyncio.sleep(1)
 ```
@@ -131,35 +123,23 @@ You cannot change anything in the cache yourself. To give a channel another name
 
 ## The people of a server
 
-For members, the bot needs the intent `GUILD_MEMBERS`. Turn on **Server Members Intent** in the Developer Portal, on the page **Bot**, and name it in your code. Then ask for the people of each server, because Discord sends only a few of them by itself:
+For members, the bot needs the intent `GUILD_MEMBERS`. Turn on **Server Members Intent** in the Developer Portal, on the page **Bot**, and name it in your code:
 
 ```python title="bot.py"
-import os
-
 from phobos import bot
 from phobos import cache
-from phobos import events
 from phobos import intents
-from phobos import interactions
 
 app = bot.Bot(
-    os.environ["DISCORD_TOKEN"],
     intents=intents.UNPRIVILEGED | intents.Intents.GUILD_MEMBERS,
+    cache=cache.Cache(members=True),
 )
-memory = cache.Cache(members=True)
-app.add_listener(memory)
-
-
-@app.listen()
-async def load_people(event: events.GuildCreate) -> None:
-    if not event.unavailable:
-        await app.gateway.request_guild_members(event.id)
 
 
 @app.command()
-async def bots(context: interactions.Context) -> None:
+async def bots(context: bot.Context) -> None:
     """Count the bots in this server."""
-    people = memory.members.get(context.guild_id or 0, {})
+    people = app.cache.members.get(context.guild_id or 0, {})
     count = sum(
         member.user is not None and member.user.bot
         for member in people.values()
@@ -170,79 +150,112 @@ async def bots(context: interactions.Context) -> None:
 app.run()
 ```
 
-`request_guild_members` does not wait for the answer. The people come in parts of up to 1,000, and the cache takes them by itself. If you want to know when all are there, listen to [`events.GuildMembersChunk`][phobos.events.GuildMembersChunk], and look at `event.is_last`.
+Discord sends only a few people of a server by itself. The bot asks for all the others, one server after the other, and the cache takes the answers. This begins when a server comes, and it also happens after a lost session or an outage. Then the cache forgets the people of a server, because some may have left in the meantime.
 
-Do this for every `GuildCreate`, not only once. After a lost session or an outage, the cache forgets the people of a server, because some may have left in the meantime.
+It takes a while. Discord allows only so many questions in a minute, so the bot asks for about 90 servers in this time. In 1,000 servers, the last people come after more than ten minutes. `bot.Started` does not wait for them. If you want to know when a server is complete, listen to [`events.GuildMembersChunk`][phobos.events.GuildMembersChunk], and look at `event.is_last`.
 
 Often you do not need all people. `await guild.fetch_member(user_id)` asks for one of them, and `await guild.search_members("ada")` looks for a name.
 
 ## Messages, and what was there before
 
-Discord tells you that a message was deleted, but not what was in it. The cache may still have it. For this, the order matters: a handler that was added **before** the cache sees how it was, and one that was added **after** the cache sees how it is now.
+Discord tells you that a message was deleted, but not what was in it. The cache may still know it. `app.cache.before(event)` says what was there before an event has changed or deleted it:
 
 ```python title="bot.py"
-import os
-
 from phobos import bot
 from phobos import cache
 from phobos import events
 from phobos import intents
 
 app = bot.Bot(
-    os.environ["DISCORD_TOKEN"],
     intents=intents.UNPRIVILEGED | intents.Intents.MESSAGE_CONTENT,
+    cache=cache.Cache(messages=1000),
 )
-memory = cache.Cache(messages=1000)
 
 
 @app.listen()
 async def show_deleted(event: events.MessageDelete) -> None:
-    old = memory.messages.get(event.id)
-    if old is not None and old.author is not None:
+    old = app.cache.before(event)
+    if old is not None:
         print(old.author.username, "had written:", old.content)
 
 
 @app.listen()
 async def show_renamed(event: events.ChannelUpdate) -> None:
-    old = memory.channels.get(event.id)
+    old = app.cache.before(event)
     if old is not None and old.name != event.name:
         print(old.name, "is now called", event.name)
 
 
-app.add_listener(memory)  # Below the two handlers.
-
 app.run()
 ```
 
-Look into the cache in the first lines of the function, before any `await`. At an `await`, the cache gets its turn, and then the old value is gone. If you want both, the old and the new, take the new one from the event, as `show_renamed` does.
+It works in every function that gets the event, also after an `await` and in a [plugin](plugins.md) that you load later. If the cache did not know the thing, you get `None`.
 
-To read messages of other people, the bot needs the intent `MESSAGE_CONTENT`. Without it, the text is empty.
+| Event | What you get |
+| --- | --- |
+| `MessageUpdate`, `MessageDelete` | the old message |
+| `MessageDeleteBulk` | all the old messages that the cache knew |
+| `GuildMemberUpdate`, `GuildMemberRemove` | the member, with the old roles and the old nickname |
+| `GuildRoleUpdate`, `GuildRoleDelete` | the old role |
+| `ChannelUpdate`, `ChannelDelete`, `ThreadUpdate`, `ThreadDelete` | the old channel or thread |
+| `VoiceStateUpdate` | where the person was, or `None` if they were in no channel |
+| `GuildUpdate`, `GuildDelete`, `GuildEmojisUpdate`, `GuildStickersUpdate` | the old server |
+
+For each of them, the cache must keep these things. Without `messages=1000`, the cache keeps nothing of a message, and `before` raises a `NotCachedError`. Give `before` the event itself and no copy of it.
+
+To read messages of other people, the bot needs the intent `MESSAGE_CONTENT`. Without it, the text is empty, and the log warns you at the start.
 
 !!! warning "People delete messages for a reason"
 
-    Do not show deleted messages to everybody. If you need them for moderation, tell people about it, and let only moderators see them. The cache forgets them by itself when newer ones come, and when the bot stops.
+    Do not show deleted messages to everybody. If you need them for moderation, tell people about it, and let only moderators see them. The cache forgets a deleted message as soon as the last function that got the event has ended. All other messages go when newer ones come, and when the bot stops.
 
-## Use it everywhere
-
-In one file, every function sees the variable `memory`. For [plugins](plugins.md) and for bigger bots, share it. Then each function can ask for it:
+## Who is in a voice channel
 
 ```python
-app.share(cache.Cache, memory)
+app = bot.Bot(cache=cache.Cache(voice_states=True))
 
 
 @app.command()
+async def listeners(context: bot.Context) -> None:
+    """Count the people in the voice channels of this server."""
+    states = app.cache.voice_states.get(context.guild_id or 0, {})
+    await context.respond(f"{len(states)} people are in a voice channel.")
+
+
+@app.listen()
+async def note(event: events.VoiceStateUpdate) -> None:
+    old = app.cache.before(event)
+    if old is None:
+        print(event.user_id, "has joined a channel.")
+    elif event.channel_id is None:
+        print(event.user_id, "has left.")
+    elif old.channel_id != event.channel_id:
+        print(event.user_id, "has moved.")
+```
+
+`app.cache.voice_states[guild_id][user_id]` says where a person is: `channel_id`, `is_muted` and [more][phobos.models.VoiceState]. Whoever is in no channel is not in it. For the people in one channel, look at the `channel_id` of each.
+
+`VoiceStateUpdate` also comes when somebody only turns off the microphone. That is why the last line compares the two channels.
+
+## In a plugin
+
+A [plugin](plugins.md) in another file has no `app`. There, a function can ask for the cache, because [the bot shares it](shared-values.md#what-is-shared-already):
+
+```python
+plugin = plugins.Plugin("numbers")
+
+
+@plugin.command()
 async def servers(
-    context: interactions.Context, memory: shared.Shared[cache.Cache]
+    context: plugins.Context, memory: shared.Shared[cache.Cache]
 ) -> None:
     """Count my servers."""
     await context.respond(f"I am in {len(memory.guilds)} servers.")
 ```
 
-[Shared values](shared-values.md) explains this for all kinds of things.
-
 ## What it does not know
 
-- **Everything that is not in the table above**, such as who is online, invites, bans, or who is in a voice channel.
+- **Everything that is not in the table above**, such as who is online, invites or bans.
 - **How many members a server has.** `event.member_count` is only in the event `GuildCreate`. For a number now, use `await app.rest.get_guild(guild_id, with_counts=True)`, and look at `approximate_member_count`.
 - **What happened while the bot was away.** After a lost session, Discord sends all servers again, and the cache takes the new state.
 - **Later reactions** to a message in the cache. If somebody edits the message, the cache takes the new text, but it does not count reactions.
@@ -250,37 +263,13 @@ async def servers(
 
 During an outage, a server stays in the cache, and `guild.unavailable` is true. When the bot leaves a server, everything of it is gone from the cache.
 
-If something is missing, remember it yourself. A dictionary and two handlers are enough. This one knows who is in which voice channel:
-
-```python
-places: dict[int, dict[int, int]] = {}  # One for each server.
-
-
-@app.listen()
-async def fill(event: events.GuildCreate) -> None:
-    places[event.id] = {
-        state.user_id: state.channel_id
-        for state in event.voice_states
-        if state.channel_id is not None
-    }
-
-
-@app.listen()
-async def follow(event: events.VoiceStateUpdate) -> None:
-    if event.guild_id is None:
-        return
-    people = places.setdefault(event.guild_id, {})
-    if event.channel_id is None:
-        people.pop(event.user_id, None)
-    else:
-        people[event.user_id] = event.channel_id
-```
-
-`places[guild_id].get(user_id)` is the channel of a person, or `None`. The first handler starts again for each `GuildCreate`. That is important, because this event also comes after a lost session, and some people may have left the call in the meantime.
-
 ## Without a bot
 
-The cache is a listener, so it works with any `listeners.Dispatcher`. If you have only a loop over events, give it each one with `feed`:
+The cache is a listener, so it works with any `listeners.Dispatcher`: call `dispatcher.add_listener(memory)` before you add your other handlers. Then nobody asks for the members, so call `request_guild_members` of the gateway after each `GuildCreate`.
+
+`app.add_listener(memory)` works with a bot too, if the bot should not ask for them.
+
+If you have only a loop over events, give it each one with `feed`:
 
 ```python
 async def main() -> None:
@@ -298,6 +287,14 @@ async def main() -> None:
 ### `NotCachedError: This cache does not keep that. Make it with cache.Cache(members=True).`
 
 You look for something that is turned off. The error says how to turn it on.
+
+### `NotCachedError: This cache hears no events, so it knows nothing.`
+
+You have asked `before(event)`, but nobody gives the events to this cache. Write `bot.Bot(cache=memory)`.
+
+### `/servers wants 'memory', but the bot has no cache. Write bot.Bot(cache=cache.Cache(...)).`
+
+A function asks for the cache, and the bot was made without one.
 
 ### `KeyError: 1100000000000000000`
 
@@ -317,11 +314,11 @@ The bot does not start, because the cache needs an intent that the bot does not 
 
 ### There are only a few members in it
 
-Discord does not send all of them by itself. Ask with `request_guild_members`, [as above](#the-people-of-a-server).
+- Has the bot just started? In many servers, [this takes some minutes](#the-people-of-a-server).
+- Have you added the cache with `app.add_listener(memory)`? Then the bot does not ask for the others. Write `bot.Bot(cache=memory)`.
 
-### The deleted message is always `None`
+### `before` always returns `None`
 
-- Was the cache added before your handler? Then it has forgotten the message already. Write `app.add_listener(memory)` below the handler.
 - Was the message written before the bot has started? Then the bot has never seen it.
 - Have more than `messages` new ones come since then?
 

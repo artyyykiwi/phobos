@@ -9,22 +9,19 @@ A chat command needs two things: a prefix, and the right to read messages. Turn 
 === "Function"
 
     ```python title="bot.py"
-    import os
     import random
 
     from phobos import bot
     from phobos import intents
-    from phobos import interactions
 
     app = bot.Bot(
-        os.environ["DISCORD_TOKEN"],
         intents=intents.UNPRIVILEGED | intents.Intents.MESSAGE_CONTENT,
         prefix="!",
     )
 
 
     @app.command(aliases=["dice"])
-    async def roll(context: interactions.Context, sides: int = 6) -> None:
+    async def roll(context: bot.Context, sides: int = 6) -> None:
         """Roll a die."""
         await context.respond(f"You rolled {random.randint(1, sides)}.")
 
@@ -35,17 +32,14 @@ A chat command needs two things: a prefix, and the right to read messages. Turn 
 === "Class"
 
     ```python title="bot.py"
-    import os
     import random
     from typing import override
 
     from phobos import bot
     from phobos import commands
     from phobos import intents
-    from phobos import interactions
 
     app = bot.Bot(
-        os.environ["DISCORD_TOKEN"],
         intents=intents.UNPRIVILEGED | intents.Intents.MESSAGE_CONTENT,
         prefix="!",
     )
@@ -58,7 +52,7 @@ A chat command needs two things: a prefix, and the right to read messages. Turn 
         sides = commands.integer("How many sides", default=6)
 
         @override
-        async def run(self, context: interactions.Context) -> None:
+        async def run(self, context: bot.Context) -> None:
             await context.respond(f"You rolled {random.randint(1, self.sides)}.")
 
 
@@ -79,13 +73,13 @@ You can turn off one of the two for each command:
 
 ```python
 @app.command(chat=False)
-async def settings(context: interactions.Context) -> None:
+async def settings(context: bot.Context) -> None:
     """Change my settings."""
     await context.respond("Here they are.", private=True)
 
 
 @app.command(slash=False)
-async def secret(context: interactions.Context) -> None:
+async def secret(context: bot.Context) -> None:
     """Find the hidden command."""
     await context.respond("You have found me.")
 ```
@@ -109,19 +103,15 @@ People can always mention the bot in the place of the prefix. Capitals do not ma
 If every server should have a prefix of its own, write a `chat.ChatReader` and leave out the `prefix` of the bot:
 
 ```python title="bot.py"
-import os
 from typing import override
 
 from phobos import bot
 from phobos import chat
 from phobos import events
-from phobos import hooks
 from phobos import intents
-from phobos import interactions
 from phobos import permissions
 
 prefixes: dict[int, str] = {}
-manager = hooks.Needs(permissions.Permissions.MANAGE_GUILD)
 
 
 class Reader(chat.ChatReader):
@@ -131,14 +121,13 @@ class Reader(chat.ChatReader):
 
 
 app = bot.Bot(
-    os.environ["DISCORD_TOKEN"],
     intents=intents.UNPRIVILEGED | intents.Intents.MESSAGE_CONTENT,
 )
 app.add_listener(Reader(app.commands, app.rest))
 
 
-@app.command(checks=[manager])
-async def prefix(context: interactions.Context, new: str) -> None:
+@app.command(needs=permissions.Permissions.MANAGE_GUILD)
+async def prefix(context: bot.Context, new: str) -> None:
     """Choose what stands before my commands."""
     if context.guild_id is not None:
         prefixes[context.guild_id] = new
@@ -148,7 +137,7 @@ async def prefix(context: interactions.Context, new: str) -> None:
 app.run()
 ```
 
-Only people who may manage the server can change it, because of [the check](permissions-and-checks.md). In a real bot, the prefixes belong into a database. Phobos calls `prefix_for` for every message that a person writes, so do not ask the database each time. Keep the prefixes in a dictionary too, as here.
+Only people who may manage the server can change it, because of [`needs`](permissions-and-checks.md). In a real bot, the prefixes belong into a database. Phobos calls `prefix_for` for every message that a person writes, so do not ask the database each time. Keep the prefixes in a dictionary too, as here.
 
 ## How words become options
 
@@ -158,7 +147,9 @@ In a slash command, each option has a field of its own. In chat, there is only o
 - If the last option is a text, it gets everything that is left. For all others, people put several words into double quotes: `!play "Here Comes the Sun" 3`.
 - An empty pair of quotes, `""`, skips an option that has a default.
 - For yes or no, these words work: `yes`, `y`, `true`, `on`, `1`, and `no`, `n`, `false`, `off`, `0`.
+- A time such as `2h30m` is one word. With spaces, it needs quotes, except at the end.
 - A person, a channel or a role can be a mention or an ID. An option with the type `models.Member` needs the mention.
+- With `models.User`, `models.Role` or `models.Channel`, you get the whole object, as in a slash command. Phobos may have to ask Discord for it. A role must be one of this server.
 - A channel must be in this server, and the person must be able to see it. Otherwise, somebody could write the ID of a hidden channel, or of a channel in another server where your bot is. In a direct message, there is no channel to choose.
 - Files come from the message itself. The first one fills the first option for a file.
 - Choices work by what people read, or by the value behind it.
@@ -169,11 +160,11 @@ All limits that you have set count here too. If something does not fit, the pers
 `sides` must be a whole number. Usage: `!roll [sides]`
 ```
 
-`[sides]` can be left out, and `<sides>` cannot. Your function does not run in this case.
+`[sides]` can be left out, and `<sides>` cannot. Your function does not run in this case. Whoever may not use the command reads only that.
 
 There are no suggestions in chat. If a command has [suggestions](commands.md#suggest-while-someone-types), people can write anything, so check it in the command.
 
-Commands in a group work as well: `!music start Moonlight`. If someone writes only `!music`, the bot lists what can follow.
+Commands in a group work as well: `!music start Moonlight`. If someone writes only `!music`, the bot lists what can follow. It lists nothing for people who may not use the group.
 
 ## What is different in chat
 
@@ -183,24 +174,26 @@ You write `context.respond` as always. But a message is not a slash command, so 
 | --- | --- | --- |
 | `private=True`, `ephemeral=True` | only the person sees the answer | the answer goes to the person as a direct message |
 | the command takes longer than 2 seconds | "thinking" | the bot is "typing" |
-| `context.update(...)` | changes the first answer | the same |
+| `context.update(...)`, `context.delete()` | is about the first answer | the same |
 | `context.open_form(...)` | opens a form | the person reads that they should use the slash command |
 | `context.fetch_permissions()` | Discord has sent them already | asks Discord, so it is a little slower |
 | an option for a channel | Discord offers the channels | Phobos asks Discord whether the person sees the channel |
 | a check says no, or an option is wrong | only the person reads why | the bot replies in the channel |
+| `needs=` | Discord hides the command too | only the check |
+| `nsfw=True` | Discord looks at the channel | Phobos does it, and that is a call for each use |
 | the command does not answer | the person reads `Done.` | nothing happens |
 
-A command can find out where it was used. In chat, you then also have the message itself. This command deletes it:
+In chat, `context.message` is the message with the command. After a slash command, it is `None`. This command deletes it:
 
 ```python
 @app.command()
-async def say(context: interactions.Context, text: str) -> None:
+async def say(context: bot.Context, text: str) -> None:
     """Let the bot say something."""
-    if isinstance(context, chat.ChatContext):
-        await context.event.delete()
-        await app.rest.send_message(context.event.channel_id, text)
-    else:
+    if context.message is None:
         await context.respond(text)
+        return
+    await context.message.delete()
+    await context.message.respond(text)
 ```
 
 To delete messages of others, the bot needs the permission Manage Messages.
@@ -212,7 +205,7 @@ Not every message starts a command. Phobos ignores other bots, webhooks, and mes
 Discord always shows your bot the messages that mention it, and direct messages. So this bot reads `@YourBot roll 20` without any privileged intent:
 
 ```python
-app = bot.Bot(token, prefix=())
+app = bot.Bot(prefix=())
 ```
 
 ## Without a bot
@@ -228,19 +221,19 @@ class Plain(chat.ChatContext):
         if private:
             await super().send(message, private=True)
         else:
-            await app.rest.send(self.event.channel_id, message)
+            await self.event.respond(message)
 
 
 class PlainReader(chat.ChatReader):
     @override
-    def build_context(
-        self, event: events.MessageCreate
-    ) -> interactions.Context:
+    def build_context(self, event: events.MessageCreate) -> bot.Context:
         return Plain(event, app.rest)
 
 
 app.add_listener(PlainReader(app.commands, app.rest, prefix="!"))
 ```
+
+This `send` returns nothing, so nobody can change such an answer later. If your commands need `answer.edit(...)`, return a [`interactions.Answer`][phobos.interactions.Answer] of your own.
 
 ## Test it
 
@@ -248,7 +241,7 @@ app.add_listener(PlainReader(app.commands, app.rest, prefix="!"))
 
 ```python
 @app.command()
-async def add(context: interactions.Context, a: int, b: int) -> None:
+async def add(context: bot.Context, a: int, b: int) -> None:
     """Add two numbers."""
     await context.respond(str(a + b))
 
@@ -280,7 +273,7 @@ The person has written more words than the command has options. If one option sh
 
 ### `` `who` must be a mention of someone who is in this server. ``
 
-An option with the type `models.Member` needs a real mention in chat. If an ID should work too, take `commands.UserId`.
+An option with the type `models.Member` needs a real mention in chat. If an ID should work too, take `models.User`, or `commands.UserId` if the ID is enough for you.
 
 ### `` `where` must be a channel of this server that you can see. ``
 

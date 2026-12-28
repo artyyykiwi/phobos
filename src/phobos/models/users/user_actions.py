@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Unpack
 
 from phobos.models.basics import connected
 from phobos.models.basics import snowflakes
@@ -28,16 +28,26 @@ class UserActions(connected.Connected):
         """
         return await self._client.get_user(self.id)
 
-    async def send(self, message: str | drafts.Draft) -> messages_lib.Message:
+    async def send(
+        self,
+        message: str | drafts.Draft = "",
+        **parts: Unpack[drafts.MessageParts],
+    ) -> messages_lib.Message:
         """Sends a direct message to this person.
 
         This raises `errors.ForbiddenError` if they accept none.
 
         Args:
-            message: Text or a `layouts.Message`.
+            message: Text, a `layouts.Embed` or a `layouts.Message`.
+            **parts: What else belongs to it, such as `embeds`, `files`
+                and `components`. See `models.MessageParts`.
+
+        Raises:
+            errors.InvalidMessageError: Discord would refuse it, so
+                nothing was sent.
         """
         channel = await self.open_direct_message()
-        return await self._client.send(channel.id, message)
+        return await self._client.send(channel.id, message, **parts)
 
     async def open_direct_message(self) -> channels_lib.Channel:
         """Returns the channel for direct messages with this person.

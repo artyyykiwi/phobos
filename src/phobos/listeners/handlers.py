@@ -3,6 +3,7 @@
 from collections.abc import Callable, Coroutine, Mapping
 from typing import Any, Concatenate, TypeGuard
 
+from phobos import callables
 from phobos import errors
 from phobos import events
 from phobos import shared as shared_lib
@@ -28,11 +29,7 @@ class Handler:
             errors.SignatureError: Phobos could not call the function.
         """
         signature = signatures.read_handler(function)
-        if not _is_event_class(event_type):
-            raise errors.ListenerError(
-                f"{signature.name} cannot hear {event_type!r}, because that "
-                "is no event class. Use one, such as events.MessageCreate."
-            )
+        check_event_class(signature.name, event_type)
         if not signature.accepts(event_type):
             names = " or ".join(kind.__name__ for kind in signature.takes)
             raise errors.ListenerError(
@@ -50,6 +47,23 @@ class Handler:
         """Calls the function, and closes what was opened for it."""
         async with values.open(self.needs) as given:
             await self._function(event, **given)
+
+
+def check_event_class(name: str, event_type: object) -> None:
+    """Refuses to hear what is no event.
+
+    Args:
+        name: What wants to hear it.
+        event_type: Should be an event class.
+
+    Raises:
+        errors.ListenerError: It is something else.
+    """
+    if not _is_event_class(event_type):
+        raise errors.ListenerError(
+            f"{name} cannot hear {callables.describe(event_type)}, because "
+            "that is no event class. Use one, such as events.MessageCreate."
+        )
 
 
 def find_event_type(function: HandlerFunction[Any]) -> type[events.Event]:

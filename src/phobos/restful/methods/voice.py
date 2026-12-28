@@ -29,7 +29,9 @@ class VoiceMethods(base.Caller):
         If it is in none, this raises `errors.NotFoundError`.
         """
         return await self._ask(
-            models.VoiceState, "GET", f"/guilds/{guild_id:d}/voice-states/@me"
+            models.VoiceState,
+            "GET",
+            f"/guilds/{values.number(guild_id)}/voice-states/@me",
         )
 
     async def get_user_voice_state(
@@ -43,7 +45,8 @@ class VoiceMethods(base.Caller):
         return await self._ask(
             models.VoiceState,
             "GET",
-            f"/guilds/{guild_id:d}/voice-states/{user_id:d}",
+            f"/guilds/{values.number(guild_id)}"
+            f"/voice-states/{values.number(user_id)}",
         )
 
     async def modify_current_user_voice_state(
@@ -70,7 +73,7 @@ class VoiceMethods(base.Caller):
         """
         await self.request(
             "PATCH",
-            f"/guilds/{guild_id:d}/voice-states/@me",
+            f"/guilds/{values.number(guild_id)}/voice-states/@me",
             json=values.given(
                 channel_id=values.snowflake(channel_id),
                 suppress=suppress,
@@ -101,7 +104,8 @@ class VoiceMethods(base.Caller):
         """
         await self.request(
             "PATCH",
-            f"/guilds/{guild_id:d}/voice-states/{user_id:d}",
+            f"/guilds/{values.number(guild_id)}"
+            f"/voice-states/{values.number(user_id)}",
             json=values.given(
                 channel_id=values.snowflake(channel_id), suppress=suppress
             ),
@@ -159,7 +163,9 @@ class VoiceMethods(base.Caller):
         If it is closed, this raises `errors.NotFoundError`.
         """
         return await self._ask(
-            models.StageInstance, "GET", f"/stage-instances/{channel_id:d}"
+            models.StageInstance,
+            "GET",
+            f"/stage-instances/{values.number(channel_id)}",
         )
 
     async def modify_stage_instance(
@@ -186,7 +192,7 @@ class VoiceMethods(base.Caller):
         return await self._ask(
             models.StageInstance,
             "PATCH",
-            f"/stage-instances/{channel_id:d}",
+            f"/stage-instances/{values.number(channel_id)}",
             json=values.given(topic=topic, privacy_level=privacy_level),
             reason=reason,
         )
@@ -200,5 +206,7 @@ class VoiceMethods(base.Caller):
         `create_stage_instance`.
         """
         await self.request(
-            "DELETE", f"/stage-instances/{channel_id:d}", reason=reason
+            "DELETE",
+            f"/stage-instances/{values.number(channel_id)}",
+            reason=reason,
         )

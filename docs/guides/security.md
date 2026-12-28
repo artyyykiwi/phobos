@@ -14,13 +14,13 @@ People let your bot into their server and trust it with power over their roles, 
 
 Whoever has the token *is* your bot. They can read, delete and ban in every server where the bot may do that.
 
-- **Take it from outside.** `os.environ["DISCORD_TOKEN"]` reads it from the environment. [Settings](settings.md#the-token-stays-out-of-the-file) shows how that works together with a file.
+- **Take it from outside.** `bot.Bot()` reads it from the environment variable `DISCORD_TOKEN`, so it never has to be in your code. [Settings](settings.md#the-token-stays-out-of-the-file) shows how that works together with a file.
 - **Keep files with secrets out of Git.** If you have a file `.env`, write `.env` into the file `.gitignore` before the first commit. Git never forgets, so deleting it later does not help.
 - **Look at your pictures.** Many tokens get out through a screenshot, a video, or a message to somebody who wants to help.
 
 Has it happened? Open your app in the [Developer Portal](https://discord.com/developers/applications), go to **Bot**, and press **Reset Token**. The old one stops working at once. Do this first, and look for the reason after that.
 
-The URL of [a webhook](webhooks.md) is such a secret too. So are the client secret and the cookie key of [a website with a login](login.md), and the [tokens of people](people.md#keep-the-token). The public key of your app is not one, and the ID of your app is not one either.
+The address of [a webhook](webhooks.md) is such a secret too. So are the client secret and the cookie key of [a website with a login](login.md), and the [tokens of people](people.md#keep-the-token). The public key of your app is not one, and the ID of your app is not one either.
 
 Tokens that come from Discord, such as `event.token` of an interaction, are a [`models.Secret`][phobos.models.Secret]. It shows only `Secret('***')`, so you can print the whole object:
 
@@ -38,14 +38,12 @@ Somebody writes `/say @everyone`, and your bot repeats it. Suddenly 5,000 people
 You open it only where you want to, and only for one role:
 
 ```python
-news = layouts.Message(
-    content=f"{role.mention} The race begins!",
-    mentions=layouts.Mentions(roles=[role.id]),
+await channel.send(
+    f"{role} The race begins!", mentions=layouts.Mentions(roles=[role.id])
 )
-await channel.send(news)
 ```
 
-If a text comes from a stranger, you can turn off all pings with `layouts.Mentions(users=False)`. The only call without protection is [`rest.request`](rest.md#a-call-that-phobos-does-not-know), because it sends exactly what you write.
+If a text comes from a stranger, you can turn off all pings with `layouts.Mentions(users=False)`. A stranger can also hide a link behind harmless words. `markdown.escape(text)` shows the text [as it is](layouts.md#names-times-and-markdown). The only call without protection is [`rest.request`](rest.md#a-call-that-phobos-does-not-know), because it sends exactly what you write.
 
 ## Who is asking?
 
@@ -57,56 +55,46 @@ Your bot may ban people. That does not mean that everybody who can use your comm
 P = permissions.Permissions
 
 
-@app.command(checks=[hooks.Needs(P.BAN_MEMBERS)])
+@app.command(needs=P.BAN_MEMBERS)
 async def ban(
-    context: interactions.Context, person: models.Member, reason: str
+    context: bot.Context, person: models.Member, reason: str
 ) -> None:
     """Ban somebody."""
+    await context.check_rank(person)
     await person.ban(reason=f"{context.user.username}: {reason}")
     await context.respond("They are gone.", private=True)
 ```
 
-Phobos looks at the permissions each time, right before the command runs. [Permissions and checks](permissions-and-checks.md) shows more ways.
+Discord hides the command from everybody else. That alone is no protection, because the owner of a server can show it to them again. So Phobos looks at the permissions each time, right before the command runs. [Permissions and checks](permissions-and-checks.md) shows more ways.
 
-There is one more trap. In Discord, a moderator cannot ban somebody who stands above them in the list of roles. Your bot does not know that rule about other people. Discord looks only at the role of the bot, and that one is often high. So compare the two people yourself:
+If you write a check of your own, let it `raise`, or `return False`. A check that returns `None` [lets people in](permissions-and-checks.md#a-check-of-your-own).
 
-```python
-async def outranks(
-    guild: models.Guild, first: models.Member, second: models.Member
-) -> bool:
-    """Returns whether the first one stands above the second."""
-    if guild.owner_id in {first.user_id, second.user_id}:
-        return guild.owner_id == first.user_id
-    places = {role.id: role.position for role in await guild.fetch_roles()}
-
-    def find_highest(member: models.Member) -> int:
-        return max((places.get(one, 0) for one in member.roles), default=0)
-
-    return find_highest(first) > find_highest(second)
-```
+There is one more trap. In Discord, a moderator cannot ban somebody who stands above them in the list of roles. For a bot, Discord looks only at the role of the bot, and that one is often high. That is why the line with [`context.check_rank`][phobos.interactions.Context.check_rank] is there. It refuses a person who does not stand above the other one. [Who stands above whom](permissions-and-checks.md#who-stands-above-whom) shows more.
 
 ### Other channels
 
-`hooks.Needs` looks at the channel where somebody uses the command. If the command does something in another channel, that is not enough. Somebody may be a moderator in one channel and only a reader in the other. So look at the target too:
+`needs` looks at the channel where somebody uses the command. If the command does something in another channel, that is not enough. Somebody may be a moderator in one channel and only a reader in the other. So look at the target too. In a channel that somebody has picked, `permissions` is what they may do there:
 
 ```python
-@app.command(checks=[hooks.Needs(P.MANAGE_MESSAGES)])
+@app.command(needs=P.MANAGE_MESSAGES)
 async def announce(
-    context: interactions.Context, where: commands.ChannelId, text: str
+    context: bot.Context, where: models.Channel, text: str
 ) -> None:
     """Write something into another channel."""
-    allowed = await app.rest.fetch_permissions(where, context.user.id)
+    allowed = where.permissions or P(0)
     if not allowed.allows(P.MANAGE_MESSAGES):
         raise errors.CheckFailedError("You may not do that in this channel.")
-    await app.rest.send_message(where, text)
+    await where.send(text)
     await context.respond("Done.", private=True)
 ```
+
+If you have only an ID, ask Discord: `await app.rest.fetch_permissions(channel_id, context.user.id)`.
 
 One part of this is closed by itself. In a [chat command](chat-commands.md), people can write the ID of any channel, also of one in another server where your bot is. Phobos asks Discord first. If the channel is not in this server, or if the person cannot see it, the command does not run.
 
 ### Buttons
 
-Everybody who sees a button can click it, also when the message answers somebody else. A button that belongs to one person has to compare the IDs. A button for moderators needs the same `checks=` as a command. [A button that remembers](components.md#a-button-that-remembers) has the code.
+Everybody who sees a button can click it, also when the message answers somebody else. The `needs` of the command does not protect the buttons in its answer. A button that belongs to one person needs `only_for=` when you build it. A button for moderators needs a `needs=` of its own. [Who may click](components.md#who-may-click) has the code.
 
 The data in a button is not encrypted. So put an ID into it, but not a password and nothing that is private.
 
@@ -116,7 +104,7 @@ With `private=True`, only the person who asked can read an answer. If all answer
 
 ```python
 @app.command(ephemeral=True)
-async def balance(context: interactions.Context) -> None:
+async def balance(context: bot.Context) -> None:
     """See how many coins you have."""
     await context.respond("You have 12 coins.")
 ```
@@ -127,7 +115,7 @@ Phobos checks that a number is a number, and that a choice was one of the choice
 
 - **A database.** Never build a query with an f-string. Every database has a safe way, and in SQLite it is a `?`.
 - **A file.** `../../bot.toml` is a name for a file too. Do not open a path that somebody else has written. Give files names of your own, such as the ID of the person.
-- **An upload.** The ending of a file says nothing about what is in it, and Discord checks only the name. Look at `size` before you [download it](commands.md#take-a-file).
+- **An upload.** The ending of a file says nothing about what is in it, and Discord checks only the name. The `most` in `file.read(most=...)` says [how much you take](commands.md#take-a-file). Save it under `file.id`, and never under `file.filename`.
 - **An address.** If your bot opens a web page that somebody names, they can also name a page inside your own network.
 - **Code.** Never give a text from somebody to `eval` or `exec`. There is no safe way.
 
@@ -163,7 +151,7 @@ often = hooks.Cooldown(2, seconds=60)
 
 
 @app.command(checks=[often], hooks=[hooks.Limit(1)])
-async def paint(context: interactions.Context, what: str) -> None:
+async def paint(context: bot.Context, what: str) -> None:
     """Paint a picture."""
     await asyncio.sleep(1)  # The slow work.
     await context.respond(f"Here is {what}.")
@@ -192,10 +180,6 @@ A [website with a login](login.md) has three more secrets:
 ### My bot has pinged a whole server
 
 Look in your code for `everyone=True`, and for `rest.request`. Nothing else in Phobos pings `@everyone`.
-
-### Somebody has used the button of somebody else
-
-The function has to compare `context.user.id` with an ID in the state.
 
 ### There is something private in the log
 

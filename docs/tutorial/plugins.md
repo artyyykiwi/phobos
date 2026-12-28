@@ -1,6 +1,6 @@
 # One file for each feature
 
-Your `bot.py` has nearly 400 lines. On this page you cut it into four files. Then each file has one subject, and you can change a feature while the bot runs.
+Your `bot.py` has about 350 lines. On this page you cut it into four files. Then each file has one subject, and you can change a feature while the bot runs.
 
 You need the file `bot.py` from the end of [Listen to events](events.md). All files are [at the end of this page](#all-files). The bot will do the same as before, and one new command comes with it.
 
@@ -28,12 +28,12 @@ plugin = plugins.Plugin("greetings")
 
 
 @plugin.command()
-async def hi(context: interactions.Context) -> None:
+async def hi(context: plugins.Context) -> None:
     """Say hi."""
     await context.respond(f"Hi, {context.user.display_name}!")
 ```
 
-`plugins.Plugin("greetings")` makes the plugin and gives it a name. It stands where `app` stood before, so `@app.command()` becomes `@plugin.command()`. It is the same for `@plugin.listen()`, `@plugin.button(...)`, `@plugin.form(...)` and `plugin.add_component(...)`.
+`plugins.Plugin("greetings")` makes the plugin and gives it a name. It stands where `app` stood before, so `@app.command()` becomes `@plugin.command()`. It is the same for `@plugin.listen()`, `@plugin.button(...)`, `@plugin.menu(...)` and `@plugin.form(...)`. And `bot.Context` becomes `plugins.Context`, so a plugin does not need to import `bot`.
 
 The variable must be called `plugin`, because Phobos looks for this name in the file.
 
@@ -129,7 +129,7 @@ import storage
 
 @app.command("howmany")
 async def count(
-    context: interactions.Context, films: shared.Shared[storage.Films]
+    context: bot.Context, films: shared.Shared[storage.Films]
 ) -> None:
     """Say how many films there are."""
     await context.respond(f"There are {len(films.search())} films.")
@@ -162,16 +162,15 @@ The log now has one more line:
 You know the way: stop the bot, change something, start it again. With plugins there is a shorter one. `/reload` reads the file of one plugin again:
 
 ```python
-async def is_owner(context: interactions.Context) -> None:
-    """Refuses everybody who does not own the bot."""
+async def is_owner(context: bot.Context) -> bool:
+    """Lets only the person through who owns the bot."""
     application = await app.rest.get_current_application()
-    if context.user.id != application.owner_id:
-        raise errors.CheckFailedError("Only the owner of the bot may do this.")
+    return context.user.id == application.owner_id
 
 
 @app.command(checks=[is_owner], ephemeral=True)
 async def reload(
-    context: interactions.Context,
+    context: bot.Context,
     plugin: Annotated[
         str, commands.string("Which one", choices=("films", "night"))
     ],
@@ -185,7 +184,7 @@ async def reload(
         await context.respond(f"The new version of {plugin} runs.")
 ```
 
-`is_owner` is a check that you write yourself. A check is a function that gets the context. If it raises an error, the command does not run. This one asks Discord who owns the app, and refuses everybody else.
+`is_owner` is a check that you write yourself. A check is a function that gets the context. If it returns `False`, the command does not run, and the person reads "You may not use this." This one asks Discord who owns the app, and compares. Never forget the `return`: a check that returns nothing lets everybody through.
 
 `ephemeral=True` makes every answer of the command private.
 
@@ -218,7 +217,6 @@ film-bot/features/night.py:3
 `storage.py` is [above](#one-place-for-the-films), and it lies beside `bot.py`. What is left in `bot.py` is short:
 
 ```python title="bot.py"
-import os
 from typing import Annotated
 
 from phobos import bot
@@ -226,14 +224,10 @@ from phobos import commands
 from phobos import errors
 from phobos import events
 from phobos import intents
-from phobos import interactions
 
 import storage
 
-app = bot.Bot(
-    os.environ["DISCORD_TOKEN"],
-    intents=intents.UNPRIVILEGED | intents.Intents.GUILD_MEMBERS,
-)
+app = bot.Bot(intents=intents.UNPRIVILEGED | intents.Intents.GUILD_MEMBERS)
 app.share(storage.Films, storage.Films())
 
 
@@ -245,21 +239,20 @@ async def greet(event: events.MessageCreate) -> None:
 
 
 @app.command()
-async def ping(context: interactions.Context) -> None:
+async def ping(context: bot.Context) -> None:
     """Check that the bot is awake."""
     await context.respond("Pong!")
 
 
-async def is_owner(context: interactions.Context) -> None:
-    """Refuses everybody who does not own the bot."""
+async def is_owner(context: bot.Context) -> bool:
+    """Lets only the person through who owns the bot."""
     application = await app.rest.get_current_application()
-    if context.user.id != application.owner_id:
-        raise errors.CheckFailedError("Only the owner of the bot may do this.")
+    return context.user.id == application.owner_id
 
 
 @app.command(checks=[is_owner], ephemeral=True)
 async def reload(
-    context: interactions.Context,
+    context: bot.Context,
     plugin: Annotated[
         str, commands.string("Which one", choices=("films", "night"))
     ],

@@ -13,8 +13,7 @@ What a person can fill in is called an option. This command has one, and it is c
 ```python
 @app.command()
 async def add(
-    context: interactions.Context,
-    title: Annotated[str, commands.string("What it is called")],
+    context: bot.Context, title: Annotated[str, "What it is called"]
 ) -> None:
     """Add a film to the list."""
     await context.respond(f"New on the list: {title}")
@@ -23,33 +22,32 @@ async def add(
 Every parameter after `context` becomes an option. `Annotated` puts two things together:
 
 - the type: what your function gets. `str` is text.
-- the option: what Discord shows. Here it is a text field, with a short explanation for the person who types.
+- a short explanation for the person who types.
 
-`Annotated` comes from Python and `commands` from Phobos, so the file needs two more imports at the top:
+`Annotated` comes from Python, so the file needs one more import at the top:
 
 ```python
 from typing import Annotated
-
-from phobos import commands
 ```
 
 Stop the bot, put the command above `app.run()`, and start the bot again. `app.run()` always stays the last line, because the bot never learns of a function below it. Now write `/add` in Discord. It asks for a title, and nobody can send the command without one.
 
-There is an option for each kind of thing:
+There is a type for each kind of thing:
 
-| Type | Option | People enter |
-| --- | --- | --- |
-| `str` | `commands.string` | text |
-| `int` | `commands.integer` | a whole number |
-| `float` | `commands.number` | any number |
-| `bool` | `commands.boolean` | yes or no |
-| `models.Member` | `commands.member` | somebody from this server |
-| `commands.UserId` | `commands.user` | a person |
-| `commands.ChannelId` | `commands.channel` | a channel |
-| `commands.RoleId` | `commands.role` | a role |
-| `models.Attachment` | `commands.attachment` | a file |
+| Type | People enter |
+| --- | --- |
+| `str` | text |
+| `int` | a whole number |
+| `float` | any number |
+| `bool` | yes or no |
+| `datetime.timedelta` | a time, such as `10m` or `3h` |
+| `models.Member` | somebody from this server |
+| `models.User` | any person, also somebody from outside |
+| `models.Channel` | a channel |
+| `models.Role` | a role |
+| `models.Attachment` | a file |
 
-With the three types that end in `Id`, your function gets only a number, the ID. A `models.Member` is the whole person, with name and roles.
+With the last five, your function gets the whole thing and not only its name. You will meet a `models.Member` on the page about [servers](servers.md).
 
 ## Remember the films
 
@@ -90,7 +88,7 @@ GENRES = ("Comedy", "Adventure", "Horror", "Animation", "Other")
 
 @app.command()
 async def add(
-    context: interactions.Context,
+    context: bot.Context,
     title: Annotated[str, commands.string("What it is called", max_length=80)],
     minutes: Annotated[
         int, commands.integer("How long it is", min_value=1, max_value=600)
@@ -105,7 +103,7 @@ async def add(
     await context.respond(f"New on the list: {film.describe()}")
 ```
 
-Each option says what fits:
+For a limit, a function stands in the place of the explanation: `commands.string` for `str`, and `commands.integer` for `int`. The top of the file needs `from phobos import commands`. Each option now says what fits:
 
 - `max_length=80` lets nobody write a title with more than 80 characters.
 - `min_value=1` and `max_value=600` allow only a number from 1 to 600.
@@ -122,7 +120,7 @@ Discord checks all this before it sends the command, so your function never has 
 ```python
 @app.command("films")
 async def list_films(
-    context: interactions.Context,
+    context: bot.Context,
     genre: Annotated[
         str | None, commands.string("Only this kind", choices=GENRES)
     ] = None,
@@ -157,8 +155,7 @@ def find(number: int) -> Film:
 
 @app.command("film")
 async def show_film(
-    context: interactions.Context,
-    film: Annotated[int, commands.integer("Which one", autocomplete=True)],
+    context: bot.Context, film: Annotated[int, "Which one"]
 ) -> None:
     """Look at one film."""
     await context.respond(find(film).describe())
@@ -166,8 +163,7 @@ async def show_film(
 
 @app.command()
 async def watched(
-    context: interactions.Context,
-    film: Annotated[int, commands.integer("Which one", autocomplete=True)],
+    context: bot.Context, film: Annotated[int, "Which one"]
 ) -> None:
     """Take a film off the list."""
     title = find(film).title
@@ -175,9 +171,9 @@ async def watched(
     await context.respond(f"**{title}** is off the list.")
 
 
-@show_film.suggests
-@watched.suggests
-async def find_titles(option: str, text: str) -> dict[str, int]:
+@show_film.suggests("film")
+@watched.suggests("film")
+async def find_titles(context: bot.Context, text: str) -> dict[str, int]:
     """Finds films by a part of their title."""
     return {
         film.title: film.number
@@ -186,9 +182,9 @@ async def find_titles(option: str, text: str) -> dict[str, int]:
     }
 ```
 
-`autocomplete=True` tells Discord to ask your bot while somebody types, and `find_titles` answers. It gets the name of the option and the text so far, and returns what fits. In a dictionary, the key is what people see, and the value is what your command gets. So people read a title, and `film` is a number. Discord shows at most 25 suggestions, and Phobos takes the first 25.
+`@show_film.suggests("film")` says: while somebody types into the option `film` of this command, ask the function below. With two such lines, the same function works for both commands.
 
-With `@show_film.suggests` and `@watched.suggests` above it, the same function works for both commands. `casefold` makes the letters small, so `robot` finds `Robot Soup`.
+`find_titles` gets the text so far, and returns what fits. In a dictionary, the key is what people see, and the value is what your command gets. So people read a title, and `film` is a number. Discord shows at most 25 suggestions, and Phobos takes the first 25. `casefold` makes the letters small, so `robot` finds `Robot Soup`.
 
 A suggestion is only a help. A person can have an old one on the screen, from before the film was taken away. So `find` looks if the film is still there.
 
@@ -211,8 +207,7 @@ All commands of this tutorial are functions. Phobos also knows commands as class
     ```python
     @app.command()
     async def double(
-        context: interactions.Context,
-        number: Annotated[int, commands.integer("Which number")],
+        context: bot.Context, number: Annotated[int, "Which number"]
     ) -> None:
         """Double a number."""
         await context.respond(str(number * 2))
@@ -226,7 +221,7 @@ All commands of this tutorial are functions. Phobos also knows commands as class
         description = "Double a number"
         number = commands.integer("Which number")
 
-        async def run(self, context: interactions.Context) -> None:
+        async def run(self, context: bot.Context) -> None:
             await context.respond(str(self.number * 2))
 
 
@@ -240,18 +235,16 @@ Take what you like to read. The guide about [commands](../guides/commands.md) sh
 ```python title="bot.py"
 import dataclasses
 import itertools
-import os
 from typing import Annotated
 
 from phobos import bot
 from phobos import commands
 from phobos import errors
 from phobos import events
-from phobos import interactions
 
 GENRES = ("Comedy", "Adventure", "Horror", "Animation", "Other")
 
-app = bot.Bot(os.environ["DISCORD_TOKEN"])
+app = bot.Bot()
 
 
 @dataclasses.dataclass
@@ -287,14 +280,14 @@ async def greet(event: events.MessageCreate) -> None:
 
 
 @app.command()
-async def ping(context: interactions.Context) -> None:
+async def ping(context: bot.Context) -> None:
     """Check that the bot is awake."""
     await context.respond("Pong!")
 
 
 @app.command()
 async def add(
-    context: interactions.Context,
+    context: bot.Context,
     title: Annotated[str, commands.string("What it is called", max_length=80)],
     minutes: Annotated[
         int, commands.integer("How long it is", min_value=1, max_value=600)
@@ -311,7 +304,7 @@ async def add(
 
 @app.command("films")
 async def list_films(
-    context: interactions.Context,
+    context: bot.Context,
     genre: Annotated[
         str | None, commands.string("Only this kind", choices=GENRES)
     ] = None,
@@ -327,8 +320,7 @@ async def list_films(
 
 @app.command("film")
 async def show_film(
-    context: interactions.Context,
-    film: Annotated[int, commands.integer("Which one", autocomplete=True)],
+    context: bot.Context, film: Annotated[int, "Which one"]
 ) -> None:
     """Look at one film."""
     await context.respond(find(film).describe())
@@ -336,8 +328,7 @@ async def show_film(
 
 @app.command()
 async def watched(
-    context: interactions.Context,
-    film: Annotated[int, commands.integer("Which one", autocomplete=True)],
+    context: bot.Context, film: Annotated[int, "Which one"]
 ) -> None:
     """Take a film off the list."""
     title = find(film).title
@@ -345,9 +336,9 @@ async def watched(
     await context.respond(f"**{title}** is off the list.")
 
 
-@show_film.suggests
-@watched.suggests
-async def find_titles(option: str, text: str) -> dict[str, int]:
+@show_film.suggests("film")
+@watched.suggests("film")
+async def find_titles(context: bot.Context, text: str) -> dict[str, int]:
     """Finds films by a part of their title."""
     return {
         film.title: film.number
@@ -367,13 +358,13 @@ Start it with `uv run bot.py`. The log now says `Uploaded 5 commands`. Add a few
 
 The default is not in the list of choices. Look for a typing mistake. If there should be no default choice, write `str | None` and `= None`.
 
-### `/watched has autocomplete=True for 'film', but nobody suggests values.`
+### `watched has no option 'fim'. Did you mean film?`
 
-An option asks for suggestions, but no function gives them. Write `@watched.suggests` above the function that does.
+The name in the brackets of `@watched.suggests("...")` must be the name of the parameter.
 
 ### `'title' is str, so its option must be commands.string(...), not commands.integer(...).`
 
-The type and the option do not fit together. The table above shows the pairs.
+The type and the function do not fit together. The error says which function belongs to the type.
 
 ### `'Films' cannot be a name in Discord. Use 1 to 32 small letters, digits, - or _.`
 

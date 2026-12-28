@@ -28,7 +28,7 @@ This page starts with what you see, and leads you to the reason and the cure. Be
 **Let the bot tell you every step.** Make it like this:
 
 ```python
-app = bot.Bot(os.environ["DISCORD_TOKEN"], logs="DEBUG")
+app = bot.Bot(logs="DEBUG")
 ```
 
 Then do again what does not work, and watch the log. This is a `/ping` without a problem:
@@ -54,7 +54,7 @@ Then do again what does not work, and watch the log. This is a `/ping` without a
 | You see | Why, and what helps |
 | --- | --- |
 | `No module named 'phobos'` | Phobos is not in the Python that runs your bot. With uv, start it with `uv run bot.py` and not with `python bot.py`. With pip, use the same Python for both: `python -m pip install phobos-discord`, and then `python bot.py`. |
-| `cannot import name 'bot' from` or `cannot import name 'oauth' from` | Look at the path behind it. If it is a file `phobos.py` of your own, give this file another name. If not, this version of Phobos is too old. Run `uv add "phobos-discord>=0.0.3"`, or `pip install --upgrade phobos-discord`. |
+| `cannot import name 'bot' from` or `cannot import name 'oauth' from` | Look at the path behind it. If it is a file `phobos.py` of your own, give this file another name. If not, this version of Phobos is too old. Run `uv add "phobos-discord>=0.0.4"`, or `pip install --upgrade phobos-discord`. |
 | `phobos.voice needs the package pynacl. Install Phobos with its extra` | Voice, sound files and commands over HTTP need more packages. Install `"phobos-discord[voice,audio]"` or `"phobos-discord[http]"`, with the quotes. |
 
 ### The installation fails
@@ -79,7 +79,7 @@ If the wrong one is installed, remove both with `pip uninstall phobos phobos-dis
 
 | You see | Why, and what helps |
 | --- | --- |
-| `KeyError: 'DISCORD_TOKEN'` | This terminal does not know the token. Each new window starts without it, so [give it the token](tutorial/first-bot.md#7-start-it) again. |
+| `The bot has no token.` or `KeyError: 'DISCORD_TOKEN'` | This terminal does not know the token. Each new window starts without it, so [give it the token](tutorial/first-bot.md#7-start-it) again. |
 | `The token is missing, or it has a space or a line break in it.` | The variable is there, but it is empty or has more in it than the token. Copy the token again, and paste nothing else. |
 | `Discord closed the gateway with 4004. The token is wrong.` | It looks like a token, but Discord does not know it. Maybe somebody has pressed **Reset Token**, or there are quotes around it. [Get a new one](tutorial/first-bot.md#4-get-the-token). |
 
@@ -123,7 +123,7 @@ Phobos looks at each function when Python reaches it. So these errors come befor
 | --- | --- |
 | `ping: it has no description.` | One sentence in `"""` as the first line of the function. |
 | `command needs brackets.` | `@app.command()` and not `@app.command`. |
-| `ping: it needs a first parameter for what Phobos passes in.` | `context: interactions.Context` as the first parameter. |
+| `ping: it needs a first parameter for what Phobos passes in.` | `context: bot.Context` as the first parameter. |
 | `ping: write it with async def, so it can wait.` | `async def` and not `def`. |
 | `roll: 'sides' has no type.` | The type behind the name, such as `sides: int`. |
 | `film: 'Film Night' cannot be a name in Discord.` | A name with small letters and without spaces, such as `film-night`. |
@@ -149,7 +149,7 @@ Go through this from the top:
 1. **Did the bot upload it?** The log says `Uploaded 3 commands`. If the number is too small, or this line is missing, the command stands below `app.run()`, or its plugin is not loaded. If the log says `The commands were not uploaded`, the last line below it has the reason.
 2. **Load Discord again.** The app keeps a copy of the list. On a computer, press Ctrl+R, or Cmd+R on a Mac. On a phone, close the app and open it again.
 3. **Is it the right bot, and is it in this server?** The token belongs to one app. Compare the name behind `Online as` with the one in the list of members. If the bot is not there, open its install link again. The link needs the scope `applications.commands`. Discord adds it by itself when the link has the scope `bot`.
-4. **Is the command only for some places?** A command that you have uploaded [for one server](guides/commands.md#when-discord-gets-your-commands) is only there, and never in direct messages. A class can also keep its command out of direct messages, [with `contexts`](guides/commands.md#who-may-use-it).
+4. **Is the command only for some places?** A command that you have uploaded [for one server](guides/commands.md#when-discord-gets-your-commands) is only there, and never in direct messages. With [`guild_only` or `needs`](guides/commands.md#who-may-use-it), nobody sees it in direct messages. And with `needs`, only people with the permission see it.
 5. **Do you see commands of other bots in this channel?** If not, you may not use any here. You need the permission **Use Application Commands**. If only your bot is missing, look at **Server Settings**, **Integrations**. Somebody can turn off a command there.
 
 Is a command in the list twice? Then it was uploaded once for this server and once for all. [Commands](guides/commands.md#when-discord-gets-your-commands) says how to take one away.
@@ -172,9 +172,12 @@ These sentences come from Phobos:
 | --- | --- |
 | `Done.` | Your command has ended without an answer. Most of the time, the `await` in front of `context.respond(...)` is missing. Then the terminal says `coroutine 'Context.respond' was never awaited`. |
 | `Something went wrong.` | Your code raised an error. The log has a line such as `/ping failed`, and the error below it. |
+| `I am not allowed to do this. I need a permission or a higher role.` | Discord has refused the bot, and not the person. The log says which call it was. [`403, code 50013`](#the-bot-lacks-a-permission) shows what to do. |
 | `This command has changed. Try again in a few minutes.` | Discord shows an old form of the command. Load Discord again. If it stays, look if the last upload has failed, or if [an older bot still runs](#the-bot-runs-twice). |
 | `This only works in a server.` | Somebody has used the command in a direct message, and it needs a server. |
 | `You need these permissions: Ban Members.` | [A check](guides/permissions-and-checks.md#ask-for-a-permission) has said no. It is about the person, and not about the bot. |
+| `This is not for you.` | The command has the check [`hooks.OnlyFor`](guides/permissions-and-checks.md#ready-checks), and the ID in it is not the one of this person. For a button, `only_for=` names another person. |
+| `You may not use this.` | A check of your own has returned `False`, or an `await` is missing in it. The log names it. |
 | `Try again in 60 seconds.` | The command has [a cooldown](guides/permissions-and-checks.md#not-too-often). |
 
 Does an option with suggestions show none? Then your function for them has probably failed. The log says `The suggestions of /ask failed`, and the error stands below it.
@@ -222,7 +225,7 @@ Discord does not tell a bot who joins, leaves or changes, unless the bot asks fo
 | The log says `hears GuildMemberUpdate only for the bot itself` | The intent is missing here too. The bot starts anyway, because the event can still come for the bot. |
 | `context.member` is `None` | The command was used in a direct message. There are no members, so take `context.user`. |
 | `NotCachedError: This cache does not keep that.` | The cache remembers members only if you ask for it. The end of the error says what to write. |
-| The cache has only a few members | Discord sends the others only if you [ask for them](guides/cache.md#the-people-of-a-server). |
+| The cache has only a few members | Discord sends the others only if the bot [asks for them](guides/cache.md#the-people-of-a-server). It does that with `bot.Bot(cache=...)`, and in many servers it takes some minutes. |
 | You do not know who is online | This is another intent, `GUILD_PRESENCES`. [See who is online](guides/intents.md#see-who-is-online) has a way without it. |
 
 ## Discord says no
@@ -230,7 +233,7 @@ Discord does not tell a bot who joins, leaves or changes, unless the bot asks fo
 When Discord refuses a call, the error starts with the call itself. Then come the number, and Discord's reason:
 
 ```text
-phobos.errors.ForbiddenError: POST /channels/1100000000000000000/messages: 403, code 50013. Missing Permissions. Give the bot the permission that this needs.
+phobos.errors.ForbiddenError: POST /channels/1100000000000000000/messages: 403, code 50013. Missing Permissions. Give the bot the permission that this needs. If this is about a member or a role, the highest role of the bot must also stand above them.
 ```
 
 Here the bot wanted to write a message into a channel. These numbers come most often:
@@ -252,14 +255,13 @@ The bot gets no permissions from the person who uses the command. It has a role 
 
 ```python
 @app.command(ephemeral=True)
-async def rights(context: interactions.Context) -> None:
+async def rights(context: bot.Context) -> None:
     """Show what I may do in this channel."""
-    if isinstance(context, interactions.InteractionContext):
-        mine = context.event.app_permissions
-        await context.respond(", ".join(mine.titles()) or "Nothing.")
+    mine = await context.fetch_own_permissions()
+    await context.respond(", ".join(mine.titles()) or "Nothing.")
 ```
 
-Use it in the channel where it does not work, because a channel can make [exceptions](how-it-works/ids-and-permissions.md#who-may-do-what). A few permissions have another name in Discord's app: `Manage Guild` is **Manage Server** there, and `Moderate Members` is **Timeout Members**.
+Use it in the channel where it does not work, because a channel can make [exceptions](how-it-works/ids-and-permissions.md#who-may-do-what). The names are those that you see in Discord.
 
 Is the permission missing in the answer? In Discord, open **Server Settings** and **Roles**, choose the role of your bot, and turn it on. If it is on there, look at the permissions of the channel.
 
@@ -271,7 +273,7 @@ Phobos counts before it sends. If something does not fit, nothing goes out, and 
 
 | The rest says | Why, and what helps |
 | --- | --- |
-| `content: 2001 characters, the limit is 2000` | The text is too long. Make it shorter, send it as [a file](guides/layouts.md#files-and-pictures), or show it in [pages to turn](guides/components.md#pages-to-turn). |
+| `content: 2001 characters, the limit is 2000` | The text is too long. Make it shorter, or cut it into several messages with [`markdown.split`][phobos.markdown.split]. You can also send it as [a file](guides/layouts.md#files-and-pictures), or show it in [pages to turn](guides/components.md#pages-to-turn). |
 | `it is empty, so give it some content` | There is no text in it, or only spaces. Print the variable that you send. |
 | `parts: 45, the limit is 40` | A layout has too many parts. Show fewer things at once. |
 
@@ -306,7 +308,10 @@ A reload reads only the plugin itself. If your change is in `bot.py`, or in anot
 | What you see | What helps |
 | --- | --- |
 | `phobos.voice needs the package pynacl.` | [Install the two extras](guides/voice.md#what-you-need) |
-| The bot does not come into the channel | [The bot does not come](guides/voice.md#the-bot-does-not-come) |
+| `VoiceClosedError: The call is over.` | The rest of the line has the reason. [When a call ends](guides/voice.md#when-a-call-ends) says what to do about each one |
+| `Discord did not let the bot into the channel 2 within 10 seconds` | [The bot does not come](guides/voice.md#the-bot-does-not-come) |
+| `Nobody else was in the channel, so there was nobody to share the keys with.` | Join the voice channel first, and then use the command |
+| `The bot is in a call of the server 1100000000000000000 already` | Discord allows one call for each server. [Use a queue](guides/voice.md#songs-one-after-the-other) |
 | It is in the channel, but it is silent | [Nobody hears anything](guides/voice.md#the-bot-joins-but-nobody-hears-anything) |
 | The log says `This call has no end-to-end encryption.` | Phobos sends no sound then. This can happen in a stage channel. See [What it cannot do](guides/voice.md#what-it-cannot-do) |
 | The sound has holes, and the log says `The sound was 1.5 seconds late` | [The sound stutters](guides/voice.md#the-sound-stutters) |
@@ -371,7 +376,7 @@ You do not have to find it alone. With these four things, others can help you qu
 
 1. What you did, what you expected, and what happened.
 2. The whole error, from the first line to the last, as text and not as a picture.
-3. The line of the log with the versions, such as `Phobos 0.0.3 on Python 3.14.6`. It comes right after the start.
+3. The line of the log with the versions, such as `Phobos 0.0.4 on Python 3.14.6`. It comes right after the start.
 4. The smallest program that still shows the problem. While you make it smaller, you often find the reason yourself.
 
 The log of Phobos holds no token and no text of messages, so you can show it. But look at everything else before you post it:

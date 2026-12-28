@@ -49,6 +49,40 @@ class Table[T](abc.ABC):
         """Drops everything of a server."""
 
 
+class PeopleTable[T](Table[Mapping[int, T]]):
+    """One thing for each person, sorted by server."""
+
+    def __init__(self) -> None:
+        """Starts empty."""
+        super().__init__({})
+        self._people: dict[int, dict[int, T]] = {}
+
+    def of(self, guild_id: int) -> dict[int, T]:
+        """Returns the people of one server, to change them.
+
+        From then on, the server is here, also without anybody in it.
+        """
+        if guild_id not in self._people:
+            self._people[guild_id] = {}
+            self._items[guild_id] = types.MappingProxyType(
+                self._people[guild_id]
+            )
+        return self._people[guild_id]
+
+    def remove(self, guild_id: int, user_id: int) -> None:
+        """Drops someone, if they are here."""
+        self._people.get(guild_id, {}).pop(user_id, None)
+
+    @override
+    def guild_ids(self) -> set[int]:
+        return set(self._people)
+
+    @override
+    def forget(self, guild_id: int) -> None:
+        self._people.pop(guild_id, None)
+        self._items.pop(guild_id, None)
+
+
 class GuildTable[T: models.Channel | models.Role](Table[T]):
     """Things with an ID of their own, sorted by server."""
 

@@ -21,6 +21,9 @@ class Option[T](msgspec.Struct, frozen=True, kw_only=True):
     """
 
     kind: ClassVar[models.OptionType]
+    maker: ClassVar[str] = ""
+    """The function that makes it, if this is not the name of `kind`."""
+
     wanted: ClassVar[str]
     """What people must enter, such as `a whole number`."""
 

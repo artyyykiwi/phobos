@@ -11,7 +11,6 @@ import argparse
 import asyncio
 from collections.abc import Sequence
 import contextlib
-import datetime
 import logging
 import os
 import random
@@ -21,7 +20,6 @@ from phobos import commands
 from phobos import events
 from phobos import gateway
 from phobos import intents
-from phobos import interactions
 from phobos import listeners
 from phobos import logs
 from phobos import plugins
@@ -34,7 +32,7 @@ dice = plugins.Plugin("dice")
 
 
 @dice.command()
-async def roll(context: interactions.Context) -> None:
+async def roll(context: plugins.Context) -> None:
     """Roll a die."""
     await context.respond(str(random.randint(1, 6)))
 
@@ -59,7 +57,7 @@ class Activity(plugins.Plugin):
         if not event.author.bot:
             self.count += 1
 
-    @tasks.every(datetime.timedelta(hours=1))
+    @tasks.every(hours=1)
     async def report(self) -> None:
         """Writes the number into the log."""
         _log.info("%s messages so far", self.count)
@@ -77,7 +75,7 @@ class TellActivity(commands.Command):
         self.activity = activity
 
     @override
-    async def run(self, context: interactions.Context) -> None:
+    async def run(self, context: plugins.Context) -> None:
         await context.respond(f"{self.activity.count} messages so far")
 
 
