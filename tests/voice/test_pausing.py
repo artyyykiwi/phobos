@@ -202,8 +202,10 @@ async def test_a_pause_while_nobody_is_there(server) -> None:
             await asyncio.wait_for(ada.wait_until_encrypted(), 5)
             await towns.pass_time(server)
             assert not server.sounds
-        # The keys go a moment after the person.
+        # The code goes a moment after the person, and the old keys go a
+        # moment after the code. Discord sends one message for each.
         await fake_discord.until(lambda: call.privacy_code is None)
+        await towns.pass_time(server)
         assert not call.members
 
         # Without keys, the end of the pause changes nothing.
