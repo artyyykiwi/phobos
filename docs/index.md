@@ -85,6 +85,7 @@ You need Python 3.12 or newer. If you use uv in a new folder, run `uv init --bar
 | You want to | Start here |
 | --- | --- |
 | write your first bot | [Your first bot](tutorial/first-bot.md) |
+| let people log in to your website | [Log in with Discord](guides/login.md) |
 | move a bot from another library | [Coming from discord.py](coming-from-discordpy.md), [Coming from hikari](coming-from-hikari.md) |
 | understand one topic well | [The guide to `Bot`](guides/bot.md), and the other guides beside it |
 | know what happens behind your code | [How Discord works](how-it-works/index.md) |

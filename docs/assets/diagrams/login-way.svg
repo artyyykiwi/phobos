@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 520" role="img" aria-label="The way of a login, from top to bottom, between a browser, your website and Discord. The browser opens login on your website. The website answers with a cookie and the address of Discord's page, with the state in it. The browser opens this page at Discord, and the person presses Authorize. Discord sends the browser back with a code and the state. The browser opens callback on your website, with the code, the state and the cookie. Your website sends the code, the verifier and the client secret to Discord, without the browser. Discord answers with the token. The website sends the browser a session cookie.">
+  <g class="person">
+    <path class="time" d="M52 40V512"/>
+    <rect class="box" x="8" y="8" width="88" height="32" rx="6"/>
+    <path class="line" d="M58 84H166"/>
+    <path class="head" d="M174 84l-10-5v10z"/>
+    <path class="line" d="M58 196H294"/>
+    <path class="head" d="M302 196l-10-5v10z"/>
+    <path class="line" d="M58 308H166"/>
+    <path class="head" d="M174 308l-10-5v10z"/>
+  </g>
+  <g class="bot">
+    <path class="time" d="M180 40V512"/>
+    <rect class="box" x="136" y="8" width="88" height="32" rx="6"/>
+    <path class="line" d="M174 140H66"/>
+    <path class="head" d="M58 140l10-5v10z"/>
+    <path class="line" d="M186 364H294"/>
+    <path class="head" d="M302 364l-10-5v10z"/>
+    <path class="line" d="M174 476H66"/>
+    <path class="head" d="M58 476l10-5v10z"/>
+  </g>
+  <g class="discord">
+    <path class="time" d="M308 40V512"/>
+    <rect class="box" x="264" y="8" width="88" height="32" rx="6"/>
+    <path class="line" d="M302 252H66"/>
+    <path class="head" d="M58 252l10-5v10z"/>
+    <path class="line" d="M302 420H194"/>
+    <path class="head" d="M186 420l10-5v10z"/>
+  </g>
+  <g text-anchor="middle">
+    <text class="name" x="52" y="29">Browser</text>
+    <text class="name" x="180" y="29">Website</text>
+    <text class="name" x="308" y="29">Discord</text>
+    <text class="code" x="116" y="75">/login</text>
+    <text class="name" x="116" y="114">Cookie</text>
+    <text class="small" x="116" y="131">go to Discord</text>
+    <text class="name" x="244" y="170">State</text>
+    <text class="small" x="244" y="187">and challenge</text>
+    <text class="name" x="244" y="226">Code, state</text>
+    <text class="small" x="244" y="243">after a click</text>
+    <text class="code" x="116" y="282">/callback</text>
+    <text class="small" x="116" y="299">code and cookie</text>
+    <text class="name" x="244" y="338">Code</text>
+    <text class="small" x="244" y="355">and verifier</text>
+    <text class="name" x="244" y="394">Token</text>
+    <text class="small" x="244" y="411">for 7 days</text>
+    <text class="name" x="116" y="450">Session</text>
+    <text class="small" x="116" y="467">a new cookie</text>
+  </g>
+</svg>

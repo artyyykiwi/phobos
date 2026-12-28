@@ -99,7 +99,9 @@ def test_every_link_leads_somewhere(built) -> None:
     ]
     for name in ids:
         here = HOME + name.removesuffix("index.html")
-        for link in set(re.findall(r'\bhref="([^"]*)"', built[name])):
+        # In code on a page, the `<` of a tag is written `&lt;`.
+        links = re.findall(r'<[a-z][^<>]*\bhref="([^"]*)"', built[name])
+        for link in set(links):
             url = urllib.parse.urlsplit(
                 urllib.parse.urljoin(here, html.unescape(link))
             )
@@ -173,6 +175,56 @@ def test_no_template_has_left_its_code_behind(built) -> None:
     ]
 
     assert not wrong, "\n".join(wrong)
+
+
+def test_every_signature_can_be_read(built) -> None:
+    """The template can hide a sign two times, and then it shows `&#39;`."""
+    wrong = [name for name, text in built.items() if "&amp;#" in text]
+    section = find_sections(built)["phobos.oauth.OAuthClient"]
+
+    assert not wrong, "\n".join(wrong)
+    assert 'url: str = "https://discord.com/api/v10",\n' in strip_tags(section)
+
+
+def test_every_default_is_something_that_people_can_look_up(built) -> None:
+    """A name such as `restful.base.URL` is only for Phobos itself."""
+    names = {
+        name
+        for section in find_sections(built).values()
+        for code in re.findall(r"<pre>.*?</pre>", section, re.DOTALL)
+        for name in re.findall(
+            r" = ([a-zA-Z_.]*[A-Z_]{3,})\b", strip_tags(code)
+        )
+    }
+
+    public = {
+        path.removeprefix("phobos.") for path in test_pages.list_public_names()
+    } | {"msgspec"}
+    wrong = [
+        name
+        for name in names
+        if name not in public and name.rpartition(".")[0] not in public
+    ]
+
+    assert "models.ButtonStyle.SECONDARY" in names
+    assert not wrong, "\n".join(wrong)
+
+
+def test_the_text_about_an_answer_is_in_one_piece(built) -> None:
+    """Without a setting, each line of it would be a text of its own."""
+    texts = [
+        text
+        for page in built.values()
+        for text in re.findall(
+            r'<p class="doc-title">Returns</p>\s*((?:<p>.*?</p>\s*)+)',
+            page,
+            re.DOTALL,
+        )
+    ]
+    torn = [strip_tags(text) for text in texts if text.count("<p>") > 1]
+
+    assert len(texts) > 40
+    assert not torn, "\n\n".join(torn)
 
 
 def test_no_text_is_made_paler(built) -> None:

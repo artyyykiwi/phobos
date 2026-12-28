@@ -9,6 +9,7 @@ import types
 
 import pytest
 
+from phobos import errors
 from phobos.restful import gates
 from phobos.restful import limits
 from phobos.restful import responses
@@ -518,16 +519,63 @@ async def test_a_caller_that_gives_up_leaves_no_hole() -> None:
         pass
 
 
+WHOSE = {
+    responses.Scope.ROUTE: channel(1),
+    responses.Scope.BOT: channel(2),
+    responses.Scope.ADDRESS: routes.Route(
+        "POST", "/webhooks/1/x", is_answer=True
+    ),
+}
+"""A route that has to wait after a 429 of each kind for `channel(1)`."""
+
+
+@pytest.mark.parametrize("scope", responses.Scope)
+async def test_a_wait_behind_the_deadline_raises_at_once(
+    scope: responses.Scope,
+) -> None:
+    table = gates.Gates()
+    wait = responses.Wait(seconds=60, scope=scope)
+    await table.hold_back(channel(1), wait)
+
+    async with asyncio.timeout(1):
+        with pytest.raises(errors.RateLimitedError) as caught:
+            async with table.turn(WHOSE[scope], time.monotonic() + 30):
+                pytest.fail("Discord wants a rest.")
+
+    assert 58 < caught.value.seconds <= 61
+
+
+@pytest.mark.parametrize("scope", responses.Scope)
+async def test_a_wait_before_the_deadline_is_a_wait(
+    scope: responses.Scope,
+) -> None:
+    table = gates.Gates()
+    wait = responses.Wait(seconds=0.1, scope=scope)
+    await table.hold_back(channel(1), wait)
+    started = time.monotonic()
+
+    async with table.turn(WHOSE[scope], started + 30):
+        assert time.monotonic() - started >= 0.09
+
+
+async def test_whoever_gives_up_in_the_queue_leaves_no_hole() -> None:
+    table = gates.Gates()
+    async with asyncio.timeout(5), table.turn(channel(1)):
+        # Nobody knows the limit yet, so all of these wait.
+        deadline = time.monotonic() + 0.05
+        for _ in range(3):
+            with pytest.raises(errors.RateLimitedError):
+                async with table.turn(channel(1), deadline):
+                    pytest.fail("Only one call may explore the limit.")
+
+    async with asyncio.timeout(1), table.turn(channel(1), math.inf):
+        pass
+
+
 @pytest.mark.parametrize("scope", responses.Scope)
 def test_every_queue_works_in_one_event_loop_after_the_other(scope) -> None:
     table = gates.Gates()
-    route = {
-        responses.Scope.ROUTE: channel(1),
-        responses.Scope.BOT: channel(2),
-        responses.Scope.ADDRESS: routes.Route(
-            "POST", "/webhooks/1/x", is_answer=True
-        ),
-    }[scope]
+    route = WHOSE[scope]
 
     async def call() -> None:
         async with table.turn(route):

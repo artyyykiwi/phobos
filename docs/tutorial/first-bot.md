@@ -232,7 +232,7 @@ Discord does not know this token. Maybe you have pressed **Reset Token** since t
 
 ### `ImportError: cannot import name 'bot'`
 
-You have an older version of Phobos. Run `uv add "phobos-discord>=0.0.2"`. If one of your own files is called `phobos.py`, give it another name too.
+You have an older version of Phobos. Run `uv add "phobos-discord>=0.0.3"`. If one of your own files is called `phobos.py`, give it another name too.
 
 ### `ping: it has no description.`
 

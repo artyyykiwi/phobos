@@ -116,7 +116,7 @@ layers = [
     "(plugins) | (sharding) | (cache)",
     "(chat)",
     "(commands) | (components)",
-    "(hooks)",
+    "(hooks) | (oauth)",
     "(gateway) | (restful) | (voice) | (listeners) | (interactions) | (endpoint)",
     "(signatures) | (layouts)",
     "(events) | (options)",

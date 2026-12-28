@@ -745,9 +745,9 @@ hikari and its libraries can do all this, and Phobos cannot, or you have to writ
     - No <code>heartbeat_latency</code>, and no settings for a proxy, as `hikari.impl.ProxySettings` has them.
 - **REST**
     - No web server of its own, as `hikari.RESTBot` has one. [You bring the server](guides/http-endpoint.md).
-    - No tokens of people. `hikari.RESTApp` can also work with a <code>Bearer</code> token, and hikari can get one with <code>authorize_access_token</code>.
+    - No bot calls with the token of a person. In the place of `hikari.RESTApp` with a <code>Bearer</code> token, Phobos has [a client of its own](guides/people.md), with only the calls that such a token may make.
     - No <code>forward_message</code> and no <code>create_voice_message</code>.
-    - No `RateLimitTooLongError`. Phobos waits for as long as Discord says.
+    - No `RateLimitTooLongError` for a bot. Its calls wait for as long as Discord says. Only [calls for a person](guides/people.md#limits) give up after ten seconds.
 - **The cache**
     - No voice states, presences, invites, users or direct channels. For one voice state, ask Discord with `app.rest.get_user_voice_state(...)`.
 - **Commands**

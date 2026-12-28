@@ -56,7 +56,7 @@ class Timer:
         """
         check_is_async(function)
         self.schedule = schedule
-        self.name: str = name or name_of(function)
+        self.name: str = name or callables.get_name(function)
         self._function = function
         # A run has a task of its own. A timeout inside it cancels that
         # task, and this must not look as if the timer was stopped.
@@ -66,7 +66,8 @@ class Timer:
         self._tasks = set[asyncio.Task[None]]()
         if problem := callables.find_problem(function):
             raise ValueError(
-                f"{name_of(function)} cannot be a timer, because {problem}"
+                f"{callables.get_name(function)} cannot be a timer, because "
+                f"{problem}"
             )
 
     @property
@@ -159,15 +160,9 @@ def check_is_async(function: object) -> None:
     """
     if not inspect.iscoroutinefunction(function):
         raise ValueError(
-            f"{name_of(function)} cannot be a timer. Write it with async def."
+            f"{callables.get_name(function)} cannot be a timer. Write it "
+            "with async def."
         )
-
-
-def name_of(function: object) -> str:
-    """Returns a short name for the log."""
-    name: str = getattr(function, "__qualname__", repr(function))
-    # Python writes `test_it.<locals>.Reports.remind` here.
-    return name.rpartition("<locals>.")[2]
 
 
 def _must_stop() -> bool:

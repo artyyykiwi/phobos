@@ -539,7 +539,7 @@ discord.py can do all this, and Phobos cannot, or you have to write it yourself:
     - No webhook client without `async`, as <code>SyncWebhook</code> is.
     - No bot that chooses the number of its shards by itself. [A few lines](guides/sharding.md#let-discord-choose-the-number) do it.
     - No <code>bot.latency</code> and no setting for a <code>proxy</code>.
-    - No helpers such as <code>escape_markdown</code> and <code>oauth_url</code>.
+    - No helpers such as <code>escape_markdown</code>. The link that <code>oauth_url</code> writes comes from [`oauth.authorize_url`](guides/people.md#an-invite-link-for-your-bot).
     - No Python older than 3.12. discord.py works from 3.8.
 
 Then there is something that no table shows. Many bots have used discord.py for years, and for most questions, somebody has written down the answer. Phobos is new.

@@ -69,7 +69,7 @@ print(secret)  # Secret('***')
 print(secret.reveal())  # do-not-show-me
 ```
 
-`bot.Bot`, `gateway.GatewayClient` and `restful.RESTClient` take a `Secret` as it is. For other libraries, such as a database, call `.reveal()` right where you need it.
+Everything in Phobos that needs a secret takes a `Secret` as it is, such as `bot.Bot`, `restful.WebhookClient` and `oauth.OAuthClient`. For other libraries, such as a database, call `.reveal()` right where you need it.
 
 ## Settings in plugins
 

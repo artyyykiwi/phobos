@@ -363,3 +363,25 @@ def test_phobos_knows_its_own_methods() -> None:
     assert callables.is_from_phobos(interactions.Context.respond)
     assert not callables.is_from_phobos(Object().method)
     assert not callables.is_from_phobos(5)
+
+
+class Store:
+    """Has methods that somebody waits for, right and wrong ones."""
+
+    async def save(self, thing) -> None: ...
+
+    async def save_nothing(self) -> None: ...
+
+    def save_at_once(self, thing) -> None: ...
+
+
+def test_a_method_that_somebody_waits_for_is_checked() -> None:
+    store = Store()
+
+    assert not callables.find_waiting_problem(store.save, "thing")
+    assert callables.find_waiting_problem(store.save_at_once, "thing") == (
+        "Store.save_at_once must be written with async def, so it can wait."
+    )
+    problem = callables.find_waiting_problem(store.save_nothing, "thing")
+    assert problem.startswith("Store.save_nothing cannot work, because ")
+    assert "test_callables.py" in problem

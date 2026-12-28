@@ -139,6 +139,27 @@ def commas(
     return ",".join(str(number) for number in numbers)
 
 
+def texts(
+    pairs: models.Maybe[Mapping[str, str | int | datetime.datetime] | None],
+) -> models.Maybe[Mapping[str, str] | None]:
+    """Writes the values for a linked role, which are always text.
+
+    Raises:
+        ValueError: A time has no time zone.
+    """
+    if pairs is None or pairs is msgspec.UNSET:
+        return pairs
+    written: dict[str, str] = {}
+    for name, value in given(**pairs).items():
+        if isinstance(value, datetime.datetime):
+            written[name] = value.isoformat()
+        elif isinstance(value, bool):
+            written[name] = str(int(value))
+        else:
+            written[name] = str(value)
+    return written
+
+
 def picture(data: models.Maybe[bytes | None]) -> models.Maybe[str | None]:
     """Writes a picture as text.
 

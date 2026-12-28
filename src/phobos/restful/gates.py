@@ -3,10 +3,13 @@
 import asyncio
 from collections.abc import AsyncGenerator
 import contextlib
+import http
 import logging
+import math
 import time
 from typing import Final
 
+from phobos import errors
 from phobos.restful import limits
 from phobos.restful import responses
 from phobos.restful import routes
@@ -41,20 +44,48 @@ class Gate[L: limits.Limit]:
         self._finished = asyncio.Event()
 
     @contextlib.asynccontextmanager
-    async def turn(self, route: routes.Route) -> AsyncGenerator[None]:
-        """Waits for the turn of a call, which is the block itself."""
-        async with self._queue:
-            await self._wait(route)
-            self.limit.start()
+    async def turn(
+        self, route: routes.Route, deadline: float = math.inf
+    ) -> AsyncGenerator[None]:
+        """Waits for the turn of a call, which is the block itself.
+
+        Args:
+            route: The call.
+            deadline: When the call must have started.
+
+        Raises:
+            errors.RateLimitedError: It cannot start before that.
+        """
+        left = deadline - time.monotonic()
+        if left <= 0:
+            # A time limit stops only somebody who has to wait.
+            raise errors.RateLimitedError(
+                str(route), seconds=1, text="Discord needed too long before"
+            )
+        try:
+            async with (
+                asyncio.timeout(None if left == math.inf else left),
+                self._queue,
+            ):
+                await self._wait(route, deadline)
+                self.limit.start()
+        except TimeoutError:
+            # Discord was not asked. Nobody knows how long the others in
+            # the queue still need.
+            raise errors.RateLimitedError(
+                str(route), seconds=1, text="Too many calls wait already"
+            ) from None
         try:
             yield
         finally:
             self.limit.finish(time.monotonic() + _TICK)
             self._finished.set()
 
-    async def _wait(self, route: routes.Route) -> None:
+    async def _wait(self, route: routes.Route, deadline: float) -> None:
         is_logged = False
         while (seconds := self.limit.pause(time.monotonic())) != 0:
+            if seconds and time.monotonic() + seconds > deadline:
+                raise errors.RateLimitedError(str(route), seconds=seconds)
             if seconds is not None and seconds >= _LONG and not is_logged:
                 _log.info("%s waits %.1f s for its limit.", route, seconds)
                 is_logged = True
@@ -85,23 +116,32 @@ class Gates:
         return len(self._gates) + len(self._names)
 
     @contextlib.asynccontextmanager
-    async def turn(self, route: routes.Route) -> AsyncGenerator[None]:
+    async def turn(
+        self, route: routes.Route, deadline: float = math.inf
+    ) -> AsyncGenerator[None]:
         """Waits for the turn of a call, which is the block itself.
 
         Before the block ends, tell `learn` or `lose` what came of it. A
         call that never left needs neither, and gives its place back.
+
+        Args:
+            route: The call.
+            deadline: When the call must have started.
+
+        Raises:
+            errors.RateLimitedError: It cannot start before that.
         """
         self._follow_loop()
         if route.is_answer:
-            async with self._answers.turn(route):
+            async with self._answers.turn(route, deadline):
                 yield
             return
         while True:
             gate = self._find(route)
-            async with gate.turn(route):
+            async with gate.turn(route, deadline):
                 # Another call may have shown the real gate meanwhile.
                 if gate is self._find(route):
-                    async with self._total.turn(route):
+                    async with self._total.turn(route, deadline):
                         yield
                     return
 
@@ -110,7 +150,13 @@ class Gates:
         if route.is_answer:
             return
         news = limits.Headers.read(response.headers)
-        if news is None and not response.is_good:
+        # A wrong code is an ordinary answer, and anybody can send one.
+        # Those who really log in must not wait in one line for that.
+        is_ordinary = (
+            route.is_for_token
+            and response.status == http.HTTPStatus.BAD_REQUEST
+        )
+        if news is None and not (response.is_good or is_ordinary):
             self.lose(route)  # An error page does not name the limit.
             return
         gate = self._find(route)
@@ -127,19 +173,33 @@ class Gates:
             self._find(route).limit.lose()
 
     async def hold_back(
-        self, route: routes.Route, wait: responses.Wait
+        self,
+        route: routes.Route,
+        wait: responses.Wait,
+        deadline: float = math.inf,
     ) -> None:
-        """Makes calls wait after a 429, for as long as Discord says."""
+        """Makes calls wait after a 429, for as long as Discord says.
+
+        Args:
+            route: The call.
+            wait: What Discord said.
+            deadline: When the call must have started.
+
+        Raises:
+            errors.RateLimitedError: It cannot start before that.
+        """
         until = time.monotonic() + _TICK + wait.seconds
         if wait.scope is responses.Scope.ADDRESS:
             self._answers.limit.block(until)
         if wait.scope is not responses.Scope.ROUTE:
             self._total.limit.block(until)
+        if not route.is_answer:
+            self._find(route).limit.block(until)
+        if until > deadline:
+            raise errors.RateLimitedError(str(route), seconds=wait.seconds)
         if route.is_answer:
             # The loop also wakes up one tick early.
             await asyncio.sleep(wait.seconds + 2 * _TICK)
-        else:
-            self._find(route).limit.block(until)
 
     def _follow_loop(self) -> None:
         """Lets a client work in one event loop after the other.

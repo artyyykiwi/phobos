@@ -43,6 +43,22 @@ async def test_a_url_is_enough(discord, hook) -> None:
     assert call.query["wait"] == "true"
 
 
+async def test_a_webhook_from_a_login_has_a_hidden_url(
+    discord: fake_rest.FakeREST,
+) -> None:
+    # `models.AccessToken.webhook` has one, and nobody has to reveal it.
+    url = models.Secret(discord.webhook_url)
+    webhook = models.Webhook(id=models.Snowflake(77), url=url)
+    assert webhook.url is not None
+
+    async with restful.WebhookClient(webhook.url) as hook:
+        message = await hook.send("Hello!")
+
+    assert message.content == "Hello!"
+    assert discord.calls[0].path == f"/webhooks/77/{fake_rest.WEBHOOK_TOKEN}"
+    assert fake_rest.WEBHOOK_TOKEN not in f"{webhook} {vars(hook)}"
+
+
 async def test_the_name_may_stay_as_it_is(discord) -> None:
     async with restful.WebhookClient(discord.webhook_url) as hook:
         message = await hook.send("x")
@@ -98,6 +114,23 @@ async def test_a_webhook_that_is_gone_is_not_used_again(
     assert len(discord.calls) == 1
 
 
+async def test_a_client_that_stopped_names_each_call(
+    discord: fake_rest.FakeREST, hook: restful.WebhookClient
+) -> None:
+    discord.refuse_next(404, 10015, "Unknown Webhook")
+
+    with pytest.raises(errors.NotFoundError) as first:
+        await hook.send("x")
+    with pytest.raises(errors.NotFoundError) as second:
+        await hook.delete_webhook()
+
+    # Everything else is what Discord said to the first call.
+    assert str(first.value).startswith("POST /webhooks/77/")
+    assert str(second.value) == str(first.value).replace("POST", "DELETE")
+    assert (second.value.status, second.value.code) == (404, 10015)
+    assert len(discord.calls) == 1
+
+
 async def test_a_message_is_never_posted_twice(
     discord, hook, monkeypatch
 ) -> None:
@@ -147,10 +180,11 @@ async def test_the_url_is_never_shown(
     ],
 )
 def test_a_wrong_url_raises_and_is_not_shown(url) -> None:
-    with pytest.raises(ValueError, match="webhook URL") as caught:
-        restful.WebhookClient(url)
-    assert "secret" not in str(caught.value)
-    assert "secret" not in variables.show(caught.value)
+    for form in (url, models.Secret(url)):
+        with pytest.raises(ValueError, match="webhook URL") as caught:
+            restful.WebhookClient(form)
+        assert "secret" not in str(caught.value)
+        assert "secret" not in variables.show(caught.value)
 
 
 async def test_a_refused_call_leaves_no_secret_in_a_variable(

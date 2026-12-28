@@ -1,6 +1,9 @@
 """What OAuth2 answers when someone allows an app to do something."""
 
+from collections.abc import Mapping
 import datetime
+import types
+from typing import Final
 
 import msgspec
 
@@ -29,7 +32,7 @@ class AccessToken(base.Model, frozen=True, kw_only=True):
     expires_at: datetime.datetime | None = msgspec.field(
         name="expires_at_s", default=None
     )
-    """Only for a player without an account on Discord."""
+    """When it ends. A `restful.TokenClient` works it out."""
 
     refresh_token: secrets.Secret | None = None
     """Gets the next token. Not every way to sign in gives one."""
@@ -46,6 +49,20 @@ class AccessToken(base.Model, frozen=True, kw_only=True):
     webhook: webhooks.Webhook | None = None
     """The new webhook, if `WEBHOOK_INCOMING` was asked for."""
 
+    def __post_init__(self) -> None:
+        """Finds text from a database where Phobos needs more.
+
+        Raises:
+            ValueError: A log would show such a token.
+        """
+        for name, (kind, advice) in _KINDS.items():
+            if not isinstance(getattr(self, name), kind):
+                del self  # Some tools print the variables.
+                raise ValueError(
+                    f"`{name}` of an AccessToken needs {advice}. If you "
+                    "store the whole token as JSON, `models.decode` does it."
+                )
+
     @property
     def scopes(self) -> tuple[scopes_lib.OAuth2Scope, ...]:
         """What the person allowed.
@@ -54,6 +71,20 @@ class AccessToken(base.Model, frozen=True, kw_only=True):
         Here, it is not.
         """
         return tuple(map(scopes_lib.OAuth2Scope, self.scope.split()))
+
+
+_SECRET: Final = "`models.Secret(text)`, and not only the text"
+
+_KINDS: Final[Mapping[str, tuple[type | types.UnionType, str]]] = {
+    "access_token": (secrets.Secret, _SECRET),
+    "refresh_token": (secrets.Secret | None, _SECRET),
+    "id_token": (secrets.Secret | None, _SECRET),
+    "expires_at": (
+        datetime.datetime | None,
+        "a time, such as `datetime.datetime.fromisoformat(text)`",
+    ),
+}
+"""What the fields of a token must be. Python itself does not look."""
 
 
 class AuthorizationInformation(base.Model, frozen=True, kw_only=True):

@@ -1,6 +1,7 @@
 """A mistake is loud, and it appears before the bot connects."""
 
 import asyncio
+import functools
 import logging
 from typing import Any
 
@@ -427,8 +428,12 @@ async def test_run_inside_a_loop_says_what_to_write_instead() -> None:
     [
         (lambda app: app.plugins.load_folder("nothing"), "lambda:"),
         (lambda app: lambda: app.share(Clock, Clock()), "async def"),
+        (
+            lambda app: functools.partial(app.share, Clock, 5),
+            "- Bot.share pre",
+        ),
     ],
-    ids=["no function", "not async"],
+    ids=["no function", "not async", "a partial shows no values"],
 )
 async def test_what_prepares_the_bot_must_be_an_async_function(
     room, make_prepare, words

@@ -24,10 +24,11 @@ NOBODY = models.Snowflake(0)
 | [`tasks`](tasks.md) | Timers |
 | [`plugins`](plugins.md) | Features that load and reload while the bot runs |
 | [`gateway`](gateway.md) | The connection that brings events |
-| [`restful`](restful.md) | Everything that a bot can ask of Discord, and webhooks |
+| [`restful`](restful.md) | Everything that a bot can ask of Discord, webhooks, and calls for a person |
 | [`intents`](intents.md) | Which events Discord sends |
 | [`permissions`](permissions.md) | What people and bots may do |
 | [`endpoint`](endpoint.md) | Commands and events over HTTP |
+| [`oauth`](oauth.md) | Log in with Discord, and the tokens of people |
 | [`sharding`](sharding.md) | Several connections for one big bot |
 | [`voice`](voice.md) | Sound in a voice channel |
 | [`audio`](audio.md) | Sound files |

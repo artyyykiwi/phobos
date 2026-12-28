@@ -1,7 +1,7 @@
 """The message itself, and what goes into it besides embeds."""
 
 from collections.abc import Sequence
-from typing import override
+from typing import Any, override
 
 from phobos import models
 from phobos.layouts import embeds as embeds_lib
@@ -18,6 +18,10 @@ class File(models.Upload, frozen=True, kw_only=True):
     @override
     def __repr__(self) -> str:
         return f"File(name={self.name!r}, {len(self.data)} bytes)"
+
+    @override
+    def __rich_repr__(self) -> list[tuple[str, Any]]:
+        return [("name", self.name), ("size", len(self.data))]
 
 
 class Poll(models.Model, frozen=True, kw_only=True):

@@ -6,7 +6,11 @@ Finds out how a function can be called, before anybody calls it. You never need 
 
 ## ::: phobos.callables.find_plain_problem
 
+## ::: phobos.callables.find_waiting_problem
+
 ## ::: phobos.callables.find_method_problem
+
+## ::: phobos.callables.get_name
 
 ## ::: phobos.callables.is_async
 

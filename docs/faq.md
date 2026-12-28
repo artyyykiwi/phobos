@@ -34,7 +34,9 @@ Phobos is not made or supported by Discord, and your bot has to follow Discord's
 
 ### Can Phobos control my own account?
 
-No. It is only for bots. A program that runs the account of a person is called a self-bot, and [Discord forbids it](https://docs.discord.com/developers/topics/oauth2#bot-vs-user-accounts), whatever library it uses. A bot has an account of its own, and [you make it](tutorial/first-bot.md#3-create-the-app) in a few minutes.
+No. A program that runs the account of a person is called a self-bot, and [Discord forbids it](https://docs.discord.com/developers/topics/oauth2#bot-vs-user-accounts), whatever library it uses. A bot has an account of its own, and [you make it](tutorial/first-bot.md#3-create-the-app) in a few minutes.
+
+Something else is allowed: people can [log in to your website with Discord](guides/login.md). Then your program can do [the few things](guides/people.md#ask-for-it) that they have agreed to, such as reading the list of their servers. It cannot write messages as them.
 
 ## Write the bot
 
@@ -133,6 +135,7 @@ Yes. You need no `bot.Bot`, only the part that does the work:
 | do something in Discord from a script or a website | [`restful.RESTClient`][phobos.restful.RESTClient] | [REST calls](guides/rest.md#without-a-bot) |
 | hear what happens | [`gateway.GatewayClient`][phobos.gateway.GatewayClient] | [The gateway alone](guides/gateway-alone.md) |
 | answer commands from a web server | [`endpoint.InteractionEndpoint`][phobos.endpoint.InteractionEndpoint] | [Commands over HTTP](guides/http-endpoint.md) |
+| let people log in to a website | [`oauth.WebLogin`][phobos.oauth.WebLogin] | [Log in with Discord](guides/login.md) |
 | play or hear sound | [`voice.VoiceClient`][phobos.voice.VoiceClient] | [Voice](guides/voice.md#without-a-bot) |
 
 Two of them need a second part: voice gets its ticket for a call over the gateway, and commands over HTTP get their answers from the `RESTClient`. The guides show how.
@@ -219,6 +222,10 @@ Yes. Start the bot with `await app.start()` and not with `app.run()`, so that bo
     Start it like every FastAPI program, but with only one worker. Each worker runs a bot of its own, so with two of them the bot answers every message twice.
 
 [Run it inside a program of your own](guides/bot.md#run-it-inside-a-program-of-your-own) says what `app.start()` leaves to you. If the website needs only commands and no events, there is another way, without a second connection: [Commands over HTTP](guides/http-endpoint.md).
+
+### Can people log in to my website with Discord?
+
+Yes. [Log in with Discord](guides/login.md) has a whole website for it, and you do not even need a bot. If your bot has a dashboard, [Act for a person](guides/people.md#make-calls) shows how it finds the servers that somebody may manage.
 
 ### Can one program run two bots?
 

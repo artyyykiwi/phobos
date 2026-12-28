@@ -191,5 +191,6 @@ Phobos has tried up to four times. Is the computer online? Does a firewall or a 
 ## Next
 
 - [Webhooks](webhooks.md): post into a channel without a bot
+- [Act for a person](people.md): calls with the token of somebody who logged in
 - [Errors and logging](errors-and-logging.md): what to do with an error that nobody catches
 - [REST calls and their limits](../how-it-works/rest.md): limits, second tries and the bytes of a call

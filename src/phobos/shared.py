@@ -46,7 +46,7 @@ class Values:
             errors.SignatureError: The opener needs something, or it
                 cannot stand behind `async with`.
         """
-        name = getattr(opener, "__name__", repr(opener))
+        name = callables.get_name(opener)
         if not callables.can_open(opener):
             raise errors.SignatureError(
                 f"{name}: it opens nothing. Write it with async def and one "

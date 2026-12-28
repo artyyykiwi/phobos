@@ -66,6 +66,10 @@ A function that runs before a command, a button or a form, and decides whether t
 
 The object that talks to Discord for you: [`restful.RESTClient`][phobos.restful.RESTClient] makes calls, and [`gateway.GatewayClient`][phobos.gateway.GatewayClient] receives events. A `bot.Bot` has both. See [Who knows the client](guides/models.md#who-knows-the-client).
 
+### Client secret
+
+The password of your app, for a [login with Discord](#oauth2). It is on the page OAuth2 in the [Developer Portal](#developer-portal), and it is not the [token](#token) of the bot. See [Prepare your app](guides/login.md#prepare-your-app).
+
 ### Close code
 
 The number that says why a connection was closed. After some of them, Phobos connects again. After others, such as 4004 for a wrong token, trying again would not help. See [All close codes](how-it-works/sessions.md#all-close-codes).
@@ -77,6 +81,10 @@ Discord's name for the parts from which you build a [layout](#layout) or a [form
 ### Context
 
 The object that a command, a button or a form gets as its first parameter. It knows who asked and where, and `context.respond` answers. See [Answer](guides/commands.md#answer).
+
+### Cookie
+
+A short text that a website gives to a browser. The browser keeps it and sends it back with each request, so the website knows who is there. See [The session](guides/login.md#the-session).
 
 ### Cooldown
 
@@ -222,6 +230,10 @@ What other libraries call the time between a [heartbeat](#heartbeat) and Discord
 
 A message that you build out of parts: texts, boxes, pictures, buttons and menus, in the order that you want. See [A layout](guides/layouts.md#a-layout).
 
+### Linked role
+
+A role that nobody gives by hand. Members get it when an app says the right thing about them, such as their level in a game. See [Linked roles](guides/people.md#linked-roles).
+
 ### Listener
 
 An object that has [handlers](#handler), such as the cache. Other libraries often use this word for the handler itself. See [Choose your style](guides/events.md#choose-your-style).
@@ -229,6 +241,10 @@ An object that has [handlers](#handler), such as the cache. Other libraries ofte
 ### Log
 
 The lines that a program writes while it runs, with the time and the reason of every problem. Look there first when something goes wrong. See [The log](guides/errors-and-logging.md#the-log).
+
+### Login
+
+The moment when somebody shows a website who they are, here with their Discord account. Other words for it are "sign in" and "authentication". See [Log in with Discord](guides/login.md).
 
 ## M
 
@@ -276,6 +292,10 @@ A value that is used only once. In a new message, it lets Discord see that a sec
 
 ## O
 
+### OAuth2
+
+The rules for a login with the account of another website. Discord asks the person, and gives your program a [token](#token) that is good only for what they have allowed. See [How the login works](how-it-works/login.md).
+
 ### Opcode
 
 The number in a [frame](#frame) that says what kind of message it is. 0 is an event, and 1 is a heartbeat. See [All opcodes](how-it-works/gateway.md#all-opcodes).
@@ -318,6 +338,10 @@ The right to do one thing in a server, such as writing messages or banning peopl
 
 The sound and the red number that somebody gets because of a [mention](#mention). Phobos lets a message ping only people, until you allow more. See [Whom a message pings](guides/layouts.md#whom-a-message-pings).
 
+### PKCE
+
+A second secret in a login with [OAuth2](#oauth2). It proves that the program that ends the login is the one that started it. People say "pixy". See [A stolen code](how-it-works/login.md#a-stolen-code).
+
 ### Plugin
 
 One file or class with one feature of your bot. You can load it, unload it and change it while the bot runs. Other libraries call it a cog or an extension. See [Plugins](guides/plugins.md).
@@ -348,6 +372,14 @@ A key of your app that everybody may know. A web server uses it to see that a re
 
 How many calls a bot may make in a certain time. Phobos knows the limits from Discord's answers and waits by itself. See [Why there are limits](how-it-works/rest.md#why-there-are-limits).
 
+### Redirect URI
+
+The address on your website to which Discord sends people after a login. Discord knows the list of allowed ones from the [Developer Portal](#developer-portal). See [Prepare your app](guides/login.md#prepare-your-app).
+
+### Refresh token
+
+It gets a new [token](#token) for a person when the old one ends after a week. It works only once. See [The life of a token](how-it-works/login.md#the-life-of-a-token).
+
 ### Registry
 
 The part of a bot that knows all its commands, or all its buttons, menus and forms, and finds the right one. In a bot, they are `app.commands` and `app.components`. See [The parts](how-it-works/phobos-inside.md#the-parts).
@@ -372,7 +404,7 @@ A line in a message with up to five buttons, or with one menu. See [A layout](gu
 
 ### Scope
 
-This word has two meanings. In Phobos, it is the object that a [plugin](#plugin) gets when it starts. It writes down everything that the plugin opens, so that nothing is left when the plugin goes. See [What a plugin leaves behind](how-it-works/phobos-inside.md#what-a-plugin-leaves-behind). For Discord, scopes say what an app gets when somebody adds it: `bot` brings the bot into the server, and `applications.commands` brings the commands. See [Bring the bot into your server](tutorial/first-bot.md#5-bring-the-bot-into-your-server).
+This word has two meanings. In Phobos, it is the object that a [plugin](#plugin) gets when it starts. It writes down everything that the plugin opens, so that nothing is left when the plugin goes. See [What a plugin leaves behind](how-it-works/phobos-inside.md#what-a-plugin-leaves-behind). For Discord, scopes say what an app gets when somebody adds it: `bot` brings the bot into the server, and `applications.commands` brings the commands. When somebody logs in to a website, scopes say what the website may do for them. See [Bring the bot into your server](tutorial/first-bot.md#5-bring-the-bot-into-your-server) and [Ask for it](guides/people.md#ask-for-it).
 
 ### Server
 
@@ -380,7 +412,7 @@ A place in Discord with channels, roles and members. In the code it is called a 
 
 ### Session
 
-What Discord remembers about your bot while it is connected, and for a few minutes after the line breaks. See [A connection is not a session](how-it-works/sessions.md#a-connection-is-not-a-session).
+What Discord remembers about your bot while it is connected, and for a few minutes after the line breaks. See [A connection is not a session](how-it-works/sessions.md#a-connection-is-not-a-session). On a website, the session is what keeps somebody logged in. See [The session](guides/login.md#the-session).
 
 ### Shard
 
@@ -408,7 +440,7 @@ A voice channel in which a few people speak and all others listen. Phobos cannot
 
 ### State
 
-The data that a button, a menu or a form carries, such as the ID of a film. It stands in the [custom_id](#custom_id), so it still works after a restart. See [A button that remembers](guides/components.md#a-button-that-remembers).
+The data that a button, a menu or a form carries, such as the ID of a film. It stands in the [custom_id](#custom_id), so it still works after a restart. See [A button that remembers](guides/components.md#a-button-that-remembers). In a login, the state is a random text that shows that the same browser comes back. See [Somebody else's login](how-it-works/login.md#somebody-elses-login).
 
 ## T
 
@@ -438,7 +470,7 @@ A function that Phobos calls again and again, or every day at the same time. See
 
 ### Token
 
-The password of your bot. Whoever has it can do everything that the bot can do. An interaction and a webhook have small tokens of their own, which are good for only one thing. See [The token](guides/security.md#the-token) and [The token and its 15 minutes](how-it-works/interactions.md#the-token-and-its-15-minutes).
+The password of your bot. Whoever has it can do everything that the bot can do. An interaction and a webhook have small tokens of their own, which are good for only one thing. A person who logs in to your website gives it a token too, for [what they have allowed](guides/people.md). See [The token](guides/security.md#the-token) and [The token and its 15 minutes](how-it-works/interactions.md#the-token-and-its-15-minutes).
 
 ### Traceback
 

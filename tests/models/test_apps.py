@@ -1,6 +1,8 @@
 """Apps, teams, purchases, lobbies, OAuth2, and what a bot asks first."""
 
 import datetime
+import traceback
+from typing import Any
 
 import msgspec
 import pytest
@@ -252,6 +254,33 @@ def test_a_token_never_shows_itself() -> None:
 
 def read_again(token: models.AccessToken) -> models.AccessToken:
     return models.decode(models.encode(token), models.AccessToken)
+
+
+PLAIN: list[dict[str, Any]] = [
+    {"access_token": "top-secret"},
+    {"access_token": None},
+    {"refresh_token": "top-secret"},
+    {"id_token": "top-secret"},
+    {"expires_at": "2026-12-28T12:00:00+00:00"},
+]
+
+
+@pytest.mark.parametrize("given", PLAIN, ids=lambda given: next(iter(given)))
+def test_a_token_from_a_table_says_what_is_missing(
+    given: dict[str, Any],
+) -> None:
+    # As plain text, every log would show it.
+    secret = models.Secret("a")
+
+    with pytest.raises(ValueError, match=f"`{next(iter(given))}`") as caught:
+        models.AccessToken(**{"access_token": secret} | given)
+
+    told = traceback.TracebackException.from_exception(
+        caught.value, capture_locals=True
+    )
+    shown = [f"{frame.locals}" for frame in told.stack[1:]]
+    assert shown
+    assert "top-secret" not in f"{caught.value} {shown}"
 
 
 def test_the_token_of_a_player_says_when_it_ends() -> None:

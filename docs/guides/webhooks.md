@@ -61,7 +61,7 @@ async def report(webhook: restful.WebhookClient, log: bytes) -> None:
     await webhook.send(layouts.Message(embeds=[embed], files=[file]))
 ```
 
-[Messages and layouts](layouts.md) shows everything that you can build. One thing is different: the buttons. A click is an event for an app. A webhook that a person made in the settings has no app behind it, so only buttons with a link work there. Discord allows other buttons only in webhooks that [your bot has made](#a-webhook-from-your-bot).
+[Messages and layouts](layouts.md) shows everything that you can build. One thing is different: the buttons. A click is an event for an app. A webhook that a person made in the settings has no app behind it, so only buttons with a link work there. Discord allows other buttons only in webhooks that belong to an app: those that [your bot has made](#a-webhook-from-your-bot), and those that [somebody gives you with a login](people.md#a-webhook-that-somebody-gives-you).
 
 The pings are as careful as everywhere in Phobos: people in the text get one, but roles and `@everyone` do not. This matters even more here. A webhook that a person made has no role in the server, so no permission stops its pings.
 

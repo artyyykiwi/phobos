@@ -38,7 +38,7 @@ Activities that run at this moment: games and apps inside Discord.
 
 ## OAuth2
 
-What OAuth2 answers when someone allows an app to do something.
+What OAuth2 answers when someone allows an app to do something. The guide is [Act for a person](../../guides/people.md).
 
 ### ::: phobos.models.AccessToken
 

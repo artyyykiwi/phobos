@@ -47,17 +47,22 @@ class WebhookClient:
     need a bot, and a webhook has none.
     """
 
-    def __init__(self, url: str, *, name: str | None = None) -> None:
+    def __init__(
+        self, url: str | models.Secret, *, name: str | None = None
+    ) -> None:
         """Prepares everything, but does not connect.
 
         Args:
             url: The URL that Discord shows in the channel's settings.
-                `?thread_id=` at its end posts into a thread.
+                `?thread_id=` at its end posts into a thread. The one in
+                `Webhook.url` works too.
             name: The name to show, instead of the webhook's own.
 
         Raises:
             ValueError: This is not the URL of a webhook.
         """
+        if isinstance(url, models.Secret):
+            url = url.reveal()
         found = _URL.fullmatch(url)
         if found is None:
             # Some tools print the variables of a function that failed.

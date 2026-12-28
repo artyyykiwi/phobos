@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 510" role="img" aria-label="The parts of Phobos in ten layers, from top to bottom. An arrow on the left points down: a part may import only what is below it. First layer: testing, bot, settings. Second: plugins, sharding, cache. Third: chat. Fourth: commands, components. Fifth: hooks. Sixth: gateway, restful, voice, listeners, interactions, endpoint. Seventh: signatures, layouts. Eighth: events, options. Ninth: models, shared. Tenth and last: errors, logs, intents, permissions, tasks, audio.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 510" role="img" aria-label="The parts of Phobos in ten layers, from top to bottom. An arrow on the left points down: a part may import only what is below it. First layer: testing, bot, settings. Second: plugins, sharding, cache. Third: chat. Fourth: commands, components. Fifth: hooks, oauth. Sixth: gateway, restful, voice, listeners, interactions, endpoint. Seventh: signatures, layouts. Eighth: events, options. Ninth: models, shared. Tenth and last: errors, logs, intents, permissions, tasks, audio.">
   <path class="line" d="M20 34V494"/>
   <path class="head" d="M20 502l-5-10h10z"/>
   <g class="bot">
@@ -19,7 +19,7 @@
     <text class="code" x="196" y="99">plugins · sharding · cache</text>
     <text class="code" x="196" y="143">chat</text>
     <text class="code" x="196" y="187">commands · components</text>
-    <text class="code" x="196" y="231">hooks</text>
+    <text class="code" x="196" y="231">hooks · oauth</text>
     <text class="code" x="196" y="275">gateway · restful · voice</text>
     <text class="code" x="196" y="293">listeners · interactions · endpoint</text>
     <text class="code" x="196" y="337">signatures · layouts</text>

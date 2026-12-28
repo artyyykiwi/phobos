@@ -20,7 +20,7 @@ Whoever has the token *is* your bot. They can read, delete and ban in every serv
 
 Has it happened? Open your app in the [Developer Portal](https://discord.com/developers/applications), go to **Bot**, and press **Reset Token**. The old one stops working at once. Do this first, and look for the reason after that.
 
-The URL of [a webhook](webhooks.md) is such a secret too. The public key of your app is not one, and the ID of your app is not one either.
+The URL of [a webhook](webhooks.md) is such a secret too. So are the client secret and the cookie key of [a website with a login](login.md), and the [tokens of people](people.md#keep-the-token). The public key of your app is not one, and the ID of your app is not one either.
 
 Tokens that come from Discord, such as `event.token` of an interaction, are a [`models.Secret`][phobos.models.Secret]. It shows only `Secret('***')`, so you can print the whole object:
 
@@ -175,11 +175,19 @@ async def paint(context: interactions.Context, what: str) -> None:
 
 A normal bot connects to Discord by itself, so nobody can call it from outside. You have to open no port. With [commands over HTTP](http-endpoint.md) it is the other way round, and everybody can send something to your address. Phobos then checks the signature of every request before anybody looks into it. Do not take a way around that, also not for a test.
 
+A [website with a login](login.md) is open to everybody too. [When it goes online](login.md#when-it-goes-online) says what it needs.
+
 ## What goes wrong
 
 ### Somebody has seen my token
 
 Reset it, as [above](#the-token). Then look into the audit log of your servers for things that the bot did and you did not.
+
+A [website with a login](login.md) has three more secrets:
+
+- **The client secret.** Press **Reset Secret** on the page **OAuth2** of your app, and give the new one to your website.
+- **The key for the cookies.** [Make a new one, and remove the old one at once](login.md#change-the-key). Everybody has to log in again.
+- **The tokens of people.** End them with [`revoke_token`](people.md#when-somebody-wants-to-leave), once for each person, and delete them.
 
 ### My bot has pinged a whole server
 
@@ -192,6 +200,20 @@ The function has to compare `context.user.id` with an ID in the state.
 ### There is something private in the log
 
 Phobos writes no tokens, no messages, and nothing that people enter. But if your code fails, the text of its error stands there. Write the ID of a person into your errors, not what they have written.
+
+Some tools watch every web request of your program and write down its whole address. The address of a webhook has the token in it, and so has the one that answers a command. Phobos cannot hide it from them. Sentry does this with its extension for aiohttp, for example. Turn that off:
+
+<!-- unchecked: The tests of Phobos do not install Sentry. -->
+
+```python
+import sentry_sdk
+from sentry_sdk.integrations import aiohttp
+
+sentry_sdk.init(
+    dsn="...",
+    disabled_integrations=[aiohttp.AioHttpIntegration()],
+)
+```
 
 --8<-- "help.md"
 

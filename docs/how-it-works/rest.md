@@ -127,7 +127,7 @@ With the real Discord, the address starts with `https`. The `s` stands for secur
 
 ### The token, and when Phobos leaves it out
 
-The word `Bot` in front of the token says whose token it is. A program can also call with the token of a person who has allowed that, and then the word is `Bearer`.
+The word `Bot` in front of the token says whose token it is. A program can also call with the token of a person who has allowed that, and then the word is `Bearer`. [How the login works](login.md) shows where such a token comes from.
 
 Some paths have a token of their own. Two examples are a [webhook](../guides/webhooks.md), which is an address for posting into one channel, and an answer to [an interaction](interactions.md). For these calls Phobos leaves out the token of the bot, because nobody needs it there. And it keeps the path itself out of the log, because whoever knows the path can use it:
 
@@ -188,7 +188,7 @@ The first line of the answer has a number, the status. The first digit already s
 | 401 | The token is wrong: [`errors.UnauthorizedError`][phobos.errors.UnauthorizedError] |
 | 403 | The bot may not do this: [`errors.ForbiddenError`][phobos.errors.ForbiddenError] |
 | 404 | It does not exist: [`errors.NotFoundError`][phobos.errors.NotFoundError] |
-| 429 | There were too many calls. You get no error, [only a wait](#when-a-call-is-refused-anyway). |
+| 429 | There were too many calls. A bot gets no error, [only a wait](#when-a-call-is-refused-anyway). [Calls for a person](../guides/people.md#limits) raise an error if that takes more than ten seconds. |
 | 500 to 599 | Discord has trouble: [`errors.ServerError`][phobos.errors.ServerError]. Before that, Phobos [tries some calls again](#what-phobos-tries-again). |
 
 When something is wrong, Discord explains it in the body. If you try to make a channel without a name, this comes back:
@@ -372,7 +372,7 @@ Networks break. For each problem there is one question: can Discord have done th
 | What went wrong | Has Discord done it? | What Phobos does |
 | --- | --- | --- |
 | There was no connection at all. | No. | It tries again. |
-| The status is 429. | No. | It waits, and tries again until it works. |
+| The status is 429. | No. | It waits, and tries again until it works. A [call for a person](../guides/people.md#limits) gives up after ten seconds. |
 | The status is 500 or more. | Maybe. | It tries again if that is harmless. |
 | The connection broke before the answer was here. | Maybe. | It tries again if that is harmless. |
 | The status is anything else from 400 on. | No. | It raises the error at once, because the same call would be wrong again. |

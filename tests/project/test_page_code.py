@@ -19,8 +19,10 @@ from aiohttp import web
 import pytest
 
 import fake_discord
+from fake_discord import oauth as fake_oauth
 from phobos import bot
 from phobos import gateway
+from phobos import oauth
 from phobos import restful
 from phobos import sharding
 from project import page_code
@@ -260,6 +262,7 @@ async def small_discord(monkeypatch):
             (gateway.GatewayClient, discord.url),
             (sharding.ShardedGateway, discord.url),
             (restful.RESTClient, api.url),
+            (oauth.OAuthClient, api.url),
         ):
             monkeypatch.setitem(client.__init__.__kwdefaults__, "url", url)
         # A program without Phobos writes Discord's address itself.
@@ -270,6 +273,10 @@ async def small_discord(monkeypatch):
         )
         monkeypatch.setenv("DISCORD_TOKEN", discord.token)
         monkeypatch.setenv("WEBHOOK_URL", api.webhook_url)
+        monkeypatch.setenv("DISCORD_CLIENT_ID", f"{fake_oauth.CLIENT_ID}")
+        monkeypatch.setenv("DISCORD_CLIENT_SECRET", fake_oauth.SECRET)
+        monkeypatch.setenv("COOKIE_KEY", "k" * 43)
+        monkeypatch.setenv("OLD_COOKIE_KEY", "o" * 43)
         monkeypatch.setattr(socket, "getaddrinfo", only_this_computer)
         yield discord
 

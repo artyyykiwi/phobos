@@ -34,6 +34,8 @@ Everything that Phobos raises on purpose. Each one is a `errors.PhobosError`. Th
 
 ### ::: phobos.errors.ServerError
 
+### ::: phobos.errors.RateLimitedError
+
 ### ::: phobos.errors.UnreachableError
 
 ### ::: phobos.errors.DecodeError
@@ -41,6 +43,20 @@ Everything that Phobos raises on purpose. Each one is a `errors.PhobosError`. Th
 ### ::: phobos.errors.GatewayClosedError
 
 ### ::: phobos.errors.VoiceClosedError
+
+## When people log in
+
+### ::: phobos.errors.LoginError
+
+### ::: phobos.errors.LoginCancelledError
+
+### ::: phobos.errors.LoginUnavailableError
+
+### ::: phobos.errors.LoginNeededError
+
+### ::: phobos.errors.MissingScopeError
+
+### ::: phobos.errors.OAuthError
 
 ## Something is used the wrong way
 

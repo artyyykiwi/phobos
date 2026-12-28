@@ -15,7 +15,7 @@ SOURCE = pathlib.Path(__file__).parents[2] / "src"
 # Which parts may load which package. Everyone else must work without
 # it, because most of these are only installed with an extra.
 MAY_LOAD = {
-    "aiohttp": {"gateway", "restful", "sharding", "voice", "bot"},
+    "aiohttp": {"gateway", "oauth", "restful", "sharding", "voice", "bot"},
     "av": {"audio"},
     "cryptography": set(),
     "davey": {"voice"},

@@ -64,6 +64,8 @@ plugins:
           paths: [src]
           options:
             docstring_style: google
+            docstring_options:
+              returns_multiple_items: false  # One text, also on two lines.
             extensions:
               - griffe_inherited_docstrings
             filters: ["!^_"]
@@ -132,6 +134,8 @@ nav:
           - guides/voice.md
           - guides/http-endpoint.md
           - guides/webhooks.md
+          - guides/login.md
+          - guides/people.md
           - guides/gateway-alone.md
       - Good to know:
           - guides/testing.md
@@ -145,6 +149,7 @@ nav:
       - how-it-works/sharding.md
       - how-it-works/rest.md
       - how-it-works/interactions.md
+      - how-it-works/login.md
       - how-it-works/ids-and-permissions.md
       - Voice from zero:
           - how-it-works/voice/start.md
@@ -173,6 +178,7 @@ nav:
           - reference/intents.md
           - reference/permissions.md
           - reference/endpoint.md
+          - reference/oauth.md
           - reference/sharding.md
           - reference/voice.md
           - reference/audio.md

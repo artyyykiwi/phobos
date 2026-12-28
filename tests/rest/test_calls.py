@@ -6,6 +6,8 @@ from collections.abc import AsyncIterator, Iterator, Sequence
 import contextlib
 import datetime
 import inspect
+import json
+import pathlib
 import types
 import typing
 from typing import Any
@@ -21,6 +23,7 @@ from phobos import restful
 from phobos.restful import base
 from phobos.restful import client as client_lib
 from rest import discord_schemas
+from rest import helpers
 
 ONLY_IN_DOCUMENTATION = {
     "delete_application_identity",
@@ -107,6 +110,26 @@ LISTS = {
 }
 """The methods for `async for`, and the call that each of them repeats."""
 
+PERSON_CALLS: dict[str, discord_schemas.Schema] = json.loads(
+    pathlib.Path(__file__).with_name("discord_calls.json").read_bytes()
+)["person_calls"]
+"""What each method of a `PersonClient` must send."""
+
+PERSON_METHODS: dict[str, Any] = {
+    name: function
+    for name, function in vars(restful.PersonClient).items()
+    if inspect.iscoroutinefunction(function)
+    and not name.startswith("_")
+    and name != "get_access_token"  # It makes no call.
+}
+# A bot and a person have some methods with the same name.
+ALL_CALLS = discord_schemas.CALLS | {
+    f"person.{name}": call for name, call in PERSON_CALLS.items()
+}
+ALL_METHODS = METHODS | {
+    f"person.{name}": function for name, function in PERSON_METHODS.items()
+}
+
 
 def cases() -> list[Any]:
     """Lists each method and each form of its data.
@@ -117,7 +140,7 @@ def cases() -> list[Any]:
     """
     return [
         pytest.param(name, form, extra, id=f"{name}-{number}-{extra}")
-        for name, call in discord_schemas.CALLS.items()
+        for name, call in ALL_CALLS.items()
         for number, form in enumerate(discord_schemas.forms(call["body"]))
         # A form for another method needs what this one does not have.
         if not {*form.get("required", ())} & {*call["skipped"]}
@@ -131,7 +154,7 @@ def find_options(
     """Lists the options that a call does not need."""
     fields = [place["name"] for place in call["parameters"]]
     fields += discord_schemas.fields(form)
-    known = inspect.signature(METHODS[name]).parameters
+    known = inspect.signature(ALL_METHODS[name]).parameters
     return [
         option
         for field in fields
@@ -163,13 +186,27 @@ def test_the_client_has_every_method_that_somebody_wrote() -> None:
         assert name not in METHODS
 
 
+def test_a_person_has_a_method_for_every_call() -> None:
+    assert PERSON_METHODS.keys() == PERSON_CALLS.keys()
+
+
+def make_client(
+    discord: fake_rest.FakeREST, name: str
+) -> restful.RESTClient | restful.PersonClient:
+    """Makes the client that has this method."""
+    if name in METHODS:
+        return restful.RESTClient(fake_rest.TOKEN, url=discord.url)
+    helpers.allow(discord, "ada")
+    return restful.PersonClient("ada", url=discord.url)
+
+
 @pytest.mark.parametrize(("name", "form", "extra"), cases())
 async def test_a_call_is_what_discord_describes(
     discord, name: str, form: discord_schemas.Schema, extra: str
 ) -> None:
     """Calls a method with right values and reads what arrives."""
-    call = discord_schemas.CALLS[name]
-    method = METHODS[name]
+    call = ALL_CALLS[name]
+    method = ALL_METHODS[name]
     wanted = Wanted(call, form, method, extra)
     annotation = typing.get_type_hints(method)["return"]
     answer = make_answer(annotation)
@@ -178,9 +215,9 @@ async def test_a_call_is_what_discord_describes(
     has_reason = "reason" in typing.get_type_hints(method)
     options = wanted.options | ({"reason": "spam"} if has_reason else {})
 
-    client = restful.RESTClient(fake_rest.TOKEN, url=discord.url)
-    async with client:
-        result = await getattr(client, name)(*wanted.path, **options)
+    async with make_client(discord, name) as client:
+        call_it = getattr(client, method.__name__)
+        result = await call_it(*wanted.path, **options)
 
     (sent,) = discord.calls
     assert sent.headers.get("X-Audit-Log-Reason") == options.get("reason")
@@ -256,8 +293,8 @@ async def test_a_long_list_goes_on_where_a_page_ended(
 
 
 def test_a_method_takes_none_only_where_discord_takes_null() -> None:
-    for name, call in discord_schemas.CALLS.items():
-        hints = typing.get_type_hints(METHODS[name])
+    for name, call in ALL_CALLS.items():
+        hints = typing.get_type_hints(ALL_METHODS[name])
         forms = discord_schemas.forms(call["body"])
         for option, annotation in hints.items():
             if option in {"reason", "return"}:
@@ -280,7 +317,7 @@ def test_a_method_takes_none_only_where_discord_takes_null() -> None:
 
 def test_the_description_has_all_options_but_a_few() -> None:
     unknown = set()
-    for name, call in discord_schemas.CALLS.items():
+    for name, call in ALL_CALLS.items():
         places = [place["name"] for place in call["parameters"]]
         forms = discord_schemas.forms(call["body"])
         for form in forms:
@@ -288,7 +325,9 @@ def test_the_description_has_all_options_but_a_few() -> None:
         known = {call["names"].get(field, field) for field in places}
         options = {
             option.name
-            for option in inspect.signature(METHODS[name]).parameters.values()
+            for option in inspect.signature(
+                ALL_METHODS[name]
+            ).parameters.values()
             if option.kind is option.KEYWORD_ONLY and option.name != "reason"
         }
         # The data of a few calls is one list, which has no name.
@@ -401,11 +440,15 @@ class Wanted:
         if Sequence[int] in kinds and isinstance(value[0], str):
             return [int(one) for one in value]
         for kind in list(kinds):
-            # msgspec cannot choose between two classes in a list.
-            for item in typing.get_args(kind):
-                if typing.get_origin(item) is types.UnionType:
-                    kinds.remove(kind)
-                    kinds |= {Sequence[one] for one in typing.get_args(item)}
+            # msgspec cannot choose between two classes in a list, or
+            # between text and times in a mapping.
+            *before, item = typing.get_args(kind) or [None]
+            if typing.get_origin(item) is types.UnionType:
+                kinds.remove(kind)
+                outer: Any = typing.get_origin(kind)
+                kinds |= {
+                    outer[(*before, one)] for one in typing.get_args(item)
+                }
         found: list[Any] = []
         for kind in kinds - {msgspec.UnsetType, type(None)}:
             with contextlib.suppress(msgspec.ValidationError):

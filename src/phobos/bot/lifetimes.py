@@ -7,6 +7,7 @@ import logging
 import platform
 
 import phobos
+from phobos import callables
 from phobos import errors
 from phobos import gateway as gateway_lib
 from phobos import interactions
@@ -133,7 +134,7 @@ async def _prepare(prepare: PrepareFunction) -> None:
         )
     work: object = prepare()
     if not inspect.isawaitable(work):
-        name = getattr(prepare, "__qualname__", repr(prepare))
+        name = callables.get_name(prepare)
         raise errors.StartError(
             [f"{name} prepares the bot, so write it with async def."]
         )

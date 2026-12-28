@@ -17,6 +17,23 @@ _KINDS: Final[Mapping[int, type[errors.HTTPError]]] = {
 }
 
 
+TOKEN_OF_A_PERSON: Final = 50_025
+"""Discord's code for an OAuth2 token that does not work."""
+
+_BY_CODE: Final[Mapping[int, type[errors.HTTPError]]] = {
+    TOKEN_OF_A_PERSON: errors.UnauthorizedError,
+    50_026: errors.MissingScopeError,
+}
+"""Problems that are not about the bot, whatever the status is."""
+
+OF_A_PERSON: Final = (
+    "The access token of the person has ended, or they took it back. Renew "
+    "it, or ask them to log in again."
+)
+
+_OF_THE_APP: Final = "Look at the client ID and the client secret."
+
+
 class Response(msgspec.Struct, frozen=True, kw_only=True):
     """What came back for one try, read to its end."""
 
@@ -56,14 +73,34 @@ class _Refusal(msgspec.Struct, frozen=True, kw_only=True):
     errors: Any = None
     retry_after: float | None = None
     is_global: bool | None = msgspec.field(default=None, name="global")
+    error: Any = None
+    """The name of the problem. Only the calls for a token have it."""
+
+    error_description: Any = None
 
 
 def read_error(route: routes.Route, response: Response) -> errors.HTTPError:
     """Turns a response that is not good into an error."""
     refusal = _read(response)
-    kind = _KINDS.get(response.status, errors.HTTPError)
-    if response.status >= http.HTTPStatus.INTERNAL_SERVER_ERROR:
+    is_trouble = response.status >= http.HTTPStatus.INTERNAL_SERVER_ERROR
+    has_name = route.is_for_token and isinstance(refusal.error, str)
+    if has_name and not is_trouble:
+        return errors.OAuthError(
+            str(route),
+            status=response.status,
+            error=refusal.error,
+            text=str(refusal.error_description or ""),
+        )
+    kind = _BY_CODE.get(refusal.code or 0) or _KINDS.get(
+        response.status, errors.HTTPError
+    )
+    if is_trouble:
         kind = errors.ServerError
+    advice = None
+    if refusal.code == TOKEN_OF_A_PERSON:
+        advice = OF_A_PERSON
+    elif route.is_for_token and kind is errors.UnauthorizedError:
+        advice = _OF_THE_APP
     text = refusal.message or "Discord gave no reason."
     details = " ".join(_list_details(refusal.errors))
     return kind(
@@ -71,6 +108,7 @@ def read_error(route: routes.Route, response: Response) -> errors.HTTPError:
         status=response.status,
         code=refusal.code or 0,
         text=f"{text}: {details}" if details else text,
+        advice=advice,
     )
 
 

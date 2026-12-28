@@ -222,4 +222,5 @@ The address for events stands in the field for commands, **Interactions Endpoint
 
 - [Interactions](../how-it-works/interactions.md): what is in a request, and how the signature works
 - [Buttons, menus and forms](components.md): more for your registry
+- [Log in with Discord](login.md): let your website know who visits it
 - [Security](security.md): what else to look at when your program is on the internet

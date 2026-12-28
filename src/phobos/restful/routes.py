@@ -73,6 +73,11 @@ class Route:
         self.key = f"{self.method} /{'/'.join(_without_names(parts))}"
         self._shown = f"{self.method} /{'/'.join(parts)}"
 
+    @property
+    def is_for_token(self) -> bool:
+        """Whether it asks for the token of a person, or ends one."""
+        return self.path.startswith("/oauth2/token")
+
     @override
     def __str__(self) -> str:
         return self._shown
@@ -113,7 +118,8 @@ def to_answer(
 
 def find_guild(path: str) -> int | None:
     """Returns the server that a path is about, if it names one."""
-    kind, _, number = _find_owner(path.strip("/").split("/")).partition("/")
+    parts = path.strip("/").removeprefix("users/@me/").split("/")
+    kind, _, number = _find_owner(parts).partition("/")
     return int(number) if kind == "guilds" else None
 
 

@@ -17,6 +17,10 @@ No name from 0.0.2 was removed or changed. But Phobos now refuses some mistakes 
 
 **New**
 
+- [**Log in with Discord**](guides/login.md). [`oauth.WebLogin`][phobos.oauth.WebLogin] is the login for a website, with any web framework and without a database. It guards against forged logins, planted cookies and false addresses by itself.
+- [Calls for a person](guides/people.md): their servers, their accounts, linked roles, and joining a server. [`oauth.OAuthClient`][phobos.oauth.OAuthClient] renews the token in time and saves it where you want it.
+- [`oauth.authorize_url`][phobos.oauth.authorize_url] writes the link that invites your bot.
+- [`restful.WebhookClient`][phobos.restful.WebhookClient] takes the `url` of a `models.Webhook` as it is.
 - [The tutorial](tutorial/commands.md) goes on after the first bot, up to a server that keeps it running. And there is a guide for each part, from [commands](guides/commands.md) to [voice](guides/voice.md).
 - Pages for people who come [from discord.py](coming-from-discordpy.md) or [from hikari](coming-from-hikari.md), and one for the moment [when something does not work](troubleshooting.md).
 - [`audio.open_file`][phobos.audio.open_file] has a `bitrate`, so you choose the quality of the sound.
@@ -32,6 +36,7 @@ No name from 0.0.2 was removed or changed. But Phobos now refuses some mistakes 
 - When a plugin unloads, its error functions and suggestions may finish before its files and databases close.
 - An app with an activity can upload its commands. The command that opens the activity stays.
 - The gateway and voice do not follow a redirect to another server, so the token cannot go there. And tools that show the variables of a failed function do not see the token in more places.
+- An error or a log line about a `functools.partial` shows only the name of the function inside. Before, it also showed the values, and one can be the password of your database.
 - One client can work in several calls of `asyncio.run`, also when it has to wait for a limit.
 - Shards wait a quarter of a second longer between their starts, so a small delay on the way does not make Discord refuse one.
 - A command in a group keeps its names in other languages, and the longest one counts for the size.

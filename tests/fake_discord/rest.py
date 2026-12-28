@@ -12,12 +12,14 @@ import dataclasses
 import itertools
 import re
 from typing import Any, Self
+import urllib.parse
 
 from aiohttp import web
 import msgspec
 
 from fake_discord import components as components_lib
 from fake_discord import interactions as interactions_lib
+from fake_discord import oauth as oauth_lib
 from fake_discord import waiting
 from fake_discord import webhooks as webhooks_lib
 
@@ -124,6 +126,9 @@ class Accident:
     drop: bool = False
     garbage: bytes = b""
     lag: float = 0
+    stall: float = 0
+    """How long the answer stops after its first byte."""
+
     after: bool = False
     """Whether the server does its work before things go wrong."""
 
@@ -184,6 +189,9 @@ class FakeREST:
 
         self.webhook = webhooks_lib.FakeWebhook()
         """The webhook of `webhook_url`."""
+
+        self.oauth = oauth_lib.FakeOAuth()
+        """Discord's page for the login, and the tokens of people."""
 
         self._limits: dict[tuple[str, str], RouteLimit] = {}
         self._recent: collections.deque[float] = collections.deque()
@@ -283,6 +291,10 @@ class FakeREST:
         """Makes the way to the server slow, or the way back."""
         self.accidents.append(Accident(lag=seconds, after=after))
 
+    def stall_next(self, seconds: float) -> None:
+        """Stops the next answer in the middle."""
+        self.accidents.append(Accident(stall=seconds))
+
     def garble_next(self) -> None:
         self.accidents.append(Accident(garbage=b"no http at all\r\n\r\n"))
 
@@ -371,6 +383,12 @@ class FakeREST:
         if accident.lag and accident.after:
             await asyncio.sleep(accident.lag)
         response.headers.update(headers)
+        if accident.stall:
+            slow = web.StreamResponse(headers=headers)
+            await slow.prepare(request)
+            await slow.write(b"{")
+            await asyncio.sleep(accident.stall)
+            return slow
         return response
 
     def _check_caller(self, call: Call) -> None:
@@ -378,14 +396,21 @@ class FakeREST:
             r"DiscordBot \(https://\S+, [\w.]+\)", call.headers["User-Agent"]
         ):
             raise RefusedError(403, 0, "error code: 1010")
-        needs_token = not re.match(r"/webhooks/\d+/|/interactions/", call.path)
-        allowed = call.headers.get("Authorization") == f"Bot {TOKEN}"
+        needs_token = not re.match(
+            r"/webhooks/\d+/|/interactions/|/oauth2/token", call.path
+        )
+        kind, _, token = call.headers.get("Authorization", "").partition(" ")
+        if kind == "Bearer":
+            allowed = self.oauth.find(token) is not None
+        else:
+            allowed = (kind, token) == ("Bot", TOKEN)
         if needs_token and not allowed:
             raise RefusedError(401, 0, "401: Unauthorized")
 
     def _check_limits(self, call: Call) -> dict[str, str]:
         headers: dict[str, str] = {}
-        kind = re.sub(r"\d+", "{id}", call.path)
+        # The number in `/oauth2/` is no ID.
+        kind = re.sub(r"(?<=/)\d+(?=/|$)", "{id}", call.path)
         if limit := self._limits.get((call.method, kind)):
             owner = "/".join(call.path.split("/")[:3])
             now = waiting.read_exact_time()
@@ -410,6 +435,33 @@ class FakeREST:
             if method == call.method and match:
                 return handler(self, call, *match.groups())
         raise RefusedError(404, 0, "404: Not Found")
+
+    def _give_token(self, call: Call) -> web.Response:
+        basic = call.headers.get("Authorization", "")
+        try:
+            return web.json_response(self.oauth.give_token(call.fields, basic))
+        except oauth_lib.NoTokenError as error:
+            return web.json_response(error.body, status=error.status)
+
+    def _revoke_token(self, call: Call) -> web.Response:
+        self.oauth.revoke(call.fields, call.headers.get("Authorization", ""))
+        return web.json_response({})
+
+    def _show_permit(self, call: Call) -> web.Response:
+        permit = self.oauth.find(call.headers["Authorization"].split()[1])
+        assert permit is not None  # `_check_caller` has looked.
+        return web.json_response({"scopes": permit.scopes})
+
+    def _show_person(self, call: Call) -> web.Response:
+        permit = self.oauth.find(call.headers["Authorization"].split()[1])
+        if permit is None:
+            return web.json_response(bot())
+        if "identify" not in permit.scopes:
+            raise RefusedError(403, 50026, "Missing required OAuth2 scope")
+        hidden = set() if "email" in permit.scopes else {"email", "verified"}
+        return web.json_response(
+            {k: v for k, v in permit.user.items() if k not in hidden}
+        )
 
     def _show_channel(self, call: Call, channel: str) -> web.Response:
         place = self.places.get(int(channel))
@@ -592,9 +644,6 @@ class FakeREST:
 
     def _ban(self, call: Call) -> web.Response:
         return web.Response(status=204)
-
-    def _me(self, call: Call) -> web.Response:
-        return web.json_response(bot())
 
     def _show_gateway(self, call: Call) -> web.Response:
         limit = {
@@ -825,6 +874,10 @@ class FakeREST:
 
 
 ROUTES: list[tuple[str, str, Any]] = [
+    ("POST", r"/oauth2/token", FakeREST._give_token),
+    ("POST", r"/oauth2/token/revoke", FakeREST._revoke_token),
+    ("GET", r"/users/@me", FakeREST._show_person),
+    ("GET", r"/oauth2/@me", FakeREST._show_permit),
     ("GET", r"/channels/(\d+)", FakeREST._show_channel),
     ("GET", r"/channels/(\d+)/messages", FakeREST._list_messages),
     ("POST", r"/channels/(\d+)/messages", FakeREST._create_message),
@@ -852,7 +905,6 @@ ROUTES: list[tuple[str, str, Any]] = [
     ("GET", r"/applications/(\d+)/commands", FakeREST._show_commands),
     ("PUT", r"/guilds/\d+/bans/\d+", FakeREST._ban),
     ("POST", r"/guilds/\d+/stickers", FakeREST._ban),
-    ("GET", r"/users/@me", FakeREST._me),
     ("GET", r"/gateway/bot", FakeREST._show_gateway),
     ("POST", r"/webhooks/(\d+)/([^/]+)", FakeREST._run_webhook),
     ("GET", r"/webhooks/(\d+)/([^/]+)", FakeREST._show_webhook),
@@ -911,6 +963,10 @@ async def read(request: web.Request) -> Call:
     elif raw := await request.read():
         if request.content_type == "application/json":
             body = msgspec.json.decode(raw)
+        elif request.content_type == "application/x-www-form-urlencoded":
+            fields = dict(
+                urllib.parse.parse_qsl(raw.decode(), strict_parsing=True)
+            )
     return Call(
         method=request.method,
         path=request.path.removeprefix("/api/v10"),

@@ -15,6 +15,7 @@ This page starts with what you see, and leads you to the reason and the cure. Be
 | Nobody hears the bot in a call | [Voice does not work](#voice-does-not-work) |
 | Everything takes long, or the connection breaks | [The bot is slow or loses its connection](#the-bot-is-slow-or-loses-its-connection) |
 | Something should have happened at nine | [A timer did not run](#a-timer-did-not-run) |
+| People cannot log in to your website | [Log in with Discord](guides/login.md#what-goes-wrong) |
 
 ## Look first
 
@@ -53,7 +54,7 @@ Then do again what does not work, and watch the log. This is a `/ping` without a
 | You see | Why, and what helps |
 | --- | --- |
 | `No module named 'phobos'` | Phobos is not in the Python that runs your bot. With uv, start it with `uv run bot.py` and not with `python bot.py`. With pip, use the same Python for both: `python -m pip install phobos-discord`, and then `python bot.py`. |
-| `cannot import name 'bot' from` | Look at the path behind it. If it is a file `phobos.py` of your own, give this file another name. If not, this version of Phobos is too old. Run `uv add "phobos-discord>=0.0.2"`, or `pip install --upgrade phobos-discord`. |
+| `cannot import name 'bot' from` or `cannot import name 'oauth' from` | Look at the path behind it. If it is a file `phobos.py` of your own, give this file another name. If not, this version of Phobos is too old. Run `uv add "phobos-discord>=0.0.3"`, or `pip install --upgrade phobos-discord`. |
 | `phobos.voice needs the package pynacl. Install Phobos with its extra` | Voice, sound files and commands over HTTP need more packages. Install `"phobos-discord[voice,audio]"` or `"phobos-discord[http]"`, with the quotes. |
 
 ### The installation fails
@@ -377,6 +378,7 @@ The log of Phobos holds no token and no text of messages, so you can show it. Bu
 
 - **The token** can stand in your code, in a file `.env`, and in the terminal. PowerShell shows it when you paste it.
 - **The URL of a webhook** is a secret as well. Everybody who has it can write into the channel.
+- **A website with a login** has more secrets: the client secret, the key for the cookies, and the tokens of people.
 - **Your own `print` and your own errors** can show things that people have written.
 
 Has somebody seen the token? Press **Reset Token** first, and ask your question after that. [Security](guides/security.md#the-token) says more.

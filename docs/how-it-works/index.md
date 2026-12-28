@@ -133,6 +133,7 @@ You can read them in any order. Each one starts simple and gets deeper, so stop 
 | [Shards](sharding.md) | Why does a large bot need several lines? |
 | [REST calls and their limits](rest.md) | How does the bot tell Discord what to do? Why does it sometimes have to wait? |
 | [Interactions](interactions.md) | What is behind a command, a button and a form? Why only 3 seconds? |
+| [How the login works](login.md) | How does a website know who you are, without your password? |
 | [IDs and permissions](ids-and-permissions.md) | What is in an ID? How does Discord work out who may do what? |
 | [Voice from zero](voice/start.md) | How does a bot play a song, and who can listen? A course in small steps. At the end, you have built a small voice client yourself |
 | [Inside Phobos](phobos-inside.md) | Which parts does Phobos have? Where do errors go? |

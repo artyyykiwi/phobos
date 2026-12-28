@@ -12,7 +12,7 @@
 
 Phobos is an async Discord framework for Python. Build a whole bot with it, or take only the part you need: the gateway, REST, voice, or a single webhook.
 
-> **Phobos is still being written, so names can change.** Its tests use a fake Discord server. With the real Discord, only the start has been tried: it logs in, reads, stays connected and comes back after a lost connection. Commands, messages and voice have not been tried there yet.
+> **Phobos is still being written, so names can change.** Its tests use a fake Discord server. With the real Discord, only the start has been tried: it logs in, reads, stays connected and comes back after a lost connection. Commands, messages, voice and the login for websites have not been tried there yet.
 
 ## Install
 
@@ -164,6 +164,15 @@ async with restful.WebhookClient(url) as hook:
     await hook.send("Build 42 passed")
 ```
 
+A website can let people [log in with Discord](https://phobos.artykiwi.dev/guides/login/). That needs no bot either, and it works with any web framework:
+
+```python
+login = oauth.WebLogin(discord, key=os.environ["COOKIE_KEY"])
+begun = login.start(cookie_header, return_to="/settings")
+done = await login.finish(cookie_header, query)
+print(done.user.display_name, "is here")
+```
+
 ## What you can count on
 
 - **No accidental `@everyone`.** When your bot repeats what someone wrote, it never pings `@everyone` or a role, unless you allow it. Only `rest.request(...)`, for calls that Phobos does not know, sends your data exactly as you wrote it.
@@ -187,6 +196,7 @@ async with restful.WebhookClient(url) as hook:
 | `commands` | Slash commands and right clicks, as classes or functions, with checks and cooldowns. A slow command shows "thinking" by itself |
 | `components` | Buttons, menus, forms and pages that still work after a restart |
 | `chat` | The same commands as `!name` in a chat message, with a prefix or a mention of the bot |
+| `oauth` | Lets people log in to your website with Discord, keeps their tokens fresh, and makes calls for them |
 | `endpoint` | Answers commands and clicks over HTTP, without a gateway connection, and takes webhook events. It checks that everything really comes from Discord |
 | `tasks` | Runs a function every few minutes, or each day at nine |
 | `plugins` | Loads a whole feature from a file, and unloads or reloads it while the bot runs |
@@ -224,6 +234,7 @@ These files show how the parts work together:
 | [`parts_alone.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/parts_alone.py) | Only the gateway and REST, without commands |
 | [`endpoint_alone.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/endpoint_alone.py) | A slash command over HTTP, without a gateway connection |
 | [`webhook_events_alone.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/webhook_events_alone.py) | Hears over HTTP who adds an app and who buys something, without a bot |
+| [`website.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/website.py) | A website where people log in with Discord, without a bot |
 | [`plugins_alone.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/plugins_alone.py) | Two plugins, one with functions and one as a class, without `Bot` |
 | [`voice_alone.py`](https://github.com/artyyykiwi/phobos/blob/main/examples/voice_alone.py) | A sound file in a voice channel |
 

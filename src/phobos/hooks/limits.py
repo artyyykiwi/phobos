@@ -141,7 +141,8 @@ def _check_key(owner: str, by: Key) -> None:
         errors.CommandError: It is written the wrong way.
     """
     if problem := callables.find_plain_problem(by, "context"):
+        name = callables.get_name(by)
         raise errors.CommandError(
-            f"{owner}: {getattr(by, '__name__', by)!r} cannot be by, because "
-            f"{problem}"
+            f"{owner}: {repr(name) if callable(by) else name} cannot be by, "
+            f"because {problem}"
         )

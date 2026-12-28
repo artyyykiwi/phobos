@@ -812,6 +812,32 @@ async def test_a_401_also_stops_the_calls_that_wait(discord) -> None:
 
 
 @pytest.mark.parametrize(
+    ("code", "kind", "advice"),
+    [
+        (50025, errors.UnauthorizedError, "or ask them to log in again"),
+        (50026, errors.MissingScopeError, "Ask for the scope"),
+    ],
+)
+async def test_a_problem_of_a_person_is_not_about_the_bot(
+    discord: fake_rest.FakeREST,
+    rest: restful.RESTClient,
+    code: int,
+    kind: type[errors.HTTPError],
+    advice: str,
+) -> None:
+    for status in (401, 403):
+        discord.refuse_next(status, code, "The person")
+        with pytest.raises(kind, match=advice) as caught:
+            await rest.add_guild_member(
+                1, 6, access_token=models.Secret("old")
+            )
+        assert caught.value.status == status
+        assert "DISCORD_TOKEN" not in str(caught.value)
+
+    await rest.send_message(5, "The bot goes on")
+
+
+@pytest.mark.parametrize(
     ("status", "kind"),
     [
         (400, errors.HTTPError),
@@ -1066,6 +1092,18 @@ async def test_an_open_client_cannot_be_opened_again(discord, rest) -> None:
             pytest.fail("It would lose the connections of the outer block.")
 
     await rest.send_message(5, "The outer block still works")
+
+
+async def test_a_client_from_another_event_loop_says_so(
+    discord: fake_rest.FakeREST, rest: restful.RESTClient
+) -> None:
+    async def report() -> None:
+        await rest.send_message(5, "x")
+
+    with pytest.raises(errors.NotConnectedError, match="another event loop"):
+        await asyncio.to_thread(asyncio.run, report())
+
+    assert discord.calls == []
 
 
 async def test_a_closed_client_can_be_opened_again(discord) -> None:

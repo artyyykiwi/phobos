@@ -69,11 +69,12 @@ If you have only an ID, you do not always need the object. [REST calls](rest.md)
 
 An object can act because it remembers the client that brought it, and usually the server that it belongs to. All objects from a bot know their client, whether they come from a command, an event, a REST call or the cache.
 
-Three kinds of objects do not know it:
+Four kinds of objects do not know it:
 
 - one that you made yourself, such as `models.Role(...)`
 - one that you read from a file or a database
 - one from a [`gateway.GatewayClient`](gateway-alone.md) that you did not give a `rest=`
+- one that you got with [the token of a person](people.md#make-calls) or through a [webhook](webhooks.md#change-it-later)
 
 They are fine for reading. If you want them to act, [`models.connect`][phobos.models.connect] makes a copy that can:
 

@@ -25,7 +25,12 @@
     {%- set public = names.public_name(object) if object -%}
     {%- if public -%}
       {%- set found.text = public -%}
-    {%- elif name.name.startswith("_") and not object.is_class -%}
+    {#- A constant of a file inside a part, such as `base.URL`, is as
+        hidden as `_LONGEST`. -#}
+    {%- elif not object.is_class and (
+      name.name.startswith("_")
+      or object.is_attribute and object.parent.is_module
+    ) -%}
       {%- set found.hidden = object.value -%}
     {%- elif not object.is_module -%}
       {%- set found.text = found.text ~ ("." if found.text) ~ name.name -%}
@@ -33,7 +38,7 @@
   {%- endfor -%}
   {%- if found.hidden is not none -%}
     {#- Nobody can look up `_LONGEST`, but its value says enough. -#}
-    {{ found.hidden if found.hidden is string else "..." }}
+    {{ render(found.hidden) if found.hidden is string else "..." }}
   {%- elif not part.canonical_path.startswith("phobos.") -%}
     {{ found.text }}
   {%- else -%}

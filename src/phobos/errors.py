@@ -1,9 +1,32 @@
 """Every error that Phobos raises on purpose."""
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 import difflib
+import math
+from typing import Final
 
 _ALIKE = 0.7  # How much of two names must match, from 0 to 1.
+
+_OAUTH_ADVICE: Final[Mapping[str, str]] = {
+    "invalid_client": (
+        "The client ID or the client secret is wrong. Both are on the page "
+        "OAuth2 of your application on "
+        "https://discord.com/developers/applications."
+    ),
+    "invalid_grant": (
+        "A code works only once and only for a short time, and only with the "
+        "redirect URI and the code verifier that the login began with."
+    ),
+    "invalid_scope": (
+        "Your application may not ask for one of the scopes, or not in this "
+        "way."
+    ),
+    "unauthorized_client": (
+        "Your application may not do this. To renew a token without a client "
+        "secret, `Public Client` must be on, on its page OAuth2."
+    ),
+}
+"""What to do, by Discord's name for the problem."""
 
 
 class PhobosError(Exception):
@@ -75,7 +98,13 @@ class HTTPError(PhobosError):
     """What people can do about it."""
 
     def __init__(
-        self, call: str, *, status: int, code: int, text: str
+        self,
+        call: str,
+        *,
+        status: int,
+        code: int,
+        text: str,
+        advice: str | None = None,
     ) -> None:
         """Keeps what Discord said.
 
@@ -85,7 +114,11 @@ class HTTPError(PhobosError):
             status: The HTTP status.
             code: Discord's own number for the problem, or 0.
             text: Discord's explanation.
+            advice: What people can do, if `advice` of the class does
+                not fit here.
         """
+        if advice is not None:
+            self.advice = advice
         number = f"{status}, code {code}" if code else f"{status}"
         # Discord's text for a 401 is `401: Unauthorized`.
         reason = text.removeprefix(f"{status}: ").rstrip(".")
@@ -118,6 +151,95 @@ class ServerError(HTTPError):
     """Discord has a problem of its own."""
 
     advice = "This is Discord's fault, so it may work again later."
+
+
+class RateLimitedError(HTTPError):
+    """A limit is in the way for longer than anybody would wait.
+
+    Only the calls for people raise this. A bot waits.
+    """
+
+    advice = "Try again later."
+
+    def __init__(
+        self, call: str, *, seconds: float, text: str | None = None
+    ) -> None:
+        """Keeps how long the rest is.
+
+        Args:
+            call: What was tried, such as `GET /users/@me`.
+            seconds: When to try again.
+            text: What happened, if this limit is not from Discord.
+        """
+        whole = max(math.ceil(seconds), 1)
+        unit = "second" if whole == 1 else "seconds"
+        super().__init__(
+            call,
+            status=429,
+            code=0,
+            text=text or f"Discord wants no such call for {whole} {unit}",
+        )
+        self.seconds = seconds
+
+
+class OAuthError(HTTPError):
+    """Discord refused to give a token for a person."""
+
+    def __init__(
+        self, call: str, *, status: int, error: str, text: str
+    ) -> None:
+        """Keeps what Discord said.
+
+        Args:
+            call: What was tried, such as `POST /oauth2/token`.
+            status: The HTTP status.
+            error: The short name of the problem, such as
+                `invalid_client`.
+            text: Discord's explanation.
+        """
+        super().__init__(
+            call,
+            status=status,
+            code=0,
+            text=f"{error}: {text}" if text else error,
+            advice=_OAUTH_ADVICE.get(error, ""),
+        )
+        self.error = error
+
+
+class LoginNeededError(UnauthorizedError):
+    """Discord no longer accepts what a person has allowed.
+
+    The person took it back, or the time is over, or their account is
+    blocked. Discord does not say which.
+    """
+
+    advice = "Ask the person to log in again."
+
+
+class MissingScopeError(ForbiddenError):
+    """The person did not allow this."""
+
+    advice = "Ask for the scope that this needs when they log in."
+
+
+class LoginError(PhobosError):
+    """Somebody could not log in.
+
+    The text is written for that person.
+    """
+
+
+class LoginCancelledError(LoginError):
+    """Somebody pressed Cancel on Discord's page."""
+
+
+class LoginUnavailableError(LoginError):
+    """Nobody can log in now, and that is not the fault of the person.
+
+    Discord does not answer, or the client secret is wrong. The log says
+    which.
+    """
 
 
 class NotSharedError(PhobosError):

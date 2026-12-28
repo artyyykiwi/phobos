@@ -73,6 +73,23 @@ def find_plain_problem(function: Callable[..., Any], *given: str) -> str:
     return find_problem(function, *given)
 
 
+def find_waiting_problem(method: Callable[..., Any], *given: str) -> str:
+    """Says why `await` with the answer of a method could not work.
+
+    Args:
+        method: What Phobos calls later.
+        *given: What Phobos passes in by position.
+
+    Returns:
+        One whole sentence. Nothing if it works.
+    """
+    name = get_name(method)
+    if not is_async(method):
+        return f"{name} must be written with async def, so it can wait."
+    problem = find_problem(method, *given)
+    return problem and f"{name} cannot work, because {problem}"
+
+
 def find_method_problem(owner: object, name: str) -> str:
     """Compares a method with the one in Phobos that it replaces.
 
@@ -117,6 +134,22 @@ def can_open(function: object) -> bool:
             is_async(made_of) or _is_a(inspect.isgeneratorfunction, made_of)
         )
     return inside.__code__ not in _FOR_WITH
+
+
+def get_name(function: object) -> str:
+    """Returns how programmers call a function, such as `Store.save`.
+
+    An error and a log can show it. The `repr` of a `functools.partial`
+    also has the values in it, and one can be the password of a
+    database.
+    """
+    while isinstance(function, functools.partial):
+        function = function.func
+    if not callable(function):
+        return repr(function)  # Somebody mixed something up.
+    name: str = getattr(function, "__qualname__", type(function).__qualname__)
+    # Python writes `test_it.<locals>.Reports.remind` here.
+    return name.rpartition("<locals>.")[2]
 
 
 def is_async(function: object) -> bool:

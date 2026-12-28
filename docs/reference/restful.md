@@ -1,6 +1,6 @@
 # restful
 
-Everything that a bot can ask of Discord. In a bot, `app.rest` is a `restful.RESTClient`. The guides are [REST calls](../guides/rest.md) and [Webhooks](../guides/webhooks.md).
+Everything that a bot can ask of Discord, and what a program can ask for a person. In a bot, `app.rest` is a `restful.RESTClient`. The guides are [REST calls](../guides/rest.md), [Webhooks](../guides/webhooks.md) and [Act for a person](../guides/people.md).
 
 ## ::: phobos.restful.RESTClient
     options:
@@ -8,6 +8,16 @@ Everything that a bot can ask of Discord. In a bot, `app.rest` is a `restful.RES
         groups: true
 
 ## ::: phobos.restful.WebhookClient
+
+## With the token of a person
+
+[`oauth.OAuthClient`](oauth.md) has all this too, and the rest of a login.
+
+### ::: phobos.restful.PersonClient
+
+### ::: phobos.restful.TokenClient
+
+### ::: phobos.restful.TokenSource
 
 ## What you send
 

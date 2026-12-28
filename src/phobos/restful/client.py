@@ -12,6 +12,7 @@ from phobos import layouts
 from phobos import models
 from phobos import permissions as permissions_lib
 from phobos.restful import answers
+from phobos.restful import base
 from phobos.restful import calls
 from phobos.restful import entry_points
 from phobos.restful import history as history_lib
@@ -52,6 +53,7 @@ class _MemberPermissions(models.Model, frozen=True, kw_only=True):
 
 
 class RESTClient(
+    base.BotCaller,
     applications.ApplicationMethods,
     auto_moderation.AutoModerationMethods,
     channels.ChannelMethods,

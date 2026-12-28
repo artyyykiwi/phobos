@@ -4,6 +4,7 @@ from collections.abc import AsyncGenerator, Callable
 import contextlib
 import inspect
 
+from phobos import callables
 from phobos import errors
 from phobos import interactions
 
@@ -31,7 +32,7 @@ def hook(
     """
     if not inspect.isasyncgenfunction(function):
         raise errors.CommandError(
-            f"{getattr(function, '__name__', function)} cannot be a hook. "
+            f"{callables.get_name(function)} cannot be a hook. "
             "Write it with async def, and with one yield in the middle."
         )
     return contextlib.asynccontextmanager(function)

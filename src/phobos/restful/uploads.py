@@ -1,8 +1,9 @@
-"""What a call carries: JSON, or a form with files."""
+"""What a call carries: JSON, or a form."""
 
 from collections.abc import Mapping, Sequence
 import io
 from typing import Self
+import urllib.parse
 
 import aiohttp
 import msgspec
@@ -35,6 +36,9 @@ class Body(msgspec.Struct, frozen=True, kw_only=True):
     fields: Mapping[str, str] = {}
     """Text for more fields, for calls that do not read `json`."""
 
+    form: Mapping[str, str | models.Secret] = {}
+    """A form without files. The calls for a token read nothing else."""
+
     @classmethod
     def with_files(cls, json: object, files: Sequence[layouts.File]) -> Self:
         """Adds the files of a message to its data."""
@@ -43,6 +47,11 @@ class Body(msgspec.Struct, frozen=True, kw_only=True):
 
     def write(self) -> aiohttp.FormData | aiohttp.Payload | None:
         """Prepares the data for one try."""
+        if self.form:
+            return aiohttp.BytesPayload(
+                _write_pairs(self.form),
+                content_type="application/x-www-form-urlencoded",
+            )
         if self.files or self.fields:
             return self._write_form()
         if self.json is None:
@@ -66,3 +75,14 @@ class Body(msgspec.Struct, frozen=True, kw_only=True):
         for field, file in self.files.items():
             form.add_field(field, io.BytesIO(file.data), filename=file.name)
         return form
+
+
+def _write_pairs(form: Mapping[str, str | models.Secret]) -> bytes:
+    return urllib.parse.urlencode(
+        {
+            name: value.reveal() if isinstance(value, models.Secret) else value
+            for name, value in form.items()
+        },
+        # Half a letter can come from a stranger. Discord refuses it.
+        errors="replace",
+    ).encode()

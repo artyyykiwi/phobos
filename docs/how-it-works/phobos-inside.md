@@ -6,7 +6,7 @@ Everything here can be checked. The code is [on GitHub](https://github.com/artyy
 
 ## The parts
 
-Phobos is one package with almost thirty parts. Each part has one job, and you can use each one without the parts above it. The drawing shows them in ten layers. A part may use what is below it, and nothing else. One small part is missing there: `callables` lies below all others and looks at functions for them. In the table, the names lead to the guides.
+Phobos is one package with thirty parts. Each part has one job, and you can use each one without the parts above it. The drawing shows them in ten layers. A part may use what is below it, and nothing else. One small part is missing there: `callables` lies below all others and looks at functions for them. In the table, the names lead to the guides.
 
 <figure class="diagram">
 --8<-- "docs/assets/diagrams/parts-layers.svg"
@@ -25,6 +25,7 @@ Phobos is one package with almost thirty parts. Each part has one job, and you c
 | [`hooks`](../guides/permissions-and-checks.md) | checks, cooldowns, and what runs around a command |
 | [`gateway`](../guides/gateway-alone.md) | holds the connection that brings events |
 | [`restful`](../guides/rest.md) | makes calls to Discord and waits for its limits |
+| [`oauth`](../guides/login.md) | lets people log in with Discord, and renews their tokens |
 | [`voice`](../guides/voice.md) | sends and receives sound |
 | [`listeners`](../guides/events.md) | gives each event to the functions that want it |
 | `interactions` | answers commands and clicks |
