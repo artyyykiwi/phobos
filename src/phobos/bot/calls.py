@@ -58,6 +58,7 @@ class Calls:
         seconds: float | None,
         self_mute: bool,
         self_deaf: bool,
+        follow: bool,
     ) -> AsyncGenerator[voice.VoiceClient]:
         """Does what `Bot.join_call` explains."""
         guild_id, channel_id = _find_place(place, channel_id)
@@ -87,6 +88,7 @@ class Calls:
                 seconds=seconds,
                 self_mute=self_mute,
                 self_deaf=self_deaf,
+                follow=follow,
             ) as call:
                 yield call
         finally:

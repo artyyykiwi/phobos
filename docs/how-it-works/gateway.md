@@ -261,7 +261,7 @@ Only Discord packs. What the bot sends is short, and goes out as normal text. Ph
 | --- | --- | --- |
 | 120 frames in 60 seconds, for each connection | Discord closes the line with code 4008. If it happens again and again, Discord can lock the bot out | sends 110 at most and lets the others wait. The other ten places are for heartbeats. Questions for members get only 90 of them, so a step into a voice channel never waits behind a thousand questions |
 | 4,096 bytes in one frame from the bot | Discord closes the line with code 4002 | raises an [`errors.PayloadTooLargeError`][phobos.errors.PayloadTooLargeError] and sends nothing |
-| 1,000 new sessions in 24 hours, for the whole bot | Discord ends all sessions and resets the token. The owner gets an email | [waits longer and longer](sessions.md#how-long-phobos-waits) between tries |
+| 1,000 new sessions in 24 hours, for the whole bot | Discord ends all sessions and resets the token. The owner gets an email | [waits longer and longer](sessions.md#how-long-phobos-waits) between tries, and `Bot` asks before each start how many are left |
 | `max_concurrency` new sessions in 5 seconds. This is a number that Discord gives your bot | Discord answers with Invalid Session | starts [shards](sharding.md) in turns |
 | 5 changes of the presence in 20 seconds | Discord's documentation does not say it | lets the others wait. If several wait, only the newest one goes out |
 | 1 request for all members of the same server in 30 seconds | Discord sends the event `RATE_LIMITED` | gives you [`events.RateLimited`][phobos.events.RateLimited] |

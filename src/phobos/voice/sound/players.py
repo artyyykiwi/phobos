@@ -109,10 +109,16 @@ class TrackPlayer:
         self._metronome = Metronome(_holes)
 
     async def run(self) -> NoReturn:
-        """Plays until the call is over."""
+        """Plays until the call is over, or until it moves."""
         while True:
             track = await self._tracks.get()
-            await self._play(track)
+            try:
+                await self._play(track)
+            except asyncio.CancelledError:
+                # After a move, the next player goes on where this one
+                # was. Any other track in the line has ended already.
+                self._tracks.put_nowait(track)
+                raise
             track.finish()
 
     async def _play(self, track: tracks_lib.Track) -> None:

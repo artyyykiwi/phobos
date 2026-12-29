@@ -34,7 +34,9 @@ Some mistakes help people to do harm, for example:
 - [the endpoint](guides/http-endpoint.md) takes a request that is not from Discord
 - sound goes into a call without encryption
 
-Do not write about them in an issue, because everybody can read it. Phobos has no private form for such a report. So go to the [Discord server](https://discord.gg/cQVMqGJdb), write only that you have found a security problem, and ask who can take the details in private. Do not say in public which part it is, or how it works.
+Do not write about them in an issue, because everybody can read it. Open the [Security page](https://github.com/artyyykiwi/phobos/security) of the project and press **Report a vulnerability**. Only you and the people of the project can read what you write there.
+
+If you do not see the button, or if you have no account on GitHub, go to the [Discord server](https://discord.gg/cQVMqGJdb). Write only that you have found a security problem, and ask who can take the details in private. Do not say in public which part it is, or how it works.
 
 ## Get the code
 

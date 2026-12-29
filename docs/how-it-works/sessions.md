@@ -165,7 +165,9 @@ Coming back at once is good if the line was fine for hours. It is bad if Discord
 - Every wait is up to a quarter shorter, by chance, so that bots do not come back all together.
 - Every two minutes that go well take one step back.
 
-There is a hard reason for this too: [the limit of 1,000 new sessions a day](gateway.md#the-limits). With these waits, one connection cannot start more than about 730 in a day, whatever goes wrong. This works only while the program runs. If your program ends and something starts it again at once, nobody waits.
+There is a hard reason for this too: [the limit of 1,000 new sessions a day](gateway.md#the-limits). With these waits, one connection cannot start more than about 730 in a day, whatever goes wrong. This works only while the program runs. If it ends and something starts it again at once, the new program knows nothing about the starts before. So [`bot.Bot`][phobos.bot.Bot] asks Discord before each start how many sessions are left. The log warns when less than a fifth of them would remain. If fewer than ten would remain, the bot does not start, because the token is worth more than one more try. The error says when the sessions come back.
+
+Without `Bot`, for example with a `GatewayClient` alone, nobody asks. Then look at the number [yourself](gateway.md#the-limits), or let your system give up after some crashes, as [this file for systemd](../tutorial/running-it.md#4-let-systemd-start-it) does.
 
 What your bot wants from the gateway in the meantime is not lost. `app.gateway.update_presence(...)` and `app.gateway.update_voice_state(...)` wait and go out as soon as the bot is back. REST is a different way to Discord and works all the time, so a handler that still runs can send its message.
 

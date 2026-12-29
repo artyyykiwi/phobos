@@ -89,6 +89,7 @@ async def join(
     seconds: float | None = 60,
     self_mute: bool = False,
     self_deaf: bool = False,
+    follow: bool = False,
 ) -> AsyncGenerator[client.VoiceClient]:
     """Joins a voice channel for the time of an `async with`.
 
@@ -101,6 +102,11 @@ async def join(
     `errors.VoiceClosedError`, and the bot leaves the server's voice
     channels. Join again if you want to go on. That works as soon as the
     call is over, even if its `async with` has not ended yet.
+
+    With `follow=True`, a move does not end the call. The song goes on
+    in the other channel, and `VoiceClient.channel_id` says where that
+    is. A bot that keeps what people say must look at it, because the
+    people there may not know about it.
 
     The events must arrive while this waits. So do not call it in the
     loop that hands the events to the dispatcher, but in a task of its
@@ -126,6 +132,8 @@ async def join(
             how long the bot waits for somebody. `None` means forever.
         self_mute: Whether the bot shows that it does not speak.
         self_deaf: Whether the bot shows that it does not listen.
+        follow: Whether the call goes on when somebody moves the bot, or
+            when Discord changes the voice server.
 
     Yields:
         The call.
@@ -144,22 +152,30 @@ async def join(
         await gateway.update_voice_state(guild_id, None)
         try:
             async with contextlib.AsyncExitStack() as ending:
-                with _hear(
-                    dispatcher,
+                tickets = _Tickets(
                     user_id=user_id,
                     guild_id=guild_id,
-                    channel_id=channel_id,
-                ) as answers:
+                    channel_id=None if follow else channel_id,
+                )
+                with contextlib.ExitStack() as hearing:
+                    hearing.enter_context(_hear(dispatcher, tickets))
                     await gateway.update_voice_state(
                         guild_id,
                         channel_id,
                         self_mute=self_mute,
                         self_deaf=self_deaf,
                     )
+                    answers = tickets.answers
                     session = await _wait_for_answer(
                         answers, gateway, channel_id
                     )
-                    call = await _connect(session, answers, ending, seconds)
+                    call = await _connect(
+                        session, answers, ending, seconds, follow=follow
+                    )
+                    if follow:
+                        tickets.follow(call)
+                        # The call ends before the news stop.
+                        ending.push(hearing.pop_all())
                 # Only from here on can a newer `join` take the place.
                 place.call = call
                 yield call
@@ -215,31 +231,82 @@ def _reserve(*, user_id: int, guild_id: int) -> Generator[_Place]:
             del _taken[key]
 
 
-@contextlib.contextmanager
-def _hear(
-    dispatcher: Subscriber, *, user_id: int, guild_id: int, channel_id: int
-) -> Generator[asyncio.Queue[sessions.VoiceSession]]:
-    """Collects the tickets for this channel, each one once."""
-    answers = asyncio.Queue[sessions.VoiceSession]()
-    handshake = sessions.Handshake(user_id=user_id, guild_id=guild_id)
-    known = set[sessions.VoiceSession]()
+class _Tickets:
+    """Takes the tickets of a bot out of the events."""
+
+    def __init__(
+        self, *, user_id: int, guild_id: int, channel_id: int | None
+    ) -> None:
+        """Starts without a ticket.
+
+        Args:
+            user_id: The bot.
+            guild_id: The server.
+            channel_id: Which tickets count. `None` takes those of every
+                channel.
+        """
+        self.answers = asyncio.Queue[sessions.VoiceSession]()
+        """The tickets for a call that is not there yet."""
+
+        self._user_id = user_id
+        self._guild_id = guild_id
+        self._channel_id = channel_id
+        self._handshake = sessions.Handshake(
+            user_id=user_id, guild_id=guild_id
+        )
+        self._newest: sessions.VoiceSession | None = None
+        self._call: client.VoiceClient | None = None
+
+    def follow(self, call: client.VoiceClient) -> None:
+        """Gives all tickets to a call from now on."""
+        self._call = call
+        while not self.answers.empty():
+            self._pass_on(self.answers.get_nowait())
 
     async def hear(
-        event: events.VoiceStateUpdate | events.VoiceServerUpdate,
+        self, event: events.VoiceStateUpdate | events.VoiceServerUpdate
     ) -> None:
-        session = handshake.feed(event)
-        if (
-            session is not None
-            and session.channel_id == channel_id
-            and session not in known
-        ):
-            known.add(session)
-            answers.put_nowait(session)
+        """Looks at an event."""
+        if self._is_goodbye(event):
+            self._newest = None
+            if self._call is not None:
+                self._pass_on(None)
+        session = self._handshake.feed(event)
+        # Discord may say it twice, such as after a short outage.
+        if session is None or session == self._newest:
+            return
+        if self._channel_id in (None, session.channel_id):
+            self._newest = session
+            self._pass_on(session)
 
+    def _is_goodbye(
+        self, event: events.VoiceStateUpdate | events.VoiceServerUpdate
+    ) -> bool:
+        """Whether the bot has left all voice channels of the server."""
+        return (
+            isinstance(event, events.VoiceStateUpdate)
+            and event.user_id == self._user_id
+            and event.guild_id == self._guild_id
+            and event.channel_id is None
+        )
+
+    def _pass_on(self, session: sessions.VoiceSession | None) -> None:
+        """Gives a ticket to whoever waits for it."""
+        if self._call is None:
+            if session is not None:
+                self.answers.put_nowait(session)
+        elif not self._call.is_over:
+            self._call.move(session)
+
+
+@contextlib.contextmanager
+def _hear(dispatcher: Subscriber, tickets: _Tickets) -> Generator[None]:
+    """Gives the two events with a ticket to who collects them."""
     with contextlib.ExitStack() as ending:
+        hear = tickets.hear
         ending.callback(dispatcher.subscribe(events.VoiceStateUpdate, hear))
         ending.callback(dispatcher.subscribe(events.VoiceServerUpdate, hear))
-        yield answers
+        yield
 
 
 async def _wait_for_answer(
@@ -278,6 +345,8 @@ async def _connect(
     answers: asyncio.Queue[sessions.VoiceSession],
     ending: contextlib.AsyncExitStack[bool | None],
     seconds: float | None,
+    *,
+    follow: bool,
 ) -> client.VoiceClient:
     """Returns the call as soon as the others can hear the bot.
 
@@ -290,6 +359,7 @@ async def _connect(
         answers: Where the next ones come in.
         ending: Closes the call.
         seconds: How long to wait for the keys, with each ticket.
+        follow: Whether the call can move later.
 
     Raises:
         errors.VoiceClosedError: The call is over, or it took too long.
@@ -297,7 +367,7 @@ async def _connect(
     while True:
         async with contextlib.AsyncExitStack() as attempt:
             call = await attempt.enter_async_context(
-                client.VoiceClient(session)
+                client.VoiceClient(session, follow=follow)
             )
             newer = await _wait_for_keys(call, answers, seconds)
             if newer is None:

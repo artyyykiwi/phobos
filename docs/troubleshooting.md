@@ -112,6 +112,7 @@ phobos.errors.StartError: The bot did not start.
 | --- | --- |
 | `would never hear` | Your function waits for an event that Discord does not send without an intent. [The table of intents](guides/intents.md#which-intent-brings-which-event) shows which one brings it. |
 | `but no Database was shared` | Your function wants a [shared value](guides/shared-values.md#the-smallest-example), and nobody gave it to the bot. |
+| `The bot has 3 of 1000 new sessions left for today` | Something has started your bot very often today, most likely after a crash that repeats. Stop that first, and look for the first error in the log. The line says when the bot can start again. [Why Phobos does not try](how-it-works/sessions.md#how-long-phobos-waits) |
 | `What prepares the bot must be a function.` | You have called the function yourself. Write `app.run(prepare)` and not `app.run(prepare())`. If it needs a value, put `lambda:` in front. |
 | `app.run() starts an event loop, but one runs already.` | [Use `await app.start()`](guides/bot.md#run-it-inside-a-program-of-your-own) inside an `async def`. If it happens while a plugin loads, the plugin imports `bot.py`, and it [must not do that](guides/plugins.md#what-the-file-must-have). |
 

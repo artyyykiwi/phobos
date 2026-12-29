@@ -30,6 +30,7 @@ from phobos.bot import checking
 from phobos.bot import contents
 from phobos.bot import jobs
 from phobos.bot import lifetimes
+from phobos.bot import limits
 from phobos.bot import mistakes
 from phobos.bot import people
 from phobos.bot import programs
@@ -228,6 +229,7 @@ class Bot(plugins_lib.FeatureHolder, programs.Program):
                 calls=voices,
                 uploader=self._uploader if upload_commands else None,
                 check=check,
+                limit=limits.SessionLimit(self.rest, connections=connections),
                 arrivals=starting.Arrivals(
                     self.dispatcher,
                     connections=connections,

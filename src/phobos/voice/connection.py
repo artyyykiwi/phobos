@@ -82,7 +82,7 @@ class Connection:
         )
         self._keys = asyncio.Event()
 
-    async def run(self) -> None:
+    async def run(self) -> NoReturn:
         """Works until the call is over, and raises why.
 
         Raises:

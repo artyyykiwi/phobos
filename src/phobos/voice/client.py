@@ -4,7 +4,7 @@ import asyncio
 from collections.abc import AsyncIterable, AsyncIterator
 import logging
 import types
-from typing import Final, Never, Self
+from typing import Any, Final, Never, NoReturn, Self
 
 from phobos import errors
 from phobos import models
@@ -22,6 +22,12 @@ _log = logging.getLogger(__name__)
 # The bot was removed, or the channel was. That is no mistake.
 _BY_PEOPLE: Final = frozenset({4014, 4022})
 
+_MOVE_SECONDS: Final = 3.0
+"""How much later the news of a move can come than the end of the call.
+
+Discord sends them on two lines.
+"""
+
 
 class VoiceClient:
     """One call. It sends sound, and it hears the others.
@@ -37,7 +43,8 @@ class VoiceClient:
     that makes a hole at once. The log tells you about both.
 
     When the call is over, every method raises an error. Then join
-    again, because Discord wants a new session.
+    again, because Discord wants a new session. With `follow=True`, the
+    call can also go on with one, after a `move`.
 
     Example:
         async with VoiceClient(session) as call:
@@ -46,17 +53,30 @@ class VoiceClient:
             await call.play(audio.open_file("song.mp3"))
     """
 
-    def __init__(self, session: sessions.VoiceSession) -> None:
+    def __init__(
+        self, session: sessions.VoiceSession, *, follow: bool = False
+    ) -> None:
         """Prepares the call. Nothing connects before `async with`.
 
         Args:
             session: What `Handshake.feed` returned.
+            follow: Whether you call `move` when `Handshake.feed`
+                returns another session. After the end of a connection,
+                the call then waits a few seconds for that.
         """
         self.is_over: bool = False
         """Whether the call has ended, for any reason. Then `join` lets
         the bot into a new one, even if this `async with` goes on."""
 
+        self.channel_id: models.Snowflake = session.channel_id
+        """Where the call is now. Only a call that follows a move can
+        change it. It changes before a loop over the call gets the first
+        packet from the new channel. A slow loop can still get some
+        packets from the old one after that."""
+
         self._session = session
+        self._follows = follow
+        self._moves = asyncio.Queue[sessions.VoiceSession | None]()
         self._view = views.CallView()
         self._tracks = asyncio.Queue[tracks.Track]()
         self._track: tracks.Track | None = None
@@ -161,6 +181,32 @@ class VoiceClient:
         self._find_thread()
         await self._view.wait_until_encrypted()
 
+    def move(self, session: sessions.VoiceSession | None) -> None:
+        """Goes on in another channel, or with another voice server.
+
+        `voice.join` does this for you. It returns at once. What plays
+        goes on where it was, as soon as the others there can hear it.
+        Until then, `members` is empty.
+
+        Args:
+            session: What `Handshake.feed` returned. `None` says that
+                the bot has left the voice channels of the server, so
+                nobody needs to wait for a session.
+
+        Raises:
+            errors.VoiceClosedError: The call is over.
+            errors.NotConnectedError: There is no `async with` around.
+            ValueError: This is no session, or the call was made without
+                `follow=True`.
+        """
+        if not self._follows:
+            raise ValueError(
+                "This call does not follow a move. Make it with "
+                "voice.VoiceClient(session, follow=True)."
+            )
+        _check_session(session)
+        self._find_live_thread().call(self._moves.put_nowait, session)
+
     def pause(self) -> None:
         """Stops the sound at once. `resume` goes on where it was.
 
@@ -223,20 +269,18 @@ class VoiceClient:
 
     async def _run(self, user: threads.Loop) -> None:
         """Works on the call. Only this runs in the other thread."""
-        channel_id = self._session.channel_id
+        session = self._session
         reason: Exception = errors.VoiceClosedError(
             "Its thread stopped. The output of your program says why."
         )
         try:
-            async with sockets.connect(self._session.url) as socket:
-                await connection.Connection(
-                    socket,
-                    self._session,
-                    tracks=self._tracks,
-                    view=self._view,
-                    user=user,
-                ).run()
+            while True:
+                newer = await self._use(session, user)
+                _log_move(session, newer)
+                session = newer
+                user.call(self._arrive, session.channel_id)
         except Exception as error:
+            channel_id = session.channel_id
             if (
                 isinstance(error, errors.VoiceClosedError)
                 and error.code in _BY_PEOPLE
@@ -249,10 +293,54 @@ class VoiceClient:
                 _log.exception("The call in channel %d failed", channel_id)
             reason = error
         except asyncio.CancelledError:
-            _log.info("Left the call in channel %d", channel_id)
+            _log.info("Left the call in channel %d", session.channel_id)
             raise
         finally:
             user.call(self._end, reason)
+
+    async def _use(
+        self, session: sessions.VoiceSession, user: threads.Loop
+    ) -> sessions.VoiceSession:
+        """Uses one session, until there is a newer one.
+
+        Raises:
+            Exception: Why the call is over.
+        """
+        work = asyncio.create_task(self._connect(session, user))
+        news = asyncio.create_task(self._moves.get())
+        try:
+            await asyncio.wait(
+                {work, news}, return_when=asyncio.FIRST_COMPLETED
+            )
+            if self._follows and not news.done():
+                await asyncio.wait({news}, timeout=_MOVE_SECONDS)
+            newer = news.result() if news.done() else None
+            if newer is not None:
+                return newer
+            # The bot has left, or nobody knows more. Discord ends the
+            # connection, and says why.
+            return await work
+        finally:
+            await _end(work, news)
+
+    async def _connect(
+        self, session: sessions.VoiceSession, user: threads.Loop
+    ) -> NoReturn:
+        """Opens a connection, and raises why it has ended."""
+        async with sockets.connect(session.url) as socket:
+            await connection.Connection(
+                socket,
+                session,
+                tracks=self._tracks,
+                view=self._view,
+                user=user,
+            ).run()
+
+    def _arrive(self, channel_id: models.Snowflake) -> None:
+        """Forgets the old channel. Nobody is known in the new one."""
+        self.channel_id = channel_id
+        self._view.show_members(frozenset())
+        self._view.show_encryption(False, None)
 
     def _end(self, error: Exception) -> None:
         """Gives an error to everything that waits for the call."""
@@ -281,6 +369,59 @@ class VoiceClient:
         self._is_paused = is_on
         if self._track is not None:
             thread.call(self._track.hold, is_on)
+
+
+async def _end(*tasks: asyncio.Task[Any]) -> None:
+    """Cancels some tasks, and always waits until they are over.
+
+    The goodbye can take a moment. A cancel meanwhile means that nobody
+    has time for it, so it goes on to the tasks. Without the wait, the
+    loop would close while the connection is still open.
+    """
+    is_in_a_hurry = False
+    for task in tasks:
+        task.cancel()
+    while not all(task.done() for task in tasks):
+        try:
+            await asyncio.wait(tasks)
+        except asyncio.CancelledError:
+            is_in_a_hurry = True
+            for task in tasks:
+                task.cancel()
+    if is_in_a_hurry:
+        raise asyncio.CancelledError
+
+
+def _check_session(session: object) -> None:
+    """Refuses the ID of a channel, which many try first.
+
+    Raises:
+        ValueError: This is no session.
+    """
+    if session is not None and not isinstance(session, sessions.VoiceSession):
+        raise ValueError(
+            "To move, a call needs the VoiceSession that `Handshake.feed` "
+            f"returned, and this is a {type(session).__name__}."
+        )
+
+
+def _log_move(
+    before: sessions.VoiceSession, after: sessions.VoiceSession
+) -> None:
+    """Says where the call goes on."""
+    if before.channel_id == after.channel_id:
+        _log.info(
+            "Discord has changed the voice server of the channel %d, and the "
+            "call goes on",
+            after.channel_id,
+        )
+        return
+    _log.info(
+        "Somebody has moved the bot from the channel %d to the channel %d, "
+        "and the call goes on there",
+        before.channel_id,
+        after.channel_id,
+    )
 
 
 def _not_connected() -> errors.NotConnectedError:

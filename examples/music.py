@@ -41,7 +41,7 @@ async def play(
         raise errors.CheckFailedError("Join a voice channel first.")
     try:
         async with (
-            app.join_call(guild_id, state.channel_id) as call,
+            app.join_call(guild_id, state.channel_id, follow=True) as call,
             voice.Player(call) as player,
         ):
             players[guild_id] = player

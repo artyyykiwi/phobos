@@ -313,13 +313,36 @@ The text says what has happened. If Discord has ended the call, its number is in
 | `Right now, the bot or one of its shards has no connection to Discord` | The bot has lost its line to Discord. It connects again by itself. | Join again in a moment. |
 | `There was no end-to-end encryption within 60 seconds. Nobody else was in the channel` | The bot was alone, and nobody came. | Join the channel first, and then use the command. |
 | `There was no end-to-end encryption within 60 seconds. Phobos sends no sound without it` | Most likely, this is a stage channel. | [Take a voice channel](#what-it-cannot-do) |
-| `code 4014` | Somebody has moved the bot or thrown it out. | Nothing. Somebody wanted that. |
+| `code 4014` | Somebody has moved the bot or thrown it out. | Nothing, because somebody wanted that. Or let the call [go along](#when-somebody-moves-the-bot). |
 | `code 4022` | The channel is gone, or Discord has changed the computer that carries the call. | Join again, if the channel is still there. |
 | `code 4006`, `4009` or `4015`, `The network cut it`, or `Discord did not answer a heartbeat` | The line broke. | Join again. |
 | `code 4017` | The channel needs a newer encryption. | Update the package `davey`. |
 | `Discord did not answer over UDP` | A firewall stops the sound. | [Allow UDP](../how-it-works/voice/joining.md#discord-did-not-answer-over-udp-a-firewall-may-block-it) |
 
 To join again, write a new `async with app.join_call(...)`. The song starts from its beginning. This works as soon as the old call is over, even if its `async with` still goes on. `call.is_over` tells you whether it is.
+
+### When somebody moves the bot
+
+People with the permission **Move Members** can drag the bot into another channel. That ends the call, unless you write `follow=True`:
+
+```python
+async def ring_anywhere(where: models.Channel) -> None:
+    """Rings a bell, wherever somebody drags the bot."""
+    async with app.join_call(where, follow=True) as call:
+        await call.play(audio.open_file("bell.mp3"))
+```
+
+- The sound goes on where it was, as soon as the others there can hear it. A `voice.Player` keeps its queue, and a pause stays a pause.
+- In an empty channel, the sound waits for the first person. In a stage channel it waits for as long as the bot is there, because there is no encryption.
+- `call.channel_id` says where the bot is now. It changes before you hear the first sound from the new channel. If your loop over the call is slow, some sounds from the old one can still come after that.
+- The same happens when Discord changes the computer that carries the call.
+- If somebody throws the bot out, the call is over, as always.
+
+!!! warning "Do you keep what people say?"
+
+    With `follow=True`, a loop over the call goes on too. Then it hears people who may not know that your bot records them. Keep a packet only while `call.channel_id` is the channel that you mean, or leave `follow` out.
+
+### When the bot stops
 
 When the bot itself stops, it does not wait for the end of a song. It cancels the code in your `async with`, and leaves.
 
@@ -374,7 +397,6 @@ Do not call `voice.join` in the loop itself. It waits for two events, and they c
 - **Stage channels.** Discord does not promise end-to-end encryption there, and Phobos never sends sound without it.
 - **Video and screen sharing.** Phobos sends and hears only sound.
 - **Play from a website.** Phobos has no part for this, and many websites forbid it.
-- **Follow a move.** When somebody moves the bot, the call is over. Your code has to join again.
 
 ## What goes wrong
 

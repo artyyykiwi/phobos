@@ -423,6 +423,42 @@ async def test_a_plugin_joins_again_after_somebody_threw_the_bot_out(
     assert channels.wishes == [None, LOUNGE] * 3 + [None]
 
 
+@pytest.mark.parametrize("follow", [False, True])
+async def test_a_bot_follows_a_move_only_if_it_wants_to(
+    room, channels, ada, follow
+) -> None:
+    app = room.make_bot()
+    ends: list[errors.VoiceClosedError] = []
+
+    @app.command(description="Play a song")
+    async def play(context: interactions.Context) -> None:
+        await context.respond("Here it comes")
+        try:
+            async with app.join_call(GUILD, LOUNGE, follow=follow) as call:
+                await call.play(towns.Sound(None).play())
+        except errors.VoiceClosedError as error:
+            ends.append(error)
+
+    studio = channels.rooms[STUDIO]
+    async with (
+        room.running(app) as task,
+        towns.visit(channels.rooms[LOUNGE]),
+        towns.visit(studio),
+    ):
+        await fake_discord.until(room.uploads)
+        await room.do(ada.use("play"))
+        await hears_more(channels.rooms[LOUNGE], 3)
+        await channels.move(STUDIO)
+        if follow:
+            await hears_more(studio, 3)
+        else:
+            await fake_discord.until(lambda: ends)
+            assert not studio.heard_from(towns.BOT)
+        assert await end(task) < 1.5
+    assert channels.place is None
+    assert len(ends) == (not follow)
+
+
 async def test_a_call_ends_before_the_plugin_that_it_may_need(
     room, channels, ada
 ) -> None:

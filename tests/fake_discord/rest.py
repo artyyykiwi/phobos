@@ -209,6 +209,9 @@ class FakeREST:
         self.oauth = oauth_lib.FakeOAuth()
         """Discord's page for the login, and the tokens of people."""
 
+        self.sessions_left: int | None = 999
+        """How many new sessions the bot may start today."""
+
         self._limits: dict[tuple[str, str], RouteLimit] = {}
         self._recent: collections.deque[float] = collections.deque()
         self._ids = itertools.count(10_000)
@@ -273,6 +276,10 @@ class FakeREST:
         self.accidents.append(
             Accident(refused=RefusedError(status, code, message, **more))
         )
+
+    def pass_next(self) -> None:
+        """Lets one call through, before the next accident."""
+        self.accidents.append(Accident())
 
     def reply_next(self, *answers: object) -> None:
         """Prepares answers for the next calls, whatever they ask for.
@@ -728,7 +735,7 @@ class FakeREST:
     def _show_gateway(self, call: Call) -> web.Response:
         limit = {
             "total": 1000,
-            "remaining": 999,
+            "remaining": self.sessions_left,
             "reset_after": 14_400_000,
             "max_concurrency": 2,
         }

@@ -248,6 +248,7 @@ class Program:
         seconds: float | None = 60,
         self_mute: bool = False,
         self_deaf: bool = False,
+        follow: bool = False,
     ) -> contextlib.AbstractAsyncContextManager["voice.VoiceClient"]: ...
 
     @overload
@@ -259,6 +260,7 @@ class Program:
         seconds: float | None = 60,
         self_mute: bool = False,
         self_deaf: bool = False,
+        follow: bool = False,
     ) -> contextlib.AbstractAsyncContextManager["voice.VoiceClient"]: ...
 
     def join_call(
@@ -270,6 +272,7 @@ class Program:
         seconds: float | None = 60,
         self_mute: bool = False,
         self_deaf: bool = False,
+        follow: bool = False,
     ) -> contextlib.AbstractAsyncContextManager["voice.VoiceClient"]:
         """Joins a voice channel for the time of an `async with`.
 
@@ -293,6 +296,8 @@ class Program:
                 forever.
             self_mute: Whether the bot shows that it does not speak.
             self_deaf: Whether the bot shows that it does not listen.
+            follow: Whether the call goes on when somebody moves the
+                bot. Without it, a move ends the call.
 
         Returns:
             What `async with` opens. It gives you the call.
@@ -313,4 +318,5 @@ class Program:
             seconds=seconds,
             self_mute=self_mute,
             self_deaf=self_deaf,
+            follow=follow,
         )

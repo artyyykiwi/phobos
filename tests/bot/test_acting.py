@@ -36,7 +36,7 @@ def seen(api: fake_discord.FakeREST) -> list[tuple[str, str, object]]:
     return [
         (call.method, call.path, call.json)
         for call in api.calls
-        if not call.path.startswith("/applications/")
+        if not call.path.startswith(("/applications/", "/gateway/"))
     ]
 
 

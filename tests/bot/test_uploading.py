@@ -124,6 +124,7 @@ async def test_a_failed_upload_is_loud_and_the_bot_goes_on(
 ) -> None:
     app = room.make_bot()
     app.command("ping", "Answer")(nothing)
+    room.api.pass_next()  # The bot asks first if it may start.
     room.api.refuse_next(400, 50035, "Invalid Form Body")
 
     async with room.running(app):
@@ -210,6 +211,7 @@ async def test_a_command_that_comes_later_appears_and_goes_again(
 async def test_a_change_during_an_upload_is_uploaded_after_it(room) -> None:
     app = room.make_bot()
     app.command("ping", "Answer")(nothing)
+    room.api.pass_next()  # The bot asks first if it may start.
     room.api.lag_next(0.1, after=True)
 
     async with room.running(app):
@@ -225,6 +227,7 @@ async def test_an_upload_that_had_to_wait_takes_the_newest_commands(
 ) -> None:
     app = room.make_bot()
     app.command("ping", "Answer")(nothing)
+    room.api.pass_next()  # The bot asks first if it may start.
     room.api.lag_next(0.1, after=True)
 
     async with room.running(app):

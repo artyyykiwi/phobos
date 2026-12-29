@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import AsyncGenerator, AsyncIterator, Iterator
 import contextlib
 import functools
+import gc
 import json
 import os
 import socket
@@ -1026,6 +1027,7 @@ async def test_leaving_never_hangs_on_a_dead_server(server):
     assert server.callers[0].close_code == 1000
 
 
+@pytest.mark.filterwarnings("error")
 async def test_a_cancel_cuts_the_goodbye_short(server, monkeypatch):
     monkeypatch.setattr("phobos.voice.gateway.sockets._CLOSE_SECONDS", 30)
     server.is_silent = True
@@ -1042,6 +1044,7 @@ async def test_a_cancel_cuts_the_goodbye_short(server, monkeypatch):
     await asyncio.wait([task], timeout=5)
     assert task.cancelled()
     await fake_discord.until(lambda: not call_threads())
+    gc.collect()  # Python warns about a connection that is still open.
 
 
 async def until_greeted(server) -> None:

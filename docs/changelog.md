@@ -4,6 +4,22 @@ What is new in each version.
 
 From 0.0.4 on, no public name goes away without a warning. If a name has to go, Phobos says so for one version first, and it still works in that time. What changes in other ways stands under "Look at your program".
 
+## 0.0.5
+
+No name from 0.0.4 was removed or changed.
+
+**Look at your program**
+
+- **A bot asks Discord before it starts how many new sessions are left for today.** If fewer than ten would remain, it does not start, and an `errors.StartError` says when it can. Discord resets the token of a bot that uses all of them, and a program that crashes and starts again all the time can do that in one night. If Discord does not answer, the bot starts as before.
+- If your own tests count the calls to a Discord of their own, there is one more at the start: `GET /gateway/bot`.
+
+**New**
+
+- `app.join_call(channel, follow=True)` and [`voice.join`][phobos.voice.join] with `follow=True` go along [when somebody moves the bot](guides/voice.md#when-somebody-moves-the-bot). The song goes on in the other channel, and also when Discord changes the voice server. Without it, a move still ends the call.
+- [`VoiceClient.channel_id`][phobos.voice.VoiceClient.channel_id] says where the call is. With `follow=True` and [`VoiceClient.move`][phobos.voice.VoiceClient.move], a call without `voice.join` can move too.
+- The log warns when a bot has only a few new sessions left.
+- A private way to [report a security problem](contributing.md#report-a-security-problem).
+
 ## 0.0.4
 
 This version makes bots shorter to write. No name from 0.0.3 was removed or changed.

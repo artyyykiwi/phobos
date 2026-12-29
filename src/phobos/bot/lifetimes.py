@@ -21,6 +21,7 @@ from phobos.bot import calls as calls_lib
 from phobos.bot import checking
 from phobos.bot import contents as contents_lib
 from phobos.bot import jobs as jobs_lib
+from phobos.bot import limits
 from phobos.bot import people
 from phobos.bot import starting
 from phobos.bot import timers as timers_lib
@@ -50,6 +51,7 @@ class Lifetime:
         calls: calls_lib.Calls,
         uploader: uploading.CommandUploader | None,
         check: checking.StartCheck,
+        limit: limits.SessionLimit,
         arrivals: starting.Arrivals,
         loader: people.MemberLoader,
         contents: contents_lib.ContentWatch,
@@ -66,6 +68,7 @@ class Lifetime:
             calls: They end before the plugins, which may use them.
             uploader: Uploads the commands. `None` leaves this out.
             check: Finds mistakes before anything connects.
+            limit: Stops a bot that has started too often today.
             arrivals: Says when all servers are there.
             loader: Fills the cache with people.
             contents: Says why messages have no text.
@@ -79,6 +82,7 @@ class Lifetime:
         self._calls = calls
         self._uploader = uploader
         self._check = check
+        self._limit = limit
         self._arrivals = arrivals
         self._loader = loader
         self._contents = contents
@@ -198,6 +202,8 @@ class Lifetime:
         line: contextlib.AsyncExitStack,
     ) -> None:
         """Connects, and gives every event to its handlers."""
+        # A bot that may not start should not do half of it each time.
+        await self._limit.check()
         await ending.enter_async_context(self._timers)
         self._plugins.start_timers()
         if self._uploader is not None:

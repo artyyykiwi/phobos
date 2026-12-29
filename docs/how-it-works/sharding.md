@@ -127,7 +127,7 @@ Phobos does this for you. It waits a quarter of a second longer each time than D
 
 Only new sessions have to wait for their turn. A shard that lost its line and resumes comes back at once.
 
-There is one more limit: 1,000 new sessions a day. It is for all shards together, not for each one. A bot with 100 shards uses 100 of them for one start, so it can start ten times a day. When a shard loses its session again and again, Phobos waits longer each time, but it counts for each shard alone. Together they can still reach the limit. So if a bot with many shards cannot stay connected, stop it and read the log first.
+There is one more limit: 1,000 new sessions a day. It is for all shards together, not for each one. A bot with 100 shards uses 100 of them for one start, so it can start nine times a day, and Phobos refuses the tenth start, because [ten sessions must remain](sessions.md#how-long-phobos-waits). While the bot runs, it is different. When a shard loses its session again and again, Phobos waits longer each time, but it counts for each shard alone. Together they can still reach the limit. So if a bot with many shards cannot stay connected, stop it and read the log first.
 
 ## Several programs
 
