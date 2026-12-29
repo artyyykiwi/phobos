@@ -2,8 +2,6 @@
 
 This page is for people who have written a bot with discord.py. It shows the same bot in both libraries, says what each thing is called in Phobos, and warns you about the differences that you do not see at once.
 
---8<-- "state.md"
-
 discord.py is older, and it can do some things that Phobos cannot. Read [what is missing](#what-phobos-does-not-have) before you move a bot that people need. All names of discord.py on this page are from version 2.7.1.
 
 ## The same bot twice

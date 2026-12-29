@@ -86,7 +86,7 @@ Save it in the folder of your bot, because Phobos is installed there. If you hav
 ```text
 POST /api/v10/channels/2/messages HTTP/1.1
 Host: 127.0.0.1:32769
-User-Agent: DiscordBot (https://github.com/artyyykiwi/phobos, 0.0.4)
+User-Agent: DiscordBot (https://github.com/artyyykiwi/phobos, 0.0.5)
 Authorization: Bot my-token
 Accept: */*
 Accept-Encoding: gzip, deflate

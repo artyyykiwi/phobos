@@ -6,7 +6,7 @@ From 0.0.4 on, no public name goes away without a warning. If a name has to go, 
 
 ## 0.0.5
 
-No name from 0.0.4 was removed or changed.
+This is the first stable version. No name from 0.0.4 was removed or changed.
 
 **Look at your program**
 
@@ -19,6 +19,10 @@ No name from 0.0.4 was removed or changed.
 - [`VoiceClient.channel_id`][phobos.voice.VoiceClient.channel_id] says where the call is. With `follow=True` and [`VoiceClient.move`][phobos.voice.VoiceClient.move], a call without `voice.join` can move too.
 - The log warns when a bot has only a few new sessions left.
 - A private way to [report a security problem](contributing.md#report-a-security-problem).
+
+**Tried for the first time**
+
+- The real Discord: messages with embeds, files, buttons, layouts and polls, threads, roles, invites, emojis and webhooks. Discord takes every kind of command. A bot joins a voice channel, and goes along when it is moved.
 
 ## 0.0.4
 

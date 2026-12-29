@@ -377,7 +377,7 @@ You do not have to find it alone. With these four things, others can help you qu
 
 1. What you did, what you expected, and what happened.
 2. The whole error, from the first line to the last, as text and not as a picture.
-3. The line of the log with the versions, such as `Phobos 0.0.4 on Python 3.14.6`. It comes right after the start.
+3. The line of the log with the versions, such as `Phobos 0.0.5 on Python 3.14.6`. It comes right after the start.
 4. The smallest program that still shows the problem. While you make it smaller, you often find the reason yourself.
 
 The log of Phobos holds no token and no text of messages, so you can show it. But look at everything else before you post it:

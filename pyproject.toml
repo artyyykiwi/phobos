@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "phobos-discord"  # `phobos` on PyPI is a different project.
-version = "0.0.4"
+version = "0.0.5"
 description = "An async Discord framework whose parts also work alone."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -13,7 +13,7 @@ license-files = ["LICENSE"]
 authors = [{ name = "artyyykiwi" }]
 keywords = ["async", "bot", "discord", "gateway", "voice"]
 classifiers = [
-    "Development Status :: 2 - Pre-Alpha",
+    "Development Status :: 5 - Production/Stable",
     "Framework :: AsyncIO",
     "Intended Audience :: Developers",
     "Programming Language :: Python :: 3.12",

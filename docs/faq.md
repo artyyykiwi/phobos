@@ -6,11 +6,9 @@ This page answers what people ask most, in a few sentences each, and links to th
 
 ### Is Phobos ready to use?
 
-To try things out, yes. For a bot that many people depend on, not yet. If your bot has to work today, take a library that other bots have used for years.
+Yes. 0.0.5 is the first stable version. No public name goes away without a warning one version earlier, and the [changelog](changelog.md) says what is new and what to look at.
 
---8<-- "state.md"
-
-If a new version changes a name, the [changelog](changelog.md) says so.
+But Phobos is new. Many bots have used the older libraries for years, and for most questions about them, somebody has written down the answer. For questions about Phobos, there is the [Discord server](https://discord.gg/cQVMqGJdb).
 
 ### Which Python do I need?
 

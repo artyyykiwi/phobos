@@ -4,8 +4,6 @@
 
 Phobos is a Python library for Discord bots. You write functions, and Phobos calls them when somebody uses a command, clicks a button or writes a message.
 
---8<-- "state.md"
-
 ## The smallest bot
 
 ```python title="bot.py"

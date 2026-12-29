@@ -218,7 +218,7 @@ If you cancel the task in which `start` runs, the bot ends in the same way.
 The log shows most of it:
 
 ```text
-2026-12-27 12:31:05 INFO    phobos.bot       Phobos 0.0.4 on Python 3.14.6
+2026-12-27 12:31:05 INFO    phobos.bot       Phobos 0.0.5 on Python 3.14.6
 2026-12-27 12:31:05 INFO    phobos.gateway   Connecting to Discord
 2026-12-27 12:31:06 INFO    phobos.gateway   Connected to Discord
 2026-12-27 12:31:06 INFO    phobos.bot       Online as my-bot in 1 server

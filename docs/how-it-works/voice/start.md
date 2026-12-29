@@ -55,8 +55,6 @@ On all pages, the bot is called Moon, and its number in the call is 100. Two peo
 
 Headphones are nice to have, but every page also works without sound.
 
---8<-- "state.md"
-
 ## Which words will you meet?
 
 Each word is explained when you need it. Come back to this table when you have forgotten one:

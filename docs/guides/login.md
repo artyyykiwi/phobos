@@ -4,8 +4,6 @@ You know the button on many websites: **Log in with Discord**, or **Sign in with
 
 It needs no bot, no token of a bot and no gateway. If you have a bot too, both can belong to the same app, for example when your bot has a dashboard.
 
---8<-- "state.md"
-
 | You want to | Read |
 | --- | --- |
 | know who visits your website | this page |

@@ -22,8 +22,6 @@ You need no other program, such as FFmpeg. It is inside of the package that `aud
 
 In the server, the bot needs the permissions **View Channel**, **Connect** and **Speak**. It also needs the [intent](intents.md) `GUILD_VOICE_STATES`. If you have not written `intents=`, it has it already.
 
---8<-- "state.md"
-
 ## Play a song
 
 Put a file `song.mp3` into the folder of your bot. Then write this:

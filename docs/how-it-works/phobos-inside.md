@@ -313,8 +313,6 @@ There is no hidden global client. With two bots in one program, each role still 
 
 ## How Phobos is tested
 
---8<-- "state.md"
-
 Most tests start a small Discord on your computer: a gateway, a REST API and a voice server. Phobos connects to it as it would to the real one, over WebSockets, HTTP and UDP. The small Discord checks what Phobos sends, cuts lines in the middle, loses packets, and answers with errors. It is made from Discord's documentation. So if we have misunderstood something there, both have the same mistake, and the tests do not notice it.
 
 These commands check the code. The first one installs what they need, and the second one also puts the code into the right form:

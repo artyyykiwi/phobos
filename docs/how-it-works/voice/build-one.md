@@ -4,8 +4,6 @@ On this page you write a program that joins a call and plays a tone to the peopl
 
 You have met every part on the pages before. If a step is not clear, the link in it leads back.
 
---8<-- "state.md"
-
 ## What do you need?
 
 - **A bot in a server of your own.** If you have none, [make one](../../tutorial/first-bot.md) first. In the voice channel, it needs the permissions **Connect** and **Speak**.

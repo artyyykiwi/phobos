@@ -102,7 +102,7 @@ def _is_code(end: str, numbered: tuple[int, str]) -> bool:
 def _expand(text: str) -> Iterator[tuple[int, str]]:
     """Yields the lines with their numbers, also those of other files.
 
-    `--8<-- "state.md"` includes a file. In code, the path stands alone
+    `--8<-- "install.md"` includes a file. In code, the path stands alone
     between two lines of `--8<--`, because `ruff format` would read the
     short form as a comparison.
     """

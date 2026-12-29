@@ -6,13 +6,10 @@
   <img src="https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14-55dd99?labelColor=0a0404" alt="Python 3.12, 3.13 and 3.14">
   <img src="https://img.shields.io/badge/typed-mypy%20%2B%20pyright%20strict-55dd99?labelColor=0a0404" alt="Typed, and checked by mypy and pyright in strict mode">
   <a href="https://github.com/artyyykiwi/phobos/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-55dd99?labelColor=0a0404" alt="MIT license"></a>
-  <img src="https://img.shields.io/badge/status-being%20written-dd88cc?labelColor=0a0404" alt="Being written">
   <a href="https://discord.gg/cQVMqGJdb"><img src="https://img.shields.io/badge/discord-join%20the%20server-dd88cc?logo=discord&logoColor=white&labelColor=0a0404" alt="Join the Discord server"></a>
 </p>
 
 Phobos is an async Discord framework for Python. Build a whole bot with it, or take only the part you need: the gateway, REST, voice, or a single webhook.
-
-> **Phobos is still young.** No name goes away without a warning one version earlier. Its tests use a fake Discord server. With the real Discord, only the start has been tried: it logs in, reads, stays connected and comes back after a lost connection. Commands, messages, voice and the login for websites have not been tried there yet.
 
 ## Install
 
@@ -62,7 +59,7 @@ The terminal shows a small moon, and below it a log of what the bot does:
 ```text
          :-=++**#
       ..:==+*##%%%%%@
-    ...:::-=###%%@@@@@@     phobos 0.0.4
+    ...:::-=###%%@@@@@@     phobos 0.0.5
   ...-**=:...=@%%@@@@@@     an async discord framework for python
   ...@@%#=:...#%%%@@@@@
   ...-#%#+-:.-####%@@@%     python   3.12.3

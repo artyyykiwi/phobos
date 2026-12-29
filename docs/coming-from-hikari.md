@@ -2,8 +2,6 @@
 
 This page is for people who have written a bot with hikari, alone or with Arc, Crescent, Lightbulb or Tanjun. It shows the same bot in all of them and in Phobos, says what each thing is called here, and warns you about the differences that you do not see at once.
 
---8<-- "state.md"
-
 hikari is older, and it can do some things that Phobos cannot. Read [what is missing](#what-phobos-does-not-have) before you move a bot that people need.
 
 hikari itself brings events, REST calls and a cache. For commands, for buttons and for sound, you add other libraries. In Phobos, all of this is in one package:
